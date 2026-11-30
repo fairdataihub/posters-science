@@ -38,6 +38,14 @@ export default defineEventHandler(
         ?.data.toString("utf8")
         .trim() ?? "";
     const platform = field("platform").slice(0, 100);
+    const fromOtherPlatform = field("source") === "other_platform";
+    // Required for the Other platform card. Refused-sheet sends fill it in themselves.
+    if (fromOtherPlatform && !platform) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: "Enter your conference platform",
+      });
+    }
     // Another address for replies, when the organizer gave one.
     const contactEmail = field("contact_email");
     if (
@@ -138,7 +146,6 @@ export default defineEventHandler(
       .toISOString()
       .slice(0, 10);
     const name = `${user.givenName ?? ""} ${user.familyName ?? ""}`.trim();
-    const fromOtherPlatform = field("source") === "other_platform";
     // Short on purpose: the files and details are in Admin > Worksheet holds.
     const text = [
       `*${fromOtherPlatform ? "Worksheet from another platform" : "Worksheet refused"}* · reply by ${due}`,

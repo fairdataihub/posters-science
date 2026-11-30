@@ -291,7 +291,7 @@ function rejectionIssuesForTeam() {
 
 /** From the Other platform card. */
 function sendOtherPlatform() {
-  if (tooManyOtherFiles.value) return;
+  if (!otherPlatformName.value.trim() || tooManyOtherFiles.value) return;
 
   return sendWorksheets({
     platform: otherPlatformName.value.trim(),
@@ -1083,11 +1083,12 @@ watch(
         </div>
 
         <form class="space-y-2" @submit.prevent="sendOtherPlatform">
-          <UFormField label="Platform">
+          <UFormField label="Conference platform" required>
             <UInput
               v-model="otherPlatformName"
               placeholder="e.g. Oxford Abstracts, ConfTool"
               :maxlength="100"
+              required
               class="w-full"
             />
           </UFormField>
@@ -1127,7 +1128,12 @@ watch(
             icon="i-lucide-send"
             color="primary"
             :loading="sendingToTeam"
-            :disabled="!otherFiles.length || tooManyOtherFiles || !contactReady"
+            :disabled="
+              !otherPlatformName.trim() ||
+              !otherFiles.length ||
+              tooManyOtherFiles ||
+              !contactReady
+            "
           />
         </form>
 
