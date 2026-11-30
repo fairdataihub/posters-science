@@ -1,7 +1,6 @@
 import type { BulkImportSubmissionSummary } from "#shared/types/bulkImportLicenses";
 import { normalizeBulkImportReviewEmbargoDays } from "#shared/types/bulkImportReviewEmbargo";
 import { posterIdsFromBulkSubmissionSummary } from "~~/server/utils/bulkImportDashboard";
-import { findBulkSubmissionJobForPoster } from "~~/server/utils/bulkSubmissionForPoster";
 import prisma from "~~/server/utils/prisma";
 
 /** Embargo days for a poster from its bulk batch, or null if there's none. */
@@ -15,8 +14,8 @@ function embargoDaysFromSummary(summary: unknown): number | null {
 }
 
 /**
- * Batch version of bulkZenodoFileEmbargoDaysForPoster: one query for all of
- * the user's batches. Most recently updated batch wins, same as before.
+ * Embargo days for each of the user's posters, from their bulk batches, in
+ * one query. If several batches list a poster, the most recently updated wins.
  */
 export async function loadBulkZenodoFileEmbargoDays(
   userId: string,
@@ -43,21 +42,12 @@ export async function loadBulkZenodoFileEmbargoDays(
   return (posterId) => daysByPosterId.get(posterId) ?? null;
 }
 
-/**
- * When a poster belongs to a bulk import batch with review embargo enabled,
- * returns the configured embargo length in days for Zenodo file access.
- */
+/** Embargo days for one poster from its bulk batch, or null if there's none. */
 export async function bulkZenodoFileEmbargoDaysForPoster(
   userId: string,
   posterId: number,
 ): Promise<number | null> {
-  const bulkJob = await findBulkSubmissionJobForPoster(userId, posterId);
-  if (!bulkJob) return null;
+  const embargoDays = await loadBulkZenodoFileEmbargoDays(userId);
 
-  const job = await prisma.bulkSubmission.findFirst({
-    where: { id: bulkJob.id, userId },
-    select: { submissionSummary: true },
-  });
-
-  return embargoDaysFromSummary(job?.submissionSummary);
+  return embargoDays(posterId);
 }

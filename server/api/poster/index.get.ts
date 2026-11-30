@@ -180,18 +180,12 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // Load batch embargo settings once instead of querying per poster.
   const embargoDays = await loadBulkZenodoFileEmbargoDays(userId);
-  const zenodoFilesEmbargoUntilByPosterId = new Map<number, string | null>();
-  await Promise.all(
-    posterRows.map(async (poster) => {
-      const until = await resolvePosterZenodoFilesEmbargoUntil(
-        poster,
-        userId,
-        embargoDays,
-      );
-      zenodoFilesEmbargoUntilByPosterId.set(poster.id, until);
-    }),
+  const zenodoFilesEmbargoUntilByPosterId = new Map(
+    posterRows.map((poster) => [
+      poster.id,
+      resolvePosterZenodoFilesEmbargoUntil(poster, embargoDays),
+    ]),
   );
 
   // The bulk upload each poster family came from, for the Published tab's

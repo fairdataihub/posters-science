@@ -5,6 +5,7 @@ import {
 import { orderedBulkImportPosterEntries } from "~~/server/utils/bulkImportOrderedPosters";
 import { isZenodoFileEmbargoActive } from "#shared/utils/zenodoFileEmbargoAccess";
 import { resolvePosterZenodoFilesEmbargoUntil } from "~~/server/utils/posterZenodoFilesEmbargo";
+import { loadBulkZenodoFileEmbargoDays } from "~~/server/utils/bulkImportZenodoEmbargo";
 import { liftZenodoFileEmbargoForPoster } from "~~/server/utils/zenodoFileEmbargoLift";
 import prisma from "~~/server/utils/prisma";
 
@@ -46,15 +47,13 @@ export default defineEventHandler(async (event) => {
 
   const failures: { posterId: number; error: string }[] = [];
   let released = 0;
+  const embargoDays = await loadBulkZenodoFileEmbargoDays(session.user.id);
 
   for (const posterId of posterIds) {
     const poster = posters.find((row) => row.id === posterId);
     if (!poster || poster.status !== "published") continue;
 
-    const until = await resolvePosterZenodoFilesEmbargoUntil(
-      poster,
-      session.user.id,
-    );
+    const until = resolvePosterZenodoFilesEmbargoUntil(poster, embargoDays);
     if (!isZenodoFileEmbargoActive(until)) continue;
 
     const result = await liftZenodoFileEmbargoForPoster(
