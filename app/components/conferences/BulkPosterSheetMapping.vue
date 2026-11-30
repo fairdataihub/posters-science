@@ -48,6 +48,8 @@ const props = defineProps<{
    * the sheet.
    */
   posterFileNames: string[];
+  /** True while posters are uploading. We hold off re-checking until it's false. */
+  postersUploading?: boolean;
 }>();
 
 const SHEET_ACCEPT = ".xlsx,.xlsm,.xls,.csv,.tsv";
@@ -621,6 +623,8 @@ async function mapSheet(
   recheck = false,
 ) {
   if (!props.bulkJobId || !sheetFiles.value.length) return;
+  if (!recheck) cancelRecheck();
+  checkedNamesKey = posterNamesKey.value;
   const sent = [...sheetFiles.value];
   const request = ++mapRequest;
   loading.value = true;
@@ -955,7 +959,8 @@ const posterCountNote = computed(() => {
 });
 
 function removeSheet() {
-  // Drop any in-flight map so it can't bring the sheet back.
+  // Drop any pending or in-flight map so it can't bring the sheet back.
+  cancelRecheck();
   mapRequest++;
   loading.value = false;
   if (props.bulkJobId) void clearPendingPosterSheet(props.bulkJobId);
@@ -972,14 +977,38 @@ watch([choice, confirmedName, sheetFiles, heldAt], () => {
   stepProblem.value = null;
 });
 
-// New or removed poster files change which rows link; re-check the sheet.
-watch(
-  () => props.posterFileNames.join("\n"),
-  () => {
+// Debounce for re-checking the sheet after the poster list changes.
+const RECHECK_DELAY_MS = 1000;
+let recheckTimer: ReturnType<typeof setTimeout> | undefined;
+
+function cancelRecheck() {
+  clearTimeout(recheckTimer);
+  recheckTimer = undefined;
+}
+
+// Sorted so a file moving from "uploading" to "stored" doesn't look like a change.
+const posterNamesKey = computed(() =>
+  props.posterFileNames
+    .map((name) => name.toLowerCase())
+    .sort()
+    .join("\n"),
+);
+// Poster list the sheet was last mapped against.
+let checkedNamesKey: string | null = null;
+
+// Re-map the sheet when the poster list changes, but only once uploads are done.
+watch([posterNamesKey, () => props.postersUploading], ([key, uploading]) => {
+  cancelRecheck();
+  if (uploading || key === checkedNamesKey) return;
+  if (!sheetFiles.value.length || !result.value) return;
+  recheckTimer = setTimeout(() => {
+    recheckTimer = undefined;
     if (!sheetFiles.value.length || !result.value) return;
     mapSheet(undefined, undefined, true);
-  },
-);
+  }, RECHECK_DELAY_MS);
+});
+
+onBeforeUnmount(cancelRecheck);
 </script>
 
 <template>

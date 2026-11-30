@@ -2524,6 +2524,7 @@ async function startImport() {
             ref="posterSheetRef"
             :bulk-job-id="jobId"
             :poster-file-names="posterSheetFileNames"
+            :posters-uploading="posterUploadRunning"
           />
         </div>
 
