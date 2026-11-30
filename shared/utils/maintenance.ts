@@ -197,9 +197,10 @@ export function resolveZenodoMaintenance(
  * form as usual, but the run stops at a private draft on their Figshare
  * account. Off wins when both are on.
  *
- * Outside production (isFigshareDraftOnly on the server) Drafts only is the
- * default instead, since Figshare has no sandbox and only Figshare support can
- * take down a published item. There the figsharePublish switch has no effect
+ * On a test site whose runs may reach figshare.com (isFigshareDraftOnly on the
+ * server) Drafts only is the default instead, since only Figshare support can
+ * take down a published item there. A test site on Figshare's staging site,
+ * figsh.com, follows the production rules. There the figsharePublish switch has no effect
  * and Live is its own switch, which an admin turns on after a warning. The
  * helpers below take siteDraftOnly for that.
  */

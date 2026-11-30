@@ -25,7 +25,10 @@ const props = defineProps<{
   siteDraftOnly: boolean;
   /** Local development, where the publish form warns about Live too. */
   localSite: boolean;
-  /** Publish runs go to figshare.com, so Live on a test site gets a warning. */
+  /**
+   * Publish runs may reach figshare.com (any host but figsh.com), so Live on a
+   * test site gets a warning.
+   */
   productionApi: boolean;
   apiHost: string;
 }>();
@@ -61,11 +64,17 @@ const localNotice = computed(
   () => liveOnTestSite.value && props.localSite && props.productionApi,
 );
 
-const siteHint = computed(() =>
-  props.productionApi
-    ? "This is a test site, so Drafts only is the default for safety. Live publishes real items on figshare.com."
-    : `This is a test site, so Drafts only is the default. Live publishes through ${props.apiHost || "the configured Figshare address"}, not figshare.com.`,
-);
+// Test sites that may reach figshare.com start at Drafts only. A site on
+// figsh.com follows the production rules, so it gets a hint saying why.
+const siteHint = computed(() => {
+  if (props.siteDraftOnly) {
+    return `This is a test site, so Drafts only is the default for safety. Live publishes real items through ${props.apiHost || "the configured Figshare address"}.`;
+  }
+
+  return props.productionApi
+    ? ""
+    : `Publishing goes to Figshare's staging site, ${props.apiHost}, so Live is the default and nothing reaches figshare.com.`;
+});
 
 const noticeKey = computed(() =>
   figshareKeyFor(mode.value, props.siteDraftOnly),
@@ -135,7 +144,7 @@ const lastChangedRow = computed(
     :open="noticeKey !== null || liveOnTestSite"
     @undo="emit('undo')"
   >
-    <template v-if="siteDraftOnly" #hint>
+    <template v-if="siteHint" #hint>
       <p class="text-muted mt-1 flex gap-1 text-xs">
         <UIcon
           name="material-symbols:info-outline"

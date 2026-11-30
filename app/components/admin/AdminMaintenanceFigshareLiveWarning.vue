@@ -41,7 +41,7 @@ const actions: ButtonProps[] = [
     variant="subtle"
     icon="i-lucide-triangle-alert"
     title="Live publishes real items on figshare.com"
-    description="Figshare has no sandbox. Anything published from this test site is public with a DOI, and you can't delete it. Each test item needs a takedown request to Figshare support. To test publishing, use Figshare's staging site, figsh.com, instead."
+    description="This site publishes to the real figshare.com, so anything published from it is public with a DOI, and you can't delete it. Each test item needs a takedown request to Figshare support. To test publishing, point the Figshare endpoints at Figshare's staging site, figsh.com, instead."
     :actions="actions"
   />
 </template>

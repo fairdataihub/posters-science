@@ -166,10 +166,6 @@ export default defineNuxtConfig({
     figshareRedirectUri: "",
     // Optional. Falls back to zenodoTokenEncryptionKey when empty.
     figshareTokenEncryptionKey: "",
-    // Figshare has no sandbox and published items can't be deleted, so outside
-    // production a publish run stops at a private draft. Set
-    // NUXT_FIGSHARE_ALLOW_PUBLISH=true to really publish from another site.
-    figshareAllowPublish: false,
     // Sign in with ORCID. The button stays hidden until all four are set.
     // NUXT_ORCID_ENDPOINT is https://orcid.org or https://sandbox.orcid.org, and
     // NUXT_ORCID_REDIRECT_URI must match the client's registered address exactly.

@@ -48,8 +48,8 @@ export default defineEventHandler(async (event) => {
   });
 
   // Outside production Figshare starts at Drafts only, and Live is its own
-  // switch. The panel warns about it only while publishing goes to
-  // figshare.com, and says whether local users see a notice too.
+  // switch, unless publishing goes to figsh.com, where the production rules
+  // apply. The panel says whether local users see a notice too.
   return {
     data,
     figshareSiteDraftOnly: isFigshareDraftOnly(),

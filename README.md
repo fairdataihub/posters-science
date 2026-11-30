@@ -239,12 +239,12 @@ See also the [Sign-in over https](#sign-in-over-https) table.
 
 ### Figshare publishing
 
-Outside production (`NUXT_SITE_ENV` is not `production`), publishing stops at a **private draft**: the item is created on Figshare with its metadata and files, but never published. Only you can see the draft, and you can delete it from My data on Figshare. Keep `NUXT_FIGSHARE_ALLOW_PUBLISH=false`. The admin Maintenance tab starts Figshare at Drafts only on these sites, and an admin can still pick Live.
+Outside production (`NUXT_SITE_ENV` is not `production`), publishing stops at a **private draft**: the item is created on Figshare with its metadata and files, but never published. Only you can see the draft, and you can delete it from My data on Figshare. The admin Maintenance tab starts Figshare at Drafts only on these sites, and an admin can still pick Live. A site pointed at figsh.com (see below) publishes by default, like production.
 
 > [!WARNING]
-> With the default endpoints, testing uses real [figshare.com](https://figshare.com) accounts. Anything published there is public with a DOI and can't be deleted. Only Figshare support can take it down, see [how to request a takedown](https://info.figshare.com/user-guide/ive-accidentally-set-my-data-to-public-what-should-i-do/). While `NUXT_FIGSHARE_API_ENDPOINT` points at figshare.com, the Maintenance tab warns before Live is saved, and local sites also warn on the publish form.
+> With the default endpoints, testing uses real [figshare.com](https://figshare.com) accounts. Anything published there is public with a DOI and can't be deleted. Only Figshare support can take it down, see [how to request a takedown](https://info.figshare.com/user-guide/ive-accidentally-set-my-data-to-public-what-should-i-do/). Unless `NUXT_FIGSHARE_API_ENDPOINT` points at figsh.com, the Maintenance tab warns before Live is saved, and local sites also warn on the publish form.
 >
-> To test publishing, point `NUXT_FIGSHARE_ENDPOINT` at Figshare's staging site, [figsh.com](https://figsh.com), and `NUXT_FIGSHARE_API_ENDPOINT` at `https://api.figsh.com/v2`. Its pages need a login from Figshare support.
+> To test publishing, point `NUXT_FIGSHARE_ENDPOINT` at Figshare's staging site, [figsh.com](https://figsh.com), and `NUXT_FIGSHARE_API_ENDPOINT` at `https://api.figsh.com/v2`. Publishing is then on by default, and admins can still set Drafts only or Off. Its pages need a login from Figshare support.
 
 People connect their Figshare account in one of two ways:
 

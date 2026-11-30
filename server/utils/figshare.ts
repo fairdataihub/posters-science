@@ -78,29 +78,26 @@ export function figshareApiHost() {
 }
 
 /**
- * Publish runs go to figshare.com itself, where an item stays public until
- * Figshare support takes it down. Figshare's staging site, figsh.com, is safe
- * to test on. An address that can't be read counts as production.
+ * Publish runs may reach figshare.com, where an item stays public until
+ * Figshare support takes it down. Only Figshare's staging site, figsh.com,
+ * counts as safe to test on. Any other address, or one that can't be read,
+ * counts as production, so an unfamiliar host gets the warnings too.
  */
 export function publishesToProductionFigshare() {
   const host = figshareApiHost();
 
-  return !host || host === "figshare.com" || host.endsWith(".figshare.com");
+  return !(host === "figsh.com" || host.endsWith(".figsh.com"));
 }
 
 /**
- * Publish runs stop at a private draft by default: everywhere but production,
- * unless NUXT_FIGSHARE_ALLOW_PUBLISH is set. Figshare has no sandbox, and an
- * item published by mistake can only be taken down by Figshare support. An
- * admin can still pick Live in the Maintenance tab, see figshareDraftReason.
+ * Publish runs stop at a private draft by default: on any test site whose runs
+ * may reach figshare.com. An admin can still pick Live in the Maintenance tab,
+ * see figshareDraftReason. A test site on figsh.com follows the production
+ * rules instead, with Live as the default, since nothing there reaches
+ * figshare.com.
  */
 export function isFigshareDraftOnly() {
-  const config = useRuntimeConfig();
-  const allowPublish =
-    config.figshareAllowPublish === true ||
-    String(config.figshareAllowPublish) === "true";
-
-  return isFigshareTestSite() && !allowPublish;
+  return isFigshareTestSite() && publishesToProductionFigshare();
 }
 
 export type FigshareDraftReason = "maintenance" | "site";
@@ -109,7 +106,8 @@ export type FigshareDraftReason = "maintenance" | "site";
  * Why a publish run stops at a private draft, or null when it publishes.
  * maintenance: an admin set Figshare to drafts only (the figsharePublish
  * switch), or turned it off after the run started. site: this is not
- * production (isFigshareDraftOnly) and no admin picked Live for it. Outside
+ * production, its runs may reach figshare.com (isFigshareDraftOnly), and no
+ * admin picked Live for it. Outside
  * production the figsharePublish switch is ignored: Drafts only is already
  * the default there, and Live is its own switch.
  */

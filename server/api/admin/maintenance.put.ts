@@ -31,8 +31,9 @@ export default defineEventHandler(async (event) => {
 
   const { flags } = await readValidatedBody(event, payloadSchema.parse);
 
-  // Production publishes to Figshare already, and a row saved there would
-  // turn Live on for any test site that gets a copy of the database.
+  // Production, and test sites on figsh.com, publish by default. A row saved
+  // there would turn Live on for any figshare.com test site that gets a copy
+  // of the database.
   const testSiteLive = flags.find(
     (flag) => flag.key === FIGSHARE_TEST_SITE_LIVE_KEY,
   );
@@ -40,7 +41,7 @@ export default defineEventHandler(async (event) => {
   if (testSiteLive?.enabled && !isFigshareDraftOnly()) {
     throw createError({
       statusCode: 400,
-      statusMessage: "Figshare is already live on this site",
+      statusMessage: "Live is already the default for Figshare on this site",
     });
   }
 
