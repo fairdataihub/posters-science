@@ -1118,7 +1118,7 @@ onBeforeUnmount(cancelRecheck);
             <label
               v-for="option in group.options"
               :key="option.value"
-              class="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2.5 text-sm transition has-[input:disabled]:cursor-not-allowed has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-(--ui-primary) has-[input:focus-visible]:ring-inset"
+              class="relative flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2.5 text-sm transition has-[input:disabled]:cursor-not-allowed has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-(--ui-primary) has-[input:focus-visible]:ring-inset"
               :class="
                 choice === option.value
                   ? 'bg-primary/5 ring-primary ring-1 ring-inset'
