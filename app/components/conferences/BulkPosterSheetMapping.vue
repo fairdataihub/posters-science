@@ -48,6 +48,8 @@ const props = defineProps<{
    * the sheet.
    */
   posterFileNames: string[];
+  /** True while posters are uploading. We hold off re-checking until it's false. */
+  postersUploading?: boolean;
 }>();
 
 const SHEET_ACCEPT = ".xlsx,.xlsm,.xls,.csv,.tsv";
@@ -106,31 +108,39 @@ const PLATFORM_OPTIONS: { label: string; value: SheetPlatform }[] = [
  */
 type SheetChoice = SheetPlatform | "other" | "skip";
 const choice = ref<SheetChoice | undefined>(undefined);
-const CHOICE_CARDS: {
-  label: string;
-  description: string;
-  value: SheetChoice;
-}[] = [
+type ChoiceCard = { label: string; description: string; value: SheetChoice };
+/** Radio list groups: supported platforms first, then the fallbacks. */
+const CHOICE_GROUPS: { label: string; options: ChoiceCard[] }[] = [
   {
-    label: "EasyChair",
-    description: "Conference data workbook (.xlsx) or CSV files",
-    value: "easychair",
+    label: "Supported platforms",
+    options: [
+      {
+        label: "EasyChair",
+        description: "Conference data workbook (.xlsx) or CSV files",
+        value: "easychair",
+      },
+      {
+        label: "Curious",
+        description: "Poster information worksheet (.xlsx)",
+        value: "curious",
+      },
+    ],
   },
   {
-    label: "Curious",
-    description: "Poster information worksheet (.xlsx)",
-    value: "curious",
-  },
-  {
-    label: "Other platform",
-    description:
-      "Send us your platform's worksheets and we'll get back to you within 7 days",
-    value: "other",
-  },
-  {
-    label: "Skip this step",
-    description: "No worksheets: we'll read the details from your posters",
-    value: "skip",
+    label: "Other options",
+    options: [
+      {
+        label: "Other platform",
+        description:
+          "Send us your worksheets and we'll look into an integration for your platform",
+        value: "other",
+      },
+      {
+        label: "Skip this step",
+        description: "We'll read the details from your posters",
+        value: "skip",
+      },
+    ],
   },
 ];
 const platform = computed<SheetPlatform>(() =>
@@ -291,7 +301,7 @@ function rejectionIssuesForTeam() {
 
 /** From the Other platform card. */
 function sendOtherPlatform() {
-  if (tooManyOtherFiles.value) return;
+  if (!otherPlatformName.value.trim() || tooManyOtherFiles.value) return;
 
   return sendWorksheets({
     platform: otherPlatformName.value.trim(),
@@ -603,12 +613,20 @@ function continueWithoutSheet() {
   choice.value = "skip";
 }
 
+// Bumped on every map request and on remove; stale responses are ignored.
+let mapRequest = 0;
+
 async function mapSheet(
   before: SheetSnapshot = snapshot(),
   name: string = sheetName.value,
+  /** Background re-check: on failure keep the current result, no dialog. */
+  recheck = false,
 ) {
   if (!props.bulkJobId || !sheetFiles.value.length) return;
+  if (!recheck) cancelRecheck();
+  checkedNamesKey = posterNamesKey.value;
   const sent = [...sheetFiles.value];
+  const request = ++mapRequest;
   loading.value = true;
   try {
     const form = new FormData();
@@ -619,9 +637,11 @@ async function mapSheet(
       `/api/bulk-poster-submissions/${props.bulkJobId}/poster-sheet`,
       { method: "POST", body: form },
     );
+    if (request !== mapRequest) return;
     // A worksheet the API read but can't use is refused like any other.
     const problems = data.warnings.filter((w) => w.severity === "error");
     if (!data.ok || problems.length) {
+      if (recheck) return;
       const message = problems[0]?.message ?? "We couldn't use this worksheet.";
       rejectSheet(
         message,
@@ -644,6 +664,8 @@ async function mapSheet(
     result.value = data;
     useSheet();
   } catch (error) {
+    // Stale response, or a background re-check failed: leave things as they are.
+    if (request !== mapRequest || recheck) return;
     const data = (
       error as {
         data?: {
@@ -685,7 +707,7 @@ async function mapSheet(
       switchTo: switchTo?.value,
     });
   } finally {
-    loading.value = false;
+    if (request === mapRequest) loading.value = false;
   }
 }
 
@@ -885,6 +907,32 @@ const postersWithoutRow = computed<string[] | null>(() => {
   );
 });
 
+/**
+ * Rows that can't get a poster: every uploaded poster is already linked, so
+ * the unmatched rows have nothing left to title-match. Null if not certain.
+ */
+const rowsWithoutPoster = computed(() => {
+  const mapped = result.value;
+  if (!mapped?.match_rows?.length || !props.posterFileNames.length) {
+    return null;
+  }
+  const linked = new Set(
+    (mapped.pairs ?? []).map((pair) => pair.file_name.toLowerCase()),
+  );
+  const allLinked = props.posterFileNames.every((name) =>
+    linked.has(name.toLowerCase()),
+  );
+
+  return allLinked ? mapped.match_rows : null;
+});
+
+// e.g. "#884 · Title", or "Row 4 · Title" when there's no submission number
+function sheetRowLabel(row: { row: number; number: string; title: string }) {
+  const where = row.number ? `#${row.number}` : `Row ${row.row}`;
+
+  return row.title ? `${where} · ${row.title}` : where;
+}
+
 /** How the uploaded posters and the worksheet's rows line up, when they don't. */
 const posterCountNote = computed(() => {
   const posters = (n: number) => `${n} ${n === 1 ? "poster" : "posters"}`;
@@ -896,6 +944,13 @@ const posterCountNote = computed(() => {
     return `We couldn't find ${posters(missing.length)} in your worksheet. ${one ? "Its" : "Their"} details will be extracted from the ${one ? "poster" : "posters"}.`;
   }
 
+  const leftover = rowsWithoutPoster.value;
+  if (leftover?.length) {
+    const one = leftover.length === 1;
+
+    return `We couldn't find a poster for ${one ? "1 row" : `${leftover.length} rows`} in your worksheet, so ${one ? "it" : "they"} won't be used. If you meant to include ${one ? "that poster" : "those posters"}, add ${one ? "it" : "them"} above.`;
+  }
+
   const uploaded = props.posterFileNames.length;
   const inSheet = sheetRowCount.value;
   if (!uploaded || !inSheet || uploaded === inSheet) return null;
@@ -904,6 +959,10 @@ const posterCountNote = computed(() => {
 });
 
 function removeSheet() {
+  // Drop any pending or in-flight map so it can't bring the sheet back.
+  cancelRecheck();
+  mapRequest++;
+  loading.value = false;
   if (props.bulkJobId) void clearPendingPosterSheet(props.bulkJobId);
   sheetFiles.value = [];
   result.value = null;
@@ -918,14 +977,38 @@ watch([choice, confirmedName, sheetFiles, heldAt], () => {
   stepProblem.value = null;
 });
 
-// New or removed poster files change which rows link; re-check the sheet.
-watch(
-  () => props.posterFileNames.join("\n"),
-  () => {
-    if (!sheetFiles.value.length || !result.value) return;
-    mapSheet();
-  },
+// Debounce for re-checking the sheet after the poster list changes.
+const RECHECK_DELAY_MS = 1000;
+let recheckTimer: ReturnType<typeof setTimeout> | undefined;
+
+function cancelRecheck() {
+  clearTimeout(recheckTimer);
+  recheckTimer = undefined;
+}
+
+// Sorted so a file moving from "uploading" to "stored" doesn't look like a change.
+const posterNamesKey = computed(() =>
+  props.posterFileNames
+    .map((name) => name.toLowerCase())
+    .sort()
+    .join("\n"),
 );
+// Poster list the sheet was last mapped against.
+let checkedNamesKey: string | null = null;
+
+// Re-map the sheet when the poster list changes, but only once uploads are done.
+watch([posterNamesKey, () => props.postersUploading], ([key, uploading]) => {
+  cancelRecheck();
+  if (uploading || key === checkedNamesKey) return;
+  if (!sheetFiles.value.length || !result.value) return;
+  recheckTimer = setTimeout(() => {
+    recheckTimer = undefined;
+    if (!sheetFiles.value.length || !result.value) return;
+    mapSheet(undefined, undefined, true);
+  }, RECHECK_DELAY_MS);
+});
+
+onBeforeUnmount(cancelRecheck);
 </script>
 
 <template>
@@ -998,57 +1081,75 @@ watch(
         @update:open="holdReleased = false"
       />
 
-      <fieldset v-if="!confirmedName" class="space-y-3">
+      <fieldset
+        v-if="!confirmedName"
+        :disabled="sheetFiles.length > 0"
+        class="space-y-3 disabled:opacity-60"
+      >
         <legend class="mb-3 text-sm">
           <span class="font-medium">
             Do you have poster worksheets from a conference platform?
           </span>
 
           <span class="text-muted mt-1 block">
-            Not every conference platform is supported. If you see your
-            conference platform below and have worksheets with your poster data,
-            select it. If your worksheets are from another platform, choose
-            Other platform and send them to us, and we'll get back to you within
-            7 days. If you don't have worksheets, choose Skip this step.
+            Choose your platform to fill in poster details from its worksheets.
+            If your platform isn't listed but you have worksheets with details
+            about your posters, such as titles, authors or abstracts, choose
+            Other platform to send them to us and we'll help you use them. You
+            can also skip this step, and we'll use the details from your
+            posters.
           </span>
         </legend>
 
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <button
-            v-for="card in CHOICE_CARDS"
-            :key="card.value"
-            type="button"
-            :aria-pressed="choice === card.value"
-            :disabled="sheetFiles.length > 0"
-            class="group flex flex-col items-center justify-start gap-3 rounded-xl border p-4 text-center transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-primary) disabled:cursor-not-allowed disabled:opacity-60"
-            :class="
-              choice === card.value
-                ? 'border-primary bg-primary/5 ring-primary shadow-sm ring-1'
-                : 'border-default hover:border-primary/50 hover:bg-elevated/50 hover:shadow-sm'
-            "
-            @click="choice = card.value"
-          >
-            <div class="space-y-0.5">
-              <p
-                class="flex items-center justify-center gap-1.5 text-sm font-semibold"
-              >
-                <UIcon
-                  :name="
-                    choice === card.value
-                      ? 'i-lucide-circle-check'
-                      : 'i-lucide-circle'
-                  "
-                  class="size-4"
-                  :class="
-                    choice === card.value ? 'text-primary' : 'text-dimmed'
-                  "
-                />
-                {{ card.label }}
-              </p>
+        <div
+          v-for="group in CHOICE_GROUPS"
+          :key="group.label"
+          class="space-y-1"
+        >
+          <p class="text-dimmed text-xs font-medium">{{ group.label }}</p>
 
-              <p class="text-muted text-xs">{{ card.description }}</p>
-            </div>
-          </button>
+          <div
+            class="border-default divide-default divide-y overflow-hidden rounded-lg border"
+          >
+            <label
+              v-for="option in group.options"
+              :key="option.value"
+              class="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2.5 text-sm transition has-[input:disabled]:cursor-not-allowed has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-(--ui-primary) has-[input:focus-visible]:ring-inset"
+              :class="
+                choice === option.value
+                  ? 'bg-primary/5 ring-primary ring-1 ring-inset'
+                  : 'hover:bg-elevated/50'
+              "
+            >
+              <input
+                v-model="choice"
+                type="radio"
+                name="poster-worksheet-platform"
+                :value="option.value"
+                class="sr-only"
+              />
+
+              <UIcon
+                :name="
+                  choice === option.value
+                    ? 'i-lucide-circle-check'
+                    : 'i-lucide-circle'
+                "
+                class="size-4 shrink-0"
+                :class="
+                  choice === option.value ? 'text-primary' : 'text-dimmed'
+                "
+              />
+
+              <span class="font-medium">{{ option.label }}</span>
+
+              <span
+                class="text-muted w-full pl-7 text-xs sm:ml-auto sm:w-auto sm:pl-0 sm:text-right"
+              >
+                {{ option.description }}
+              </span>
+            </label>
+          </div>
         </div>
       </fieldset>
 
@@ -1070,24 +1171,15 @@ watch(
         v-if="choice === 'other' && !confirmedName"
         class="border-default bg-elevated/40 space-y-3 rounded-lg border p-3 text-sm"
       >
-        <div>
-          <p>
-            Send us your platform's worksheets and we'll get back to you within
-            7 days. Your batch stays on hold on this step until we reply.
-          </p>
-
-          <p class="text-muted">
-            If you'd rather not send your worksheets, select "Skip this step"
-            and we'll extract the details from your posters instead.
-          </p>
-        </div>
+        <p>Your batch stays on this step until we reply.</p>
 
         <form class="space-y-2" @submit.prevent="sendOtherPlatform">
-          <UFormField label="Platform">
+          <UFormField label="Conference platform" required>
             <UInput
               v-model="otherPlatformName"
               placeholder="e.g. Oxford Abstracts, ConfTool"
               :maxlength="100"
+              required
               class="w-full"
             />
           </UFormField>
@@ -1127,7 +1219,12 @@ watch(
             icon="i-lucide-send"
             color="primary"
             :loading="sendingToTeam"
-            :disabled="!otherFiles.length || tooManyOtherFiles || !contactReady"
+            :disabled="
+              !otherPlatformName.trim() ||
+              !otherFiles.length ||
+              tooManyOtherFiles ||
+              !contactReady
+            "
           />
         </form>
 
@@ -1190,6 +1287,21 @@ watch(
             :title="name"
           >
             {{ name }}
+          </li>
+        </ul>
+
+        <ul
+          v-if="rowsWithoutPoster?.length"
+          class="mt-2 max-h-32 divide-y divide-amber-100 overflow-y-auto rounded-md border border-amber-200/70 bg-white/70 text-xs dark:divide-amber-900/40 dark:border-amber-900/60 dark:bg-neutral-900/40"
+          aria-label="Worksheet rows without a poster"
+        >
+          <li
+            v-for="row in rowsWithoutPoster"
+            :key="row.row_key"
+            class="truncate px-2.5 py-1"
+            :title="sheetRowLabel(row)"
+          >
+            {{ sheetRowLabel(row) }}
           </li>
         </ul>
       </div>

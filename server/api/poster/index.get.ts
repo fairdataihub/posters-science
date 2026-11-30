@@ -9,6 +9,7 @@ import {
   splitBulkSubmissionsForDashboard,
 } from "~~/server/utils/bulkImportDashboard";
 import { tryCompleteBulkBatchIfReady } from "~~/server/utils/bulkImportZenodoBatchCompletion";
+import { loadBulkZenodoFileEmbargoDays } from "~~/server/utils/bulkImportZenodoEmbargo";
 import {
   claimedPosterVersionsWhere,
   posterLicenseBucket,
@@ -182,10 +183,16 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  // Load batch embargo settings once instead of querying per poster.
+  const embargoDays = await loadBulkZenodoFileEmbargoDays(userId);
   const zenodoFilesEmbargoUntilByPosterId = new Map<number, string | null>();
   await Promise.all(
     posterRows.map(async (poster) => {
-      const until = await resolvePosterZenodoFilesEmbargoUntil(poster, userId);
+      const until = await resolvePosterZenodoFilesEmbargoUntil(
+        poster,
+        userId,
+        embargoDays,
+      );
       zenodoFilesEmbargoUntilByPosterId.set(poster.id, until);
     }),
   );

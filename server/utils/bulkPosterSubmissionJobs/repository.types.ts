@@ -23,4 +23,14 @@ export type BulkPosterSubmissionJobRepository = {
     patch: UpdateBulkPosterSubmissionJobBody,
   ): Promise<BulkPosterSubmissionJob>;
   deleteForUser(id: string, userId: string): Promise<void>;
+  /**
+   * Like updateForUser, but reads the job with its row locked and builds the
+   * patch from that. Use for stagedPosters changes, since uploads and
+   * deletes can run in parallel.
+   */
+  updateStagedPostersForUser(
+    id: string,
+    userId: string,
+    change: (job: BulkPosterSubmissionJob) => UpdateBulkPosterSubmissionJobBody,
+  ): Promise<BulkPosterSubmissionJob>;
 };
