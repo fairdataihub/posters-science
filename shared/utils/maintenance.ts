@@ -306,6 +306,19 @@ export const FIGSHARE_LOCAL_LIVE_NOTICE = {
     "Publishing is turned on here and points at figshare.com, so the button makes a public item with a DOI. You can't delete it afterwards, only Figshare support can take it down. Test on Figshare's staging site, figsh.com, instead.",
 };
 
+/**
+ * What Figshare does on this site, as /api/maintenance reports it. Worked out
+ * on the server because it depends on the site as well as the switches.
+ */
+export type FigshareSiteState = {
+  mode: FigshareMode;
+  /** Why runs stop at a private draft, null while they publish. */
+  draftReason: "maintenance" | "site" | null;
+  /** Local development. */
+  localSite: boolean;
+};
+
+/** The switches alone, as production reads them. Only a fallback. */
 export function resolveFigshareMode(
   active: readonly ActiveMaintenance[],
 ): FigshareMode {

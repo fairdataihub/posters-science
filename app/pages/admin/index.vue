@@ -29,8 +29,6 @@ const {
   status: statsStatus,
 } = await useFetch<AdminStats>("/api/admin/stats");
 
-const activeTab = ref("posters");
-
 const tabs = [
   { label: "Posters", icon: "material-symbols:article", value: "posters" },
   { label: "Users", icon: "material-symbols:group", value: "users" },
@@ -52,6 +50,13 @@ const tabs = [
   },
   { label: "Audit Log", icon: "material-symbols:history", value: "audit" },
 ];
+
+// ?tab= opens a tab directly, e.g. /admin?tab=maintenance from the Figshare
+// badge on the publish page.
+const requestedTab = useRoute().query.tab;
+const activeTab = ref(
+  tabs.find((tab) => tab.value === requestedTab)?.value ?? "posters",
+);
 
 // Organizations and collections sit under the Users tab, each in their own
 // table: they have no role or email to act on, so the Make Admin and Delete

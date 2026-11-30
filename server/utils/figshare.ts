@@ -9,6 +9,7 @@ import {
   encryptFigshareToken,
   isFigshareTokenEncryptionConfigured,
 } from "./figshareTokenCrypto";
+import type { FigshareSiteState } from "#shared/utils/maintenance";
 import { isUnderMaintenance } from "./maintenance";
 
 /**
@@ -121,6 +122,22 @@ export async function figshareDraftReason(): Promise<FigshareDraftReason | null>
   if (await isUnderMaintenance("figsharePublish")) return "maintenance";
 
   return null;
+}
+
+/**
+ * What Figshare does on this site right now, worked out the same way a
+ * publish run does. The publish page reads it to label Figshare and to say
+ * why runs stop at a private draft.
+ */
+export async function figshareSiteState() {
+  const off = await isUnderMaintenance("figshare");
+  const draftReason = off ? null : await figshareDraftReason();
+
+  return {
+    mode: off ? "off" : draftReason ? "draftsOnly" : "live",
+    draftReason,
+    localSite: isFigshareLocalSite(),
+  } satisfies FigshareSiteState;
 }
 
 /** The Sign in with Figshare button can be offered. */

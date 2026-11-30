@@ -3,5 +3,7 @@
 export default defineEventHandler(async () => {
   const active = await getActiveMaintenance();
 
-  return { active };
+  // Figshare's mode depends on the site as well as the switches: outside
+  // production it stops at drafts unless an admin picked Live.
+  return { active, figshare: await figshareSiteState() };
 });

@@ -4,6 +4,7 @@ import { LICENSE_OPTIONS_WITH_SUGGESTED } from "~/utils/poster_schema";
 import { normalizeZenodoRecordWebUrl } from "#shared/utils/zenodoRecordWebUrl";
 import { resolveDoiUrl } from "#shared/utils/doi";
 import ZenodoConnectPanel from "~/components/share/ZenodoConnectPanel.vue";
+import FigshareDraftsBadge from "~/components/share/FigshareDraftsBadge.vue";
 import FigsharePublishSection from "~/components/share/FigsharePublishSection.vue";
 import { useZenodoReleaseConnection } from "~/composables/useZenodoReleaseConnection";
 
@@ -63,6 +64,7 @@ const zenodoPaused = computed(() => zenodoMaintenance.value.off !== null);
 // Figshare off blocks connecting and publishing. Drafts only keeps it usable,
 // and its publish section explains that runs stop at a private draft.
 const figshareOff = computed(() => figshareMode.value === "off");
+const figshareDraftsOnly = computed(() => figshareMode.value === "draftsOnly");
 
 // Check for repository query param (e.g., after Zenodo OAuth redirect).
 // "zenodo" and "figshare" are accepted here but dropped below while that
@@ -101,7 +103,8 @@ const repositories = computed(() => [
     description: "Research repository for posters, figures and data",
     enabled: !figshareOff.value,
     unavailable: figshareOff.value,
-    badge: figshareMode.value === "draftsOnly" ? "Private drafts only" : "",
+    // Drafts only gets its own badge with a popover, see the template.
+    badge: "",
   },
   {
     id: "download" as const,
@@ -660,7 +663,11 @@ async function handleArchive() {
 
           <span class="text-muted text-xs">{{ repo.description }}</span>
 
-          <UBadge v-if="repo.badge" color="neutral" variant="subtle">
+          <FigshareDraftsBadge
+            v-if="repo.id === 'figshare' && figshareDraftsOnly"
+          />
+
+          <UBadge v-else-if="repo.badge" color="neutral" variant="subtle">
             {{ repo.badge }}
           </UBadge>
 

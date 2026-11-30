@@ -2,6 +2,7 @@ import {
   resolveFigshareMode,
   resolveZenodoMaintenance,
   type ActiveMaintenance,
+  type FigshareSiteState,
   type MaintenanceKey,
 } from "#shared/utils/maintenance";
 
@@ -10,10 +11,13 @@ import {
  * through a single keyed fetch, similar to how `feedbackOpen` is shared.
  */
 export function useMaintenance() {
-  const { data, refresh, status } = useFetch<{ active: ActiveMaintenance[] }>(
-    "/api/maintenance",
-    { key: "maintenance", default: () => ({ active: [] }) },
-  );
+  const { data, refresh, status } = useFetch<{
+    active: ActiveMaintenance[];
+    figshare?: FigshareSiteState;
+  }>("/api/maintenance", {
+    key: "maintenance",
+    default: () => ({ active: [] }),
+  });
 
   const active = computed(() => data.value?.active ?? []);
 
@@ -28,8 +32,13 @@ export function useMaintenance() {
   // both are paused.
   const zenodo = computed(() => resolveZenodoMaintenance(active.value));
 
-  // Live, drafts only or off, from the two Figshare switches.
-  const figshareMode = computed(() => resolveFigshareMode(active.value));
+  // What Figshare does on this site, from the server, which also knows whether
+  // this is a test site. The switches alone are only a fallback.
+  const figshare = computed(() => data.value?.figshare ?? null);
+
+  const figshareMode = computed(
+    () => figshare.value?.mode ?? resolveFigshareMode(active.value),
+  );
 
   return {
     active,
@@ -37,6 +46,7 @@ export function useMaintenance() {
     isActive,
     messageFor,
     zenodo,
+    figshare,
     figshareMode,
     refresh,
     status,
