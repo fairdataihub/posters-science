@@ -828,7 +828,11 @@ function onSheetSelected(dropped: File[]) {
       [],
       before,
       dropped.map((file) => file.name).join(" + "),
-      { hint: "Add one or the other.", files, canSend: false },
+      {
+        hint: "Add either the Excel workbook or the CSV files, not both.",
+        files,
+        canSend: false,
+      },
     );
 
     return;
