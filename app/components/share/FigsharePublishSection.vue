@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { resolveDoiUrl } from "#shared/utils/doi";
+import { FIGSHARE_LOCAL_LIVE_NOTICE } from "#shared/utils/maintenance";
 import { parseApiError } from "~/utils/apiError";
 
 type FigshareDraftReason = "maintenance" | "site";
@@ -22,6 +23,8 @@ type FigshareStatus = {
    */
   draftOnly?: boolean;
   draftReason?: FigshareDraftReason | null;
+  /** Local development that really publishes to figshare.com. */
+  localPublishesToFigshare?: boolean;
   applicationsUrl: string;
   familyRepository: "zenodo" | "figshare" | null;
   isVersion: boolean;
@@ -845,6 +848,16 @@ async function publish() {
           class="mb-4"
           title="Test site: nothing is published to Figshare"
           description="Here the button creates your poster's Figshare item as a private draft with its metadata and files, then stops. Only you can see the draft, and you can delete it on Figshare. Real publishing happens only on posters.science."
+        />
+
+        <UAlert
+          v-else-if="status.localPublishesToFigshare"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          class="mb-4"
+          :title="FIGSHARE_LOCAL_LIVE_NOTICE.title"
+          :description="FIGSHARE_LOCAL_LIVE_NOTICE.description"
         />
 
         <UAlert
