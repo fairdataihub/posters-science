@@ -893,6 +893,32 @@ const postersWithoutRow = computed<string[] | null>(() => {
   );
 });
 
+/**
+ * Rows that can't get a poster: every uploaded poster is already linked, so
+ * the unmatched rows have nothing left to title-match. Null if not certain.
+ */
+const rowsWithoutPoster = computed(() => {
+  const mapped = result.value;
+  if (!mapped?.match_rows?.length || !props.posterFileNames.length) {
+    return null;
+  }
+  const linked = new Set(
+    (mapped.pairs ?? []).map((pair) => pair.file_name.toLowerCase()),
+  );
+  const allLinked = props.posterFileNames.every((name) =>
+    linked.has(name.toLowerCase()),
+  );
+
+  return allLinked ? mapped.match_rows : null;
+});
+
+// e.g. "#884 · Title", or "Row 4 · Title" when there's no submission number
+function sheetRowLabel(row: { row: number; number: string; title: string }) {
+  const where = row.number ? `#${row.number}` : `Row ${row.row}`;
+
+  return row.title ? `${where} · ${row.title}` : where;
+}
+
 /** How the uploaded posters and the worksheet's rows line up, when they don't. */
 const posterCountNote = computed(() => {
   const posters = (n: number) => `${n} ${n === 1 ? "poster" : "posters"}`;
@@ -902,6 +928,13 @@ const posterCountNote = computed(() => {
     const one = missing.length === 1;
 
     return `We couldn't find ${posters(missing.length)} in your worksheet. ${one ? "Its" : "Their"} details will be extracted from the ${one ? "poster" : "posters"}.`;
+  }
+
+  const leftover = rowsWithoutPoster.value;
+  if (leftover?.length) {
+    const one = leftover.length === 1;
+
+    return `We couldn't find a poster for ${one ? "1 row" : `${leftover.length} rows`} in your worksheet, so ${one ? "it" : "they"} won't be used. If you meant to include ${one ? "that poster" : "those posters"}, add ${one ? "it" : "them"} above.`;
   }
 
   const uploaded = props.posterFileNames.length;
@@ -1212,6 +1245,21 @@ watch(
             :title="name"
           >
             {{ name }}
+          </li>
+        </ul>
+
+        <ul
+          v-if="rowsWithoutPoster?.length"
+          class="mt-2 max-h-32 divide-y divide-amber-100 overflow-y-auto rounded-md border border-amber-200/70 bg-white/70 text-xs dark:divide-amber-900/40 dark:border-amber-900/60 dark:bg-neutral-900/40"
+          aria-label="Worksheet rows without a poster"
+        >
+          <li
+            v-for="row in rowsWithoutPoster"
+            :key="row.row_key"
+            class="truncate px-2.5 py-1"
+            :title="sheetRowLabel(row)"
+          >
+            {{ sheetRowLabel(row) }}
           </li>
         </ul>
       </div>
