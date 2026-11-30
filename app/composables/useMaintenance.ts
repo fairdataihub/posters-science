@@ -1,4 +1,5 @@
 import {
+  resolveFigshareMode,
   resolveZenodoMaintenance,
   type ActiveMaintenance,
   type MaintenanceKey,
@@ -27,5 +28,17 @@ export function useMaintenance() {
   // both are paused.
   const zenodo = computed(() => resolveZenodoMaintenance(active.value));
 
-  return { active, entryFor, isActive, messageFor, zenodo, refresh, status };
+  // Live, drafts only or off, from the two Figshare switches.
+  const figshareMode = computed(() => resolveFigshareMode(active.value));
+
+  return {
+    active,
+    entryFor,
+    isActive,
+    messageFor,
+    zenodo,
+    figshareMode,
+    refresh,
+    status,
+  };
 }

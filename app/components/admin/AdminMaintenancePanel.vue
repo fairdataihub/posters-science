@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import {
+  FIGSHARE_KEYS,
+  FIGSHARE_MODE_LABELS,
   MAINTENANCE_DESCRIPTIONS,
+  MAINTENANCE_FALLBACK_MESSAGES,
   MAINTENANCE_LABELS,
   MAINTENANCE_OVERLAPS,
   ZENODO_MODE_LABELS,
   ZENODO_SIGN_IN_KEYS,
+  figshareKeyFor,
+  figshareModeFor,
+  figshareSwitchesFor,
+  isFigshareKey,
   isZenodoSignInKey,
   zenodoModeFor,
   zenodoSwitchesFor,
+  type FigshareMode,
   type MaintenanceKey,
   type ZenodoMode,
 } from "#shared/utils/maintenance";
@@ -24,12 +32,20 @@ const {
   data: maintenanceData,
   refresh: refreshMaintenance,
   status: maintenanceStatus,
-} = await useFetch<{ data: AdminMaintenanceRow[] }>("/api/admin/maintenance");
+} = await useFetch<{
+  data: AdminMaintenanceRow[];
+  figshareSiteDraftOnly: boolean;
+}>("/api/admin/maintenance");
 
 const flags = computed(() => maintenanceData.value?.data ?? []);
 
+// Zenodo and Figshare each pair two switches into one item with modes.
+function isGroupedKey(key: string) {
+  return isZenodoSignInKey(key) || isFigshareKey(key);
+}
+
 const standaloneFlags = computed(() =>
-  flags.value.filter((row) => !isZenodoSignInKey(row.key)),
+  flags.value.filter((row) => !isGroupedKey(row.key)),
 );
 
 const zenodoOAuthRow = computed(() =>
@@ -40,10 +56,18 @@ const zenodoTokenRow = computed(() =>
   flags.value.find((row) => row.key === "zenodoToken"),
 );
 
+const figshareOffRow = computed(() =>
+  flags.value.find((row) => row.key === "figshare"),
+);
+
+const figsharePublishRow = computed(() =>
+  flags.value.find((row) => row.key === "figsharePublish"),
+);
+
 type Draft = { enabled: boolean; message: string };
 
-// Local edit buffers, so several switches can be adjusted and then saved as one
-// change rather than one request per card.
+// Local edit buffers, so several workflows can be adjusted and then saved as
+// one change rather than one request per item.
 const drafts = ref<Record<string, Draft>>({});
 
 function seedDrafts(rows: AdminMaintenanceRow[]) {
@@ -62,6 +86,20 @@ function draftFor(key: string): Draft {
   return (drafts.value[key] ??= { enabled: false, message: "" });
 }
 
+function savedRow(key: string) {
+  return flags.value.find((row) => row.key === key);
+}
+
+/** Puts these switches back to what is saved. */
+function undo(keys: readonly string[]) {
+  for (const key of keys) {
+    const saved = savedRow(key);
+
+    draftFor(key).enabled = saved?.enabled ?? false;
+    draftFor(key).message = saved?.message ?? "";
+  }
+}
+
 function rowIsDirty(row: AdminMaintenanceRow) {
   const draft = draftFor(row.key);
 
@@ -78,6 +116,33 @@ const newlyPausedRows = computed(() =>
   dirtyRows.value.filter((row) => draftFor(row.key).enabled && !row.enabled),
 );
 
+// Workflows with one switch show as Live or Paused, like the others' modes.
+type PauseMode = "live" | "paused";
+
+const PAUSE_MODES = [
+  { value: "live", label: "Live" },
+  { value: "paused", label: "Paused" },
+] as const;
+
+const PAUSE_MODE_LABELS: Record<PauseMode, string> = {
+  live: "Live",
+  paused: "Paused",
+};
+
+function pauseModeFor(enabled: boolean): PauseMode {
+  return enabled ? "paused" : "live";
+}
+
+function setPauseMode(row: AdminMaintenanceRow, mode: string) {
+  const enabled = mode === "paused";
+
+  draftFor(row.key).enabled = enabled;
+
+  // Back to the saved state is an undo, so the message goes back too. That
+  // keeps a live item from holding an unsaved message nobody can see.
+  if (enabled === row.enabled) draftFor(row.key).message = row.message;
+}
+
 const savedZenodoMode = computed(() =>
   zenodoModeFor({
     zenodoOAuth: zenodoOAuthRow.value?.enabled ?? false,
@@ -85,7 +150,7 @@ const savedZenodoMode = computed(() =>
   }),
 );
 
-// The Zenodo card writes one message, saved on both switches.
+// The Zenodo item writes one message, saved on both switches.
 const zenodoMessage = computed({
   get: () => draftFor("zenodoOAuth").message,
   set: (message: string) => {
@@ -108,10 +173,8 @@ const zenodoMode = computed<ZenodoMode>({
     // A message written for one mode rarely fits another, so a new mode
     // starts from the default and going back restores what was saved.
     for (const key of ZENODO_SIGN_IN_KEYS) {
-      const saved = flags.value.find((row) => row.key === key);
-
       draftFor(key).enabled = switches[key];
-      draftFor(key).message = backToSaved ? (saved?.message ?? "") : "";
+      draftFor(key).message = backToSaved ? (savedRow(key)?.message ?? "") : "";
     }
   },
 });
@@ -120,6 +183,84 @@ const zenodoDirty = computed(() =>
   dirtyRows.value.some((row) => isZenodoSignInKey(row.key)),
 );
 
+const savedFigshareMode = computed(() =>
+  figshareModeFor({
+    figshare: figshareOffRow.value?.enabled ?? false,
+    figsharePublish: figsharePublishRow.value?.enabled ?? false,
+  }),
+);
+
+const figshareMode = computed<FigshareMode>({
+  get: () =>
+    figshareModeFor({
+      figshare: draftFor("figshare").enabled,
+      figsharePublish: draftFor("figsharePublish").enabled,
+    }),
+  set: (mode) => {
+    if (mode === figshareMode.value) return;
+
+    const switches = figshareSwitchesFor(mode);
+    const backToSaved = mode === savedFigshareMode.value;
+
+    // Same as Zenodo: a new mode starts from the default message and going
+    // back restores what was saved.
+    for (const key of FIGSHARE_KEYS) {
+      draftFor(key).enabled = switches[key];
+      draftFor(key).message = backToSaved ? (savedRow(key)?.message ?? "") : "";
+    }
+  },
+});
+
+// Each mode's message lives on the switch that is on in that mode.
+const figshareMessage = computed({
+  get: () => {
+    const key = figshareKeyFor(figshareMode.value);
+
+    return key ? draftFor(key).message : "";
+  },
+  set: (message: string) => {
+    const key = figshareKeyFor(figshareMode.value);
+
+    if (key) draftFor(key).message = message;
+  },
+});
+
+const figshareDirty = computed(() =>
+  dirtyRows.value.some((row) => isFigshareKey(row.key)),
+);
+
+type Tone = "success" | "warning" | "error";
+
+// What users have right now, for the summary at the top.
+const activeItems = computed(() => {
+  const items: { label: string; mode: string; tone: Tone }[] =
+    standaloneFlags.value
+      .filter((row) => row.enabled)
+      .map((row) => ({
+        label: labelFor(row.key),
+        mode: "Paused",
+        tone: "warning",
+      }));
+
+  if (savedZenodoMode.value !== "live") {
+    items.push({
+      label: "Zenodo",
+      mode: ZENODO_MODE_LABELS[savedZenodoMode.value],
+      tone: savedZenodoMode.value === "off" ? "error" : "warning",
+    });
+  }
+
+  if (savedFigshareMode.value !== "live") {
+    items.push({
+      label: "Figshare",
+      mode: FIGSHARE_MODE_LABELS[savedFigshareMode.value],
+      tone: savedFigshareMode.value === "off" ? "error" : "warning",
+    });
+  }
+
+  return items;
+});
+
 const saving = ref(false);
 const confirmOpen = ref(false);
 
@@ -127,19 +268,31 @@ function labelFor(key: string) {
   return MAINTENANCE_LABELS[key as MaintenanceKey] ?? key;
 }
 
-function zenodoLabel(mode: ZenodoMode) {
-  return `Zenodo set to ${ZENODO_MODE_LABELS[mode]}`;
-}
-
-// Lists changes the way the panel shows them, so the two Zenodo switches read
-// as one change to the Zenodo card.
+// Lists changes the way the panel shows them, so each pair of Zenodo or
+// Figshare switches reads as one change to its item.
 function changeLabels(rows: AdminMaintenanceRow[]) {
   const labels = rows
-    .filter((row) => !isZenodoSignInKey(row.key))
-    .map((row) => labelFor(row.key));
+    .filter((row) => !isGroupedKey(row.key))
+    .map((row) =>
+      draftFor(row.key).enabled === row.enabled
+        ? `${labelFor(row.key)} message`
+        : `${labelFor(row.key)} set to ${PAUSE_MODE_LABELS[pauseModeFor(draftFor(row.key).enabled)]}`,
+    );
 
   if (rows.some((row) => isZenodoSignInKey(row.key))) {
-    labels.push(zenodoLabel(zenodoMode.value));
+    labels.push(
+      zenodoMode.value === savedZenodoMode.value
+        ? "Zenodo message"
+        : `Zenodo set to ${ZENODO_MODE_LABELS[zenodoMode.value]}`,
+    );
+  }
+
+  if (rows.some((row) => isFigshareKey(row.key))) {
+    labels.push(
+      figshareMode.value === savedFigshareMode.value
+        ? "Figshare message"
+        : `Figshare set to ${FIGSHARE_MODE_LABELS[figshareMode.value]}`,
+    );
   }
 
   return labels;
@@ -148,6 +301,11 @@ function changeLabels(rows: AdminMaintenanceRow[]) {
 const dirtyLabels = computed(() => changeLabels(dirtyRows.value));
 
 const newlyPausedLabels = computed(() => changeLabels(newlyPausedRows.value));
+
+const unsavedCount = computed(
+  () =>
+    `${dirtyLabels.value.length} unsaved ${dirtyLabels.value.length === 1 ? "change" : "changes"}`,
+);
 
 function requestSave() {
   if (!isDirty.value || saving.value) return;
@@ -174,7 +332,7 @@ async function save() {
   }));
 
   // Read now, the refresh below reseeds the drafts
-  const zenodoChange = zenodoDirty.value ? zenodoMode.value : null;
+  const lines = dirtyLabels.value;
 
   try {
     await $fetch("/api/admin/maintenance", {
@@ -182,19 +340,8 @@ async function save() {
       body: { flags: payload },
     });
 
-    const lines = [
-      ...payload
-        .filter((flag) => !isZenodoSignInKey(flag.key))
-        .map(
-          (flag) =>
-            `${labelFor(flag.key)} ${flag.enabled ? "is now paused" : "is live again"}`,
-        ),
-      ...(zenodoChange ? [zenodoLabel(zenodoChange)] : []),
-    ];
-
     toast.add({
-      title:
-        lines.length === 1 ? lines[0] : `${lines.length} workflows updated`,
+      title: lines.length === 1 ? lines[0] : `${lines.length} changes saved`,
       description: lines.length === 1 ? undefined : `${lines.join(". ")}.`,
       color: payload.some((flag) => flag.enabled) ? "warning" : "success",
     });
@@ -219,166 +366,177 @@ function resetAll() {
 }
 
 function previewMessage(row: AdminMaintenanceRow) {
-  return draftFor(row.key).message.trim() || row.previewMessage;
+  return (
+    draftFor(row.key).message.trim() ||
+    MAINTENANCE_FALLBACK_MESSAGES[row.key as MaintenanceKey]
+  );
 }
 </script>
 
 <template>
-  <div class="space-y-4">
-    <UAlert
-      color="info"
-      variant="subtle"
-      icon="material-symbols:info-outline"
-      title="Pausing a workflow takes effect within about ten seconds"
-      description="Users see the notice on the affected pages, the matching buttons are disabled, and the server rejects the request even if a button is bypassed. Every change is recorded in the audit log."
-    />
-
+  <div class="space-y-6">
     <UiSpinner v-if="maintenanceStatus === 'pending'" size="lg" class="h-40" />
 
     <template v-else>
-      <div
-        class="border-default bg-elevated/40 flex flex-wrap items-center gap-3 rounded-lg border p-3"
-      >
-        <p v-if="isDirty" class="text-sm font-medium">
-          {{ dirtyLabels.length }} unsaved
-          {{ dirtyLabels.length === 1 ? "change" : "changes" }}:
-
-          <span class="text-muted font-normal">
-            {{ dirtyLabels.join(", ") }}
-          </span>
-        </p>
-
-        <p v-else class="text-muted text-sm">Save any changes to apply them.</p>
-
-        <div class="ml-auto flex items-center gap-2">
-          <UButton
-            size="sm"
-            color="neutral"
-            variant="outline"
-            label="Reset"
-            :disabled="!isDirty || saving"
-            @click="resetAll"
+      <div class="space-y-2">
+        <div class="flex items-center gap-2">
+          <UIcon
+            :name="
+              activeItems.length
+                ? 'material-symbols:build'
+                : 'material-symbols:check-circle-outline'
+            "
+            class="size-5 shrink-0"
+            :class="activeItems.length ? 'text-warning' : 'text-success'"
           />
 
-          <UButton
-            size="sm"
-            label="Save changes"
-            :loading="saving"
-            :disabled="!isDirty || saving"
-            @click="requestSave"
-          />
+          <h2 class="text-lg font-semibold">
+            {{
+              activeItems.length === 0
+                ? "Everything is live"
+                : `Maintenance is on for ${activeItems.length} ${activeItems.length === 1 ? "workflow" : "workflows"}`
+            }}
+          </h2>
         </div>
+
+        <ul v-if="activeItems.length" class="flex flex-wrap gap-2">
+          <li v-for="item in activeItems" :key="item.label">
+            <UBadge
+              :color="item.tone"
+              variant="subtle"
+              :label="`${item.label}: ${item.mode}`"
+            />
+          </li>
+        </ul>
+
+        <p class="text-muted text-sm">
+          Saved changes reach users within about ten seconds, and every change
+          is recorded in the audit log.
+        </p>
       </div>
 
-      <div class="grid gap-4 lg:grid-cols-2">
-        <UCard
-          v-for="row in standaloneFlags"
-          :key="row.key"
-          :class="rowIsDirty(row) ? 'ring-primary ring-2' : ''"
-        >
-          <template #header>
-            <div class="flex items-start justify-between gap-4">
-              <div>
-                <h3 class="font-semibold">{{ labelFor(row.key) }}</h3>
+      <section class="space-y-2" aria-labelledby="maintenance-posters">
+        <h3 id="maintenance-posters" class="text-sm font-semibold">
+          Posters and accounts
+        </h3>
 
-                <p class="text-muted mt-1 text-xs">
-                  {{ MAINTENANCE_DESCRIPTIONS[row.key as MaintenanceKey] }}
-                </p>
-
-                <p
-                  v-if="MAINTENANCE_OVERLAPS[row.key as MaintenanceKey]"
-                  class="text-muted mt-1 flex gap-1 text-xs italic"
-                >
-                  <UIcon
-                    name="material-symbols:info-outline"
-                    class="mt-0.5 size-3.5 shrink-0"
-                  />
-
-                  {{ MAINTENANCE_OVERLAPS[row.key as MaintenanceKey] }}
-                </p>
-              </div>
-
-              <USwitch v-model="draftFor(row.key).enabled" size="lg" />
-            </div>
-          </template>
-
-          <div class="space-y-4">
-            <div class="flex items-center gap-2">
-              <UBadge
-                :color="row.enabled ? 'warning' : 'success'"
-                variant="subtle"
-                size="sm"
-              >
-                {{ row.enabled ? "Paused" : "Live" }}
-              </UBadge>
-
-              <UBadge
-                v-if="rowIsDirty(row)"
-                color="primary"
-                variant="subtle"
-                size="sm"
-              >
-                {{ draftFor(row.key).enabled ? "Will pause" : "Will resume" }}
-              </UBadge>
-            </div>
-
-            <UFormField
-              label="Message shown to users"
-              hint="Leave blank to use the default"
+        <UCard :ui="{ body: 'p-0 sm:p-0' }">
+          <ul class="divide-default divide-y">
+            <AdminMaintenanceItem
+              v-for="row in standaloneFlags"
+              :key="row.key"
+              :title="labelFor(row.key)"
+              :description="MAINTENANCE_DESCRIPTIONS[row.key as MaintenanceKey]"
+              :modes="PAUSE_MODES"
+              :mode="pauseModeFor(draftFor(row.key).enabled)"
+              :saved-label="PAUSE_MODE_LABELS[pauseModeFor(row.enabled)]"
+              :tone="row.enabled ? 'warning' : 'success'"
+              :dirty="rowIsDirty(row)"
+              :mode-changed="draftFor(row.key).enabled !== row.enabled"
+              :open="draftFor(row.key).enabled"
+              @update:mode="setPauseMode(row, $event)"
+              @undo="undo([row.key])"
             >
-              <UTextarea
-                v-model="draftFor(row.key).message"
-                :rows="3"
-                :maxlength="500"
-                placeholder="Explain what is happening and when it should be back"
-                class="w-full"
-              />
-            </UFormField>
-
-            <div class="space-y-1">
-              <p class="text-muted text-xs">Preview</p>
-
-              <UAlert
-                color="warning"
-                variant="subtle"
-                icon="material-symbols:build"
-                :title="`${labelFor(row.key)} is paused`"
-                :description="previewMessage(row)"
-              />
-            </div>
-
-            <dl class="text-muted grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-              <dt>Paused since</dt>
-
-              <dd>{{ formatDateTime(row.enabledAt) }}</dd>
-
-              <dt>Last changed</dt>
-
-              <dd>{{ formatDateTime(row.updated) }}</dd>
-
-              <dt>Changed by</dt>
-
-              <dd class="truncate">{{ row.updatedBy?.emailAddress ?? "-" }}</dd>
-            </dl>
-          </div>
+              <template #details>
+                <AdminMaintenanceItemDetails
+                  v-model:message="draftFor(row.key).message"
+                  :overlap="MAINTENANCE_OVERLAPS[row.key as MaintenanceKey]"
+                  show-message
+                  :preview-title="`${labelFor(row.key)} is paused`"
+                  :preview-message="previewMessage(row)"
+                  note="Shown on the affected pages. The matching buttons are disabled, and the server refuses the request even if a button is bypassed."
+                  :paused-since="row.enabled ? row.enabledAt : null"
+                  :changed-at="row.updated"
+                  :changed-by="row.updatedBy?.emailAddress ?? null"
+                />
+              </template>
+            </AdminMaintenanceItem>
+          </ul>
         </UCard>
+      </section>
 
-        <AdminMaintenanceZenodoCard
-          v-if="zenodoOAuthRow && zenodoTokenRow"
-          v-model:mode="zenodoMode"
-          v-model:message="zenodoMessage"
-          :oauth-row="zenodoOAuthRow"
-          :token-row="zenodoTokenRow"
-          :dirty="zenodoDirty"
-          class="lg:col-span-2"
-        />
-      </div>
+      <section class="space-y-2" aria-labelledby="maintenance-publishing">
+        <h3 id="maintenance-publishing" class="text-sm font-semibold">
+          Publishing
+        </h3>
+
+        <UCard :ui="{ body: 'p-0 sm:p-0' }">
+          <ul class="divide-default divide-y">
+            <AdminMaintenanceZenodoItem
+              v-if="zenodoOAuthRow && zenodoTokenRow"
+              v-model:mode="zenodoMode"
+              v-model:message="zenodoMessage"
+              :oauth-row="zenodoOAuthRow"
+              :token-row="zenodoTokenRow"
+              :dirty="zenodoDirty"
+              @undo="undo(ZENODO_SIGN_IN_KEYS)"
+            />
+
+            <AdminMaintenanceFigshareItem
+              v-if="figshareOffRow && figsharePublishRow"
+              v-model:mode="figshareMode"
+              v-model:message="figshareMessage"
+              :off-row="figshareOffRow"
+              :publish-row="figsharePublishRow"
+              :dirty="figshareDirty"
+              :site-draft-only="maintenanceData?.figshareSiteDraftOnly ?? false"
+              @undo="undo(FIGSHARE_KEYS)"
+            />
+          </ul>
+        </UCard>
+      </section>
+
+      <!-- Stays in view while there is something to save. Leaves room on the
+           right for the floating feedback button. -->
+      <Transition
+        enter-active-class="motion-safe:transition motion-safe:duration-150"
+        enter-from-class="opacity-0 motion-safe:translate-y-2"
+        leave-active-class="motion-safe:transition motion-safe:duration-100"
+        leave-to-class="opacity-0"
+      >
+        <div
+          v-if="isDirty"
+          class="border-default bg-default sticky bottom-6 z-20 me-16 flex flex-wrap items-center gap-3 rounded-lg border p-3 shadow-lg sm:me-20"
+        >
+          <!-- Small screens show the count only. Each row already carries its
+               own Unsaved badge, and a tall bar would cover the list. -->
+          <p class="min-w-0 text-sm font-medium sm:flex-1">
+            <span class="sm:hidden">{{ unsavedCount }}</span>
+
+            <span class="hidden sm:inline">
+              {{ unsavedCount }}:
+              <span class="text-muted font-normal">
+                {{ dirtyLabels.join(", ") }}
+              </span>
+            </span>
+          </p>
+
+          <div class="ms-auto flex items-center gap-2">
+            <UButton
+              size="sm"
+              color="neutral"
+              variant="outline"
+              label="Discard"
+              :disabled="saving"
+              @click="resetAll"
+            />
+
+            <UButton
+              size="sm"
+              label="Save changes"
+              :loading="saving"
+              :disabled="saving"
+              @click="requestSave"
+            />
+          </div>
+        </div>
+      </Transition>
     </template>
 
     <UModal
       v-model:open="confirmOpen"
       title="Pause these workflows?"
-      description="Users will not be able to use them until you switch them back on."
+      description="Users will not be able to use them until you set them back to Live."
     >
       <template #body>
         <ul class="list-inside list-disc space-y-1 text-sm">

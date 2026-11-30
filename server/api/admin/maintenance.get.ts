@@ -43,5 +43,7 @@ export default defineEventHandler(async (event) => {
     };
   });
 
-  return { data };
+  // Outside production Figshare runs stop at a private draft whatever the
+  // switches say, so the Figshare card can tell the admin.
+  return { data, figshareSiteDraftOnly: isFigshareDraftOnly() };
 });

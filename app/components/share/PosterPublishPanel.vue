@@ -4,6 +4,7 @@ import { LICENSE_OPTIONS_WITH_SUGGESTED } from "~/utils/poster_schema";
 import { normalizeZenodoRecordWebUrl } from "#shared/utils/zenodoRecordWebUrl";
 import { resolveDoiUrl } from "#shared/utils/doi";
 import ZenodoConnectPanel from "~/components/share/ZenodoConnectPanel.vue";
+import FigsharePublishSection from "~/components/share/FigsharePublishSection.vue";
 import { useZenodoReleaseConnection } from "~/composables/useZenodoReleaseConnection";
 
 const props = defineProps<{
@@ -55,26 +56,33 @@ async function openPosterJsonPreview() {
 // Repository selection state
 type Repository = "zenodo" | "figshare" | "download" | null;
 
-const { zenodo: zenodoMaintenance } = useMaintenance();
+const { zenodo: zenodoMaintenance, figshareMode } = useMaintenance();
 // Zenodo is off when an admin pauses both ways of connecting. That also stops
 // users who are already connected from publishing.
 const zenodoPaused = computed(() => zenodoMaintenance.value.off !== null);
+// Figshare off blocks connecting and publishing. Drafts only keeps it usable,
+// and its publish section explains that runs stop at a private draft.
+const figshareOff = computed(() => figshareMode.value === "off");
 
 // Check for repository query param (e.g., after Zenodo OAuth redirect).
-// "zenodo" is accepted here but dropped below while Zenodo is off, so a user
-// returning from OAuth mid pause lands back on the picker.
+// "zenodo" and "figshare" are accepted here but dropped below while that
+// repository is off, so a user returning from OAuth mid pause lands back on
+// the picker.
 const queryRepo = useRoute().query.repository;
 const requestedRepository: Repository =
-  queryRepo === "zenodo" ||
-  queryRepo === "figshare" ||
-  queryRepo === "download"
+  queryRepo === "zenodo" || queryRepo === "figshare" || queryRepo === "download"
     ? queryRepo
     : null;
 const selectedRepository = ref<Repository>(
-  requestedRepository === "zenodo" && zenodoPaused.value
+  (requestedRepository === "zenodo" && zenodoPaused.value) ||
+    (requestedRepository === "figshare" && figshareOff.value)
     ? null
     : requestedRepository,
 );
+
+// Versions stay in the repository their family is in. Set from the Zenodo
+// status, which knows where the previous version was published.
+const familyOnFigshare = ref(false);
 
 const repositories = computed(() => [
   {
@@ -82,16 +90,18 @@ const repositories = computed(() => [
     name: "Zenodo",
     icon: "i-simple-icons-zenodo",
     description: "General-purpose open repository",
-    enabled: !zenodoPaused.value,
+    enabled: !zenodoPaused.value && !familyOnFigshare.value,
     unavailable: zenodoPaused.value,
+    badge: familyOnFigshare.value ? "Earlier versions are on Figshare" : "",
   },
   {
     id: "figshare" as const,
     name: "Figshare",
     icon: "i-simple-icons-figshare",
-    description: "Research data repository",
-    enabled: false,
-    unavailable: false,
+    description: "Research repository for posters, figures and data",
+    enabled: !figshareOff.value,
+    unavailable: figshareOff.value,
+    badge: figshareMode.value === "draftsOnly" ? "Private drafts only" : "",
   },
   {
     id: "download" as const,
@@ -100,11 +110,19 @@ const repositories = computed(() => [
     description: "Download files to your computer to share on another platform",
     enabled: true,
     unavailable: false,
+    badge: "",
   },
 ]);
 
-watch(zenodoPaused, (paused) => {
-  if (paused && selectedRepository.value === "zenodo") {
+watch([zenodoPaused, familyOnFigshare], ([paused, onFigshare]) => {
+  if ((paused || onFigshare) && selectedRepository.value === "zenodo") {
+    selectedRepository.value =
+      onFigshare && !figshareOff.value ? "figshare" : null;
+  }
+});
+
+watch(figshareOff, (off) => {
+  if (off && selectedRepository.value === "figshare") {
     selectedRepository.value = null;
   }
 });
@@ -299,8 +317,7 @@ const zenodoRecordUrl = computed(() => {
     typeof data.recordId === "number" && Number.isFinite(data.recordId)
       ? data.recordId
       : undefined;
-  const raw =
-    typeof data.recordUrl === "string" ? data.recordUrl : undefined;
+  const raw = typeof data.recordUrl === "string" ? data.recordUrl : undefined;
 
   return (
     normalizeZenodoRecordWebUrl(raw, {
@@ -419,6 +436,7 @@ const zenodo = useZenodoReleaseConnection({
       selectedLicense.value = previousVersionLicense.value;
     }
     isPosterVersion.value = Boolean(data.isVersion);
+    familyOnFigshare.value = Boolean(data.familyOnFigshare);
     if (isPosterVersion.value) depositionMode.value = "existing";
     if (linkedDepositionId.value) {
       depositionMode.value = "existing";
@@ -565,6 +583,8 @@ async function handleArchive() {
   <div class="flex w-full flex-col gap-6">
     <MaintenanceNotice maintenance-key="zenodo" />
 
+    <MaintenanceNotice maintenance-key="figshare" />
+
     <UAlert
       v-if="posterError"
       color="error"
@@ -640,7 +660,11 @@ async function handleArchive() {
 
           <span class="text-muted text-xs">{{ repo.description }}</span>
 
-          <UBadge v-if="repo.unavailable" color="warning" variant="subtle">
+          <UBadge v-if="repo.badge" color="neutral" variant="subtle">
+            {{ repo.badge }}
+          </UBadge>
+
+          <UBadge v-else-if="repo.unavailable" color="warning" variant="subtle">
             Temporarily Unavailable
           </UBadge>
 
@@ -928,6 +952,14 @@ async function handleArchive() {
         </template>
       </ZenodoConnectPanel>
     </div>
+
+    <!-- Figshare section -->
+    <FigsharePublishSection
+      v-if="selectedRepository === 'figshare'"
+      :poster-id="id"
+      :poster-details-url="posterDetailsUrl"
+      @published="afterPublished"
+    />
 
     <!-- Download section -->
     <div
