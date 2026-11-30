@@ -14,7 +14,12 @@ import {
   type FigshareClient,
   type FigsharePrivateArticle,
 } from "./figshareClient";
-import { figshareClientFor, getFigshareAccessToken } from "./figshare";
+import {
+  figshareClientFor,
+  figshareDraftReason,
+  getFigshareAccessToken,
+  type FigshareDraftReason,
+} from "./figshare";
 import { copyThumbnailToPublicZone, getOrCreateThumbnail } from "./zenodo";
 import {
   posterFamilyRootId,
@@ -38,7 +43,7 @@ import {
 
 export type FigsharePublicationProgress = {
   step: string;
-  /** skipped: the publish step on a draft-only site. */
+  /** skipped: the publish step when the run stops at a private draft. */
   status: "in_progress" | "completed" | "skipped" | "error";
   message: string;
 };
@@ -57,8 +62,9 @@ export type FigsharePublicationResult =
         version?: number;
         /** The institution reviews items before they are public. */
         underReview?: boolean;
-        /** This site stops at a private draft (isFigshareDraftOnly). */
+        /** The run stopped at a private draft (figshareDraftReason). */
         draftOnly?: boolean;
+        draftReason?: FigshareDraftReason;
         /** The draft's private page on Figshare, for the owner. */
         privateUrl?: string;
       };
@@ -748,10 +754,14 @@ export async function beginFigsharePublication(options: {
     message: "Files uploaded",
   });
 
-  // Outside production the run ends here: the item stays a private draft with
-  // its metadata and files, and the poster stays unpublished. A later run
-  // updates the same draft.
-  if (isFigshareDraftOnly()) {
+  // Outside production, or while an admin has set Figshare to drafts only, the
+  // run ends here: the item stays a private draft with its metadata and files,
+  // and the poster stays unpublished. A later run updates the same draft.
+  // Checked here rather than at the start, so a switch flipped mid run still
+  // stops it before anything goes public.
+  const draftReason = await figshareDraftReason();
+
+  if (draftReason) {
     let draftItem: FigsharePrivateArticle | null = null;
 
     try {
@@ -763,11 +773,14 @@ export async function beginFigsharePublication(options: {
     await onProgress?.({
       step: "publish",
       status: "skipped",
-      message: "Not published: this site only creates private drafts",
+      message:
+        draftReason === "maintenance"
+          ? "Not published: publishing to Figshare is paused for maintenance"
+          : "Not published: this site only creates private drafts",
     });
 
     console.log(
-      `[Figshare] Draft-only site: item ${articleId} left as a private draft [poster ${poster.id}]`,
+      `[Figshare] ${draftReason === "maintenance" ? "Drafts only (maintenance)" : "Draft-only site"}: item ${articleId} left as a private draft [poster ${poster.id}]`,
     );
 
     return {
@@ -775,6 +788,7 @@ export async function beginFigsharePublication(options: {
       data: {
         articleId,
         draftOnly: true,
+        draftReason,
         ...(reservedId.doi && { doi: reservedId.doi }),
         ...(draftItem?.url_private_html && {
           privateUrl: draftItem.url_private_html,

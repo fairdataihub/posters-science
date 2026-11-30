@@ -8,6 +8,7 @@ export const MAINTENANCE_KEYS = [
   "versioning",
   "orcidSignIn",
   "figshare",
+  "figsharePublish",
 ] as const;
 
 export type MaintenanceKey = (typeof MAINTENANCE_KEYS)[number];
@@ -19,6 +20,7 @@ export const MAINTENANCE_LABELS: Record<MaintenanceKey, string> = {
   versioning: "New poster versions",
   orcidSignIn: "ORCID sign-in",
   figshare: "Figshare publication",
+  figsharePublish: "Publishing on Figshare",
 };
 
 export const MAINTENANCE_DESCRIPTIONS: Record<MaintenanceKey, string> = {
@@ -32,6 +34,8 @@ export const MAINTENANCE_DESCRIPTIONS: Record<MaintenanceKey, string> = {
     "Signing in, signing up and linking accounts with ORCID. Email and password sign-in keep working, and people can still unlink ORCID.",
   figshare:
     "Connecting Figshare and publishing to it, including for users who are already connected. Zenodo and downloads keep working.",
+  figsharePublish:
+    "Making Figshare items public. Publish runs stop at a private draft on the user's Figshare account, and the poster stays unpublished here.",
 };
 
 /**
@@ -59,6 +63,8 @@ export const MAINTENANCE_FALLBACK_MESSAGES: Record<MaintenanceKey, string> = {
     "Signing in with ORCID is paused for maintenance. Use your email and password instead. If your account was made with ORCID, use Forgot your password to set one.",
   figshare:
     "Publishing to Figshare is paused for maintenance. Please try again shortly.",
+  figsharePublish:
+    "Publishing to Figshare is paused for maintenance. You can still save your poster as a private draft on your Figshare account, and publish it from here once publishing is back.",
 };
 
 export function isMaintenanceKey(value: unknown): value is MaintenanceKey {
@@ -182,4 +188,74 @@ export function resolveZenodoMaintenance(
     mode,
     off: { message: custom?.message ?? ZENODO_OFF_FALLBACK_MESSAGE, since },
   };
+}
+
+/*
+ * Figshare has three modes, edited as one card in the admin panel. The
+ * figshare switch turns it off: nobody can connect or publish. The
+ * figsharePublish switch keeps it in drafts only: users connect and run the
+ * form as usual, but the run stops at a private draft on their Figshare
+ * account. Off wins when both are on.
+ */
+export const FIGSHARE_KEYS = [
+  "figshare",
+  "figsharePublish",
+] as const satisfies readonly MaintenanceKey[];
+
+export type FigshareKey = (typeof FIGSHARE_KEYS)[number];
+
+export function isFigshareKey(value: string): value is FigshareKey {
+  return (FIGSHARE_KEYS as readonly string[]).includes(value);
+}
+
+export const FIGSHARE_MODES = ["live", "draftsOnly", "off"] as const;
+
+export type FigshareMode = (typeof FIGSHARE_MODES)[number];
+
+export function figshareModeFor(
+  paused: Record<FigshareKey, boolean>,
+): FigshareMode {
+  if (paused.figshare) return "off";
+  if (paused.figsharePublish) return "draftsOnly";
+
+  return "live";
+}
+
+export function figshareSwitchesFor(
+  mode: FigshareMode,
+): Record<FigshareKey, boolean> {
+  return {
+    figshare: mode === "off",
+    figsharePublish: mode === "draftsOnly",
+  };
+}
+
+/** The switch that holds the message users see in a mode, if any. */
+export function figshareKeyFor(mode: FigshareMode): FigshareKey | null {
+  if (mode === "off") return "figshare";
+  if (mode === "draftsOnly") return "figsharePublish";
+
+  return null;
+}
+
+export const FIGSHARE_MODE_LABELS: Record<FigshareMode, string> = {
+  live: "Live",
+  draftsOnly: "Drafts only",
+  off: "Off",
+};
+
+export const FIGSHARE_MODE_DESCRIPTIONS: Record<FigshareMode, string> = {
+  live: "Users connect and publish to Figshare.",
+  draftsOnly:
+    "Users connect and fill in the form, but the run stops at a private draft on their Figshare account. Nothing becomes public.",
+  off: "Nobody can connect or publish to Figshare, including users who are already connected.",
+};
+
+export function resolveFigshareMode(
+  active: readonly ActiveMaintenance[],
+): FigshareMode {
+  return figshareModeFor({
+    figshare: active.some((entry) => entry.key === "figshare"),
+    figsharePublish: active.some((entry) => entry.key === "figsharePublish"),
+  });
 }

@@ -9,6 +9,7 @@ import {
   encryptFigshareToken,
   isFigshareTokenEncryptionConfigured,
 } from "./figshareTokenCrypto";
+import { isUnderMaintenance } from "./maintenance";
 
 /**
  * Figshare connections: OAuth sign-in and personal tokens, stored encrypted in
@@ -65,6 +66,28 @@ export function isFigshareDraftOnly() {
     String(config.figshareAllowPublish) === "true";
 
   return siteEnv !== "production" && !allowPublish;
+}
+
+export type FigshareDraftReason = "maintenance" | "site";
+
+/**
+ * Why a publish run stops at a private draft, or null when it publishes.
+ * maintenance: an admin set Figshare to drafts only (the figsharePublish
+ * switch), or turned it off after the run started. site: this is not
+ * production (isFigshareDraftOnly). Maintenance is named first, so its notice
+ * can be checked on staging too.
+ */
+export async function figshareDraftReason(): Promise<FigshareDraftReason | null> {
+  if (
+    (await isUnderMaintenance("figsharePublish")) ||
+    (await isUnderMaintenance("figshare"))
+  ) {
+    return "maintenance";
+  }
+
+  if (isFigshareDraftOnly()) return "site";
+
+  return null;
 }
 
 /** The Sign in with Figshare button can be offered. */

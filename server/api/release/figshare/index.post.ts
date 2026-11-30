@@ -67,12 +67,12 @@ export default defineEventHandler(async (event) => {
     });
 
     if (result.success) {
-      const { draftOnly, underReview } = result.data;
+      const { draftOnly, draftReason, underReview } = result.data;
 
       logwatch.info({
         action: "figshare.publish",
         message: draftOnly
-          ? "Created a private Figshare draft (draft-only site)"
+          ? `Created a private Figshare draft (${draftReason === "maintenance" ? "publishing paused" : "draft-only site"})`
           : underReview
             ? "Submitted to Figshare, waiting for the institution's review"
             : "Published to Figshare",

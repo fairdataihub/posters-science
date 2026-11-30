@@ -87,14 +87,17 @@ export default defineEventHandler(async (event) => {
   }
 
   const paused = await isUnderMaintenance("figshare");
+  const draftReason = await figshareDraftReason();
   const configured = isFigshareConfigured();
   const base = {
     configured,
     paused,
     oauthAvailable: configured && !paused && isFigshareOAuthConfigured(),
     tokenSignIn: configured && !paused,
-    // Outside production, publishing stops at a private draft.
-    draftOnly: isFigshareDraftOnly(),
+    // Publishing stops at a private draft outside production, and while an
+    // admin has set Figshare to drafts only.
+    draftOnly: draftReason !== null,
+    draftReason,
     applicationsUrl: figshareApplicationsUrl(),
     familyRepository,
     isVersion: !!poster.versionRootId,
