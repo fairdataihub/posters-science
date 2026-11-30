@@ -1448,7 +1448,7 @@ function applyPendingPosterSheet(
   if (merged.changedPosterIds.length) {
     toast.add({
       title: "Filled from your worksheet",
-      description: `${merged.changedPosterIds.length} poster(s) updated from ${pending.sheetFileName}. Save to keep these values.`,
+      description: `${merged.changedPosterIds.length} poster(s) updated from ${pending.sheetFileName}.`,
       color: "info",
     });
   }
