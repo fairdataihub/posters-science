@@ -175,4 +175,31 @@ export const prismaBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRep
 
       await prisma.bulkSubmission.delete({ where: { id } });
     },
+
+    async updateStagedPostersForUser(id, userId, change) {
+      return await prisma.$transaction(async (tx) => {
+        // Row lock so parallel uploads/deletes on one batch don't clobber
+        // each other's stagedPosters.
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "BulkSubmission"
+          WHERE id = ${id} AND "userId" = ${userId}
+          FOR UPDATE`;
+        if (!locked.length) {
+          throw createError({
+            statusCode: 404,
+            statusMessage: "Bulk import not found",
+          });
+        }
+
+        const existing = await tx.bulkSubmission.findUniqueOrThrow({
+          where: { id },
+        });
+        const record = await tx.bulkSubmission.update({
+          where: { id },
+          data: buildUpdateData(change(toApiJob(existing))),
+        });
+
+        return toApiJob(record);
+      });
+    },
   };

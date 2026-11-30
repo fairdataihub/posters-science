@@ -219,7 +219,9 @@ const activePosterUploads = ref(0);
 const posterUploadQueueTotal = ref(0);
 const posterUploadQueueFinished = ref(0);
 const posterSelectionExpanding = ref(false);
-const currentPosterFileUploadPercent = ref(0);
+/** Progress (0-100) of each in-flight upload, keyed by file name. */
+const posterUploadPercents = ref<Record<string, number>>({});
+const POSTER_UPLOAD_CONCURRENCY = 3;
 const stagedPosterDeletePath = ref<string | null>(null);
 const deleteAllPostersModalOpen = ref(false);
 const deleteAllPostersLoading = ref(false);
@@ -241,13 +243,14 @@ const posterUploadOverallPercent = computed(() => {
   if (total === 0) return 0;
 
   const completed = posterUploadQueueFinished.value;
-  const currentFileFraction = posterUploadRunning.value
-    ? currentPosterFileUploadPercent.value / 100
-    : 0;
+  const inFlightFraction = Object.values(posterUploadPercents.value).reduce(
+    (sum, percent) => sum + percent / 100,
+    0,
+  );
 
   return Math.min(
     100,
-    Math.round(((completed + currentFileFraction) / total) * 100),
+    Math.round(((completed + inFlightFraction) / total) * 100),
   );
 });
 
@@ -255,11 +258,9 @@ const posterUploadProgressLabel = computed(() => {
   const total = posterUploadQueueTotal.value;
   if (total === 0) return "";
 
-  const completed = posterUploadQueueFinished.value;
-  const inFlight = posterUploadRunning.value ? 1 : 0;
-  const currentFile = Math.min(completed + inFlight, total);
+  const completed = Math.min(posterUploadQueueFinished.value, total);
 
-  return `${currentFile} of ${total} file${total === 1 ? "" : "s"}`;
+  return `${completed} of ${total} file${total === 1 ? "" : "s"} uploaded`;
 });
 
 function resetPosterUploadProgressIfIdle() {
@@ -271,7 +272,7 @@ function resetPosterUploadProgressIfIdle() {
   ) {
     posterUploadQueueTotal.value = 0;
     posterUploadQueueFinished.value = 0;
-    currentPosterFileUploadPercent.value = 0;
+    posterUploadPercents.value = {};
   }
 }
 
@@ -432,12 +433,20 @@ async function onPosterFilesSelected(files: File[]) {
 
   posterUploadQueueTotal.value += filesToUpload.length;
 
-  for (const file of filesToUpload) {
-    currentPosterFileUploadPercent.value = 0;
-    await uploadPosterFileImmediately(file);
-    posterUploadQueueFinished.value += 1;
-    currentPosterFileUploadPercent.value = 0;
-  }
+  // Upload a few in parallel instead of one at a time.
+  const queue = [...filesToUpload];
+  const worker = async () => {
+    for (let file = queue.shift(); file; file = queue.shift()) {
+      await uploadPosterFileImmediately(file);
+      posterUploadQueueFinished.value += 1;
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(POSTER_UPLOAD_CONCURRENCY, queue.length) },
+      worker,
+    ),
+  );
 
   resetPosterUploadProgressIfIdle();
 }
@@ -1139,10 +1148,28 @@ async function uploadPosterFileImmediately(file: File) {
   try {
     const response = await uploadBulkPosterSubmissionFile(jobId.value, file, {
       onUploadProgress: (percent) => {
-        currentPosterFileUploadPercent.value = percent;
+        posterUploadPercents.value = {
+          ...posterUploadPercents.value,
+          [file.name]: percent,
+        };
       },
     });
-    stagedPosters.value = response.job.stagedPosters ?? stagedPosters.value;
+    // Responses can arrive out of order, so only merge in this file's entry.
+    const uploaded = response.job.stagedPosters?.find(
+      (poster) => poster.filePath === response.filePath,
+    );
+    stagedPosters.value = uploaded
+      ? [
+          ...stagedPosters.value.filter(
+            (poster) => poster.fileName !== uploaded.fileName,
+          ),
+          uploaded,
+        ].sort((a, b) =>
+          a.fileName.localeCompare(b.fileName, undefined, {
+            sensitivity: "base",
+          }),
+        )
+      : (response.job.stagedPosters ?? stagedPosters.value);
     if (batchImportFinished.value) {
       applyBatchStateFromJob(response.job);
       await refreshSubmissionRows();
@@ -1162,6 +1189,9 @@ async function uploadPosterFileImmediately(file: File) {
       },
     };
   } finally {
+    const { [file.name]: _done, ...stillUploading } =
+      posterUploadPercents.value;
+    posterUploadPercents.value = stillUploading;
     activePosterUploads.value = Math.max(0, activePosterUploads.value - 1);
     resetPosterUploadProgressIfIdle();
   }

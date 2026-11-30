@@ -201,34 +201,42 @@ export async function removePostersFromBulkImportJob(
     }
   }
 
-  const remainingCreated = created.filter(
-    (entry) =>
-      !removedPosterIds.has(entry.posterId) &&
-      !(entry.filePath && removedPaths.has(entry.filePath)),
-  );
-  const nextStaged = staged.filter(
-    (poster) => !removedPaths.has(poster.filePath),
-  );
+  // Re-read under the row lock in case an upload or another delete saved meanwhile.
+  const updated = await repository.updateStagedPostersForUser(
+    jobId,
+    userId,
+    (current) => {
+      const currentSummary = (current.submissionSummary ??
+        {}) as BulkImportSubmissionSummary;
+      const remainingCreated = (currentSummary.createdPosters ?? []).filter(
+        (entry) =>
+          !removedPosterIds.has(entry.posterId) &&
+          !(entry.filePath && removedPaths.has(entry.filePath)),
+      );
+      const nextSummary: BulkImportSubmissionSummary = {
+        ...currentSummary,
+        createdPosters: remainingCreated,
+        createdPosterIds: remainingCreated.map((entry) => entry.posterId),
+      };
+      const filteredLicenseRows = filterLicenseSpreadsheetRows(
+        currentSummary.licenseSpreadsheetRows,
+        removedFileNames,
+      );
+      if (filteredLicenseRows !== undefined) {
+        nextSummary.licenseSpreadsheetRows = filteredLicenseRows;
+      }
 
-  const nextSummary: BulkImportSubmissionSummary = {
-    ...summary,
-    createdPosters: remainingCreated,
-    createdPosterIds: remainingCreated.map((entry) => entry.posterId),
-  };
+      const nextStaged = parseStagedPosters(current.stagedPosters).filter(
+        (poster) => !removedPaths.has(poster.filePath),
+      );
 
-  const filteredLicenseRows = filterLicenseSpreadsheetRows(
-    summary.licenseSpreadsheetRows,
-    removedFileNames,
+      return {
+        submissionSummary: nextSummary,
+        stagedPosters: nextStaged,
+        posterCount: nextStaged.length,
+      };
+    },
   );
-  if (filteredLicenseRows !== undefined) {
-    nextSummary.licenseSpreadsheetRows = filteredLicenseRows;
-  }
-
-  const updated = await repository.updateForUser(jobId, userId, {
-    submissionSummary: nextSummary,
-    stagedPosters: nextStaged,
-    posterCount: nextStaged.length,
-  });
 
   return {
     job: updated,

@@ -186,20 +186,30 @@ export default defineEventHandler(async (event) => {
     posterId: poster.id,
   };
 
-  const existing = job.stagedPosters ?? [];
-  const replaced = existing.find((item) => item.fileName === fileName);
-  const nextStaged = [
-    ...existing.filter((item) => item.fileName !== fileName),
-    staged,
-  ].sort((a, b) =>
-    a.fileName.localeCompare(b.fileName, undefined, { sensitivity: "base" }),
-  );
+  // `job` can be stale with parallel uploads, so rebuild the list from the locked row.
+  let replaced = undefined as BulkImportStagedPoster | undefined; // cast: assigned in the callback
+  const updated = await repository.updateStagedPostersForUser(
+    jobId,
+    session.user.id,
+    (current) => {
+      const existing = current.stagedPosters ?? [];
+      replaced = existing.find((item) => item.fileName === fileName);
+      const nextStaged = [
+        ...existing.filter((item) => item.fileName !== fileName),
+        staged,
+      ].sort((a, b) =>
+        a.fileName.localeCompare(b.fileName, undefined, {
+          sensitivity: "base",
+        }),
+      );
 
-  const updated = await repository.updateForUser(jobId, session.user.id, {
-    stagedPosters: nextStaged,
-    posterCount: nextStaged.length,
-    wizardStep: "upload",
-  });
+      return {
+        stagedPosters: nextStaged,
+        posterCount: nextStaged.length,
+        wizardStep: "upload",
+      };
+    },
+  );
 
   if (
     replaced?.posterId != null &&

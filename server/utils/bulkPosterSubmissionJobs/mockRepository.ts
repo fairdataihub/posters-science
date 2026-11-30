@@ -88,4 +88,17 @@ export const mockBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRepos
       }
       jobsById.delete(id);
     },
+
+    // No locking needed in memory.
+    async updateStagedPostersForUser(id, userId, change) {
+      const existing = await this.getByIdForUser(id, userId);
+      if (!existing) {
+        throw createError({
+          statusCode: 404,
+          statusMessage: "Bulk import not found",
+        });
+      }
+
+      return await this.updateForUser(id, userId, change(existing));
+    },
   };
