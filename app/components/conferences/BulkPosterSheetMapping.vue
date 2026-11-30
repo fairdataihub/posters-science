@@ -611,12 +611,18 @@ function continueWithoutSheet() {
   choice.value = "skip";
 }
 
+// Bumped on every map request and on remove; stale responses are ignored.
+let mapRequest = 0;
+
 async function mapSheet(
   before: SheetSnapshot = snapshot(),
   name: string = sheetName.value,
+  /** Background re-check: on failure keep the current result, no dialog. */
+  recheck = false,
 ) {
   if (!props.bulkJobId || !sheetFiles.value.length) return;
   const sent = [...sheetFiles.value];
+  const request = ++mapRequest;
   loading.value = true;
   try {
     const form = new FormData();
@@ -627,9 +633,11 @@ async function mapSheet(
       `/api/bulk-poster-submissions/${props.bulkJobId}/poster-sheet`,
       { method: "POST", body: form },
     );
+    if (request !== mapRequest) return;
     // A worksheet the API read but can't use is refused like any other.
     const problems = data.warnings.filter((w) => w.severity === "error");
     if (!data.ok || problems.length) {
+      if (recheck) return;
       const message = problems[0]?.message ?? "We couldn't use this worksheet.";
       rejectSheet(
         message,
@@ -652,6 +660,8 @@ async function mapSheet(
     result.value = data;
     useSheet();
   } catch (error) {
+    // Stale response, or a background re-check failed: leave things as they are.
+    if (request !== mapRequest || recheck) return;
     const data = (
       error as {
         data?: {
@@ -693,7 +703,7 @@ async function mapSheet(
       switchTo: switchTo?.value,
     });
   } finally {
-    loading.value = false;
+    if (request === mapRequest) loading.value = false;
   }
 }
 
@@ -945,6 +955,9 @@ const posterCountNote = computed(() => {
 });
 
 function removeSheet() {
+  // Drop any in-flight map so it can't bring the sheet back.
+  mapRequest++;
+  loading.value = false;
   if (props.bulkJobId) void clearPendingPosterSheet(props.bulkJobId);
   sheetFiles.value = [];
   result.value = null;
@@ -964,7 +977,7 @@ watch(
   () => props.posterFileNames.join("\n"),
   () => {
     if (!sheetFiles.value.length || !result.value) return;
-    mapSheet();
+    mapSheet(undefined, undefined, true);
   },
 );
 </script>
