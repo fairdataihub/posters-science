@@ -145,7 +145,7 @@ const holdNote = computed(() => {
     return `We'll email you about ${hold.platform || "your platform"} within 7 days`;
   }
 
-  return "We're fixing your worksheet";
+  return "We're looking into issues with your worksheet";
 });
 
 const description = computed(() => {

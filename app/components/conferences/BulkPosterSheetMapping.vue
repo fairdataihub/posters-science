@@ -181,7 +181,7 @@ function validate(): string | null {
     stepProblem.value =
       heldReason.value === "unsupported_platform"
         ? "We have your worksheets and will email you within 7 days. You can continue once we've emailed you."
-        : "We're fixing your worksheet. You can continue once we've emailed you that it's ready.";
+        : "We're looking into issues with your worksheet. You can continue once we've emailed you.";
 
     return stepProblem.value;
   }
@@ -1048,7 +1048,7 @@ onBeforeUnmount(cancelRecheck);
             name="i-lucide-clock"
             class="mt-0.5 size-4 shrink-0 text-amber-600"
           />
-          We're fixing your worksheet
+          We're looking into issues with your worksheet
         </p>
 
         <p>
@@ -1059,8 +1059,7 @@ onBeforeUnmount(cancelRecheck);
 
         <p class="text-muted">
           Once we've emailed you, come back here and add your worksheet again
-          (the fixed file from our email, if we send one). You can still add or
-          remove poster files meanwhile.
+          (the fixed file from our email, if we send one).
         </p>
       </template>
     </div>
