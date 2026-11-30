@@ -1,12 +1,14 @@
 import { z } from "zod";
 
 import {
-  MAINTENANCE_KEYS,
+  ADMIN_SWITCH_KEYS,
+  FIGSHARE_TEST_SITE_LIVE_KEY,
+  isMaintenanceKey,
   resolveMaintenanceMessage,
 } from "#shared/utils/maintenance";
 
 const flagSchema = z.object({
-  key: z.enum(MAINTENANCE_KEYS),
+  key: z.enum(ADMIN_SWITCH_KEYS),
   enabled: z.boolean(),
   message: z.string().max(500).default(""),
 });
@@ -17,7 +19,7 @@ const payloadSchema = z.object({
   flags: z
     .array(flagSchema)
     .min(1)
-    .max(MAINTENANCE_KEYS.length)
+    .max(ADMIN_SWITCH_KEYS.length)
     .refine(
       (flags) => new Set(flags.map((flag) => flag.key)).size === flags.length,
       { message: "Each maintenance key may only appear once" },
@@ -28,6 +30,19 @@ export default defineEventHandler(async (event) => {
   const session = await requireAdminSession(event);
 
   const { flags } = await readValidatedBody(event, payloadSchema.parse);
+
+  // Production publishes to Figshare already, and a row saved there would
+  // turn Live on for any test site that gets a copy of the database.
+  const testSiteLive = flags.find(
+    (flag) => flag.key === FIGSHARE_TEST_SITE_LIVE_KEY,
+  );
+
+  if (testSiteLive?.enabled && !isFigshareDraftOnly()) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Figshare is already live on this site",
+    });
+  }
 
   const existing = await prisma.maintenanceFlag.findMany({
     where: { key: { in: flags.map((flag) => flag.key) } },
@@ -104,7 +119,9 @@ export default defineEventHandler(async (event) => {
         enabled: row?.enabled ?? flag.enabled,
         message,
         enabledAt: row?.enabledAt ?? null,
-        previewMessage: resolveMaintenanceMessage(flag.key, message),
+        previewMessage: isMaintenanceKey(flag.key)
+          ? resolveMaintenanceMessage(flag.key, message)
+          : "",
       };
     }),
     changed: changed.map((flag) => flag.key),

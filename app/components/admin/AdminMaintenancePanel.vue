@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {
-  FIGSHARE_KEYS,
   FIGSHARE_MODE_LABELS,
+  FIGSHARE_SWITCH_KEYS,
+  FIGSHARE_TEST_SITE_LIVE_KEY,
   MAINTENANCE_DESCRIPTIONS,
   MAINTENANCE_FALLBACK_MESSAGES,
   MAINTENANCE_LABELS,
@@ -11,7 +12,7 @@ import {
   figshareKeyFor,
   figshareModeFor,
   figshareSwitchesFor,
-  isFigshareKey,
+  isFigshareSwitchKey,
   isZenodoSignInKey,
   zenodoModeFor,
   zenodoSwitchesFor,
@@ -35,13 +36,16 @@ const {
 } = await useFetch<{
   data: AdminMaintenanceRow[];
   figshareSiteDraftOnly: boolean;
+  figshareSiteLocal: boolean;
+  figshareProductionApi: boolean;
+  figshareApiHost: string;
 }>("/api/admin/maintenance");
 
 const flags = computed(() => maintenanceData.value?.data ?? []);
 
 // Zenodo and Figshare each pair two switches into one item with modes.
 function isGroupedKey(key: string) {
-  return isZenodoSignInKey(key) || isFigshareKey(key);
+  return isZenodoSignInKey(key) || isFigshareSwitchKey(key);
 }
 
 const standaloneFlags = computed(() =>
@@ -62,6 +66,21 @@ const figshareOffRow = computed(() =>
 
 const figsharePublishRow = computed(() =>
   flags.value.find((row) => row.key === "figsharePublish"),
+);
+
+const figshareTestSiteLiveRow = computed(() =>
+  flags.value.find((row) => row.key === FIGSHARE_TEST_SITE_LIVE_KEY),
+);
+
+// Not production: Figshare starts at Drafts only, and Live is its own switch.
+const figshareSiteDraftOnly = computed(
+  () => maintenanceData.value?.figshareSiteDraftOnly ?? false,
+);
+
+// Publish runs go to figshare.com, where a test item stays public until
+// Figshare support takes it down. Assume so until the answer arrives.
+const figshareProductionApi = computed(
+  () => maintenanceData.value?.figshareProductionApi ?? true,
 );
 
 type Draft = { enabled: boolean; message: string };
@@ -112,8 +131,22 @@ const isDirty = computed(() => dirtyRows.value.length > 0);
 
 // Switches being turned on. These are the ones that actually stop user traffic,
 // so they are what the confirmation is about.
+// The Figshare test site switch turns publishing on, not off, so it gets its
+// own warning instead, and only while that publishing reaches figshare.com.
 const newlyPausedRows = computed(() =>
-  dirtyRows.value.filter((row) => draftFor(row.key).enabled && !row.enabled),
+  dirtyRows.value.filter(
+    (row) =>
+      row.key !== FIGSHARE_TEST_SITE_LIVE_KEY &&
+      draftFor(row.key).enabled &&
+      !row.enabled,
+  ),
+);
+
+const turningOnTestSiteLive = computed(
+  () =>
+    figshareProductionApi.value &&
+    draftFor(FIGSHARE_TEST_SITE_LIVE_KEY).enabled &&
+    !savedRow(FIGSHARE_TEST_SITE_LIVE_KEY)?.enabled,
 );
 
 // Workflows with one switch show as Live or Paused, like the others' modes.
@@ -184,27 +217,35 @@ const zenodoDirty = computed(() =>
 );
 
 const savedFigshareMode = computed(() =>
-  figshareModeFor({
-    figshare: figshareOffRow.value?.enabled ?? false,
-    figsharePublish: figsharePublishRow.value?.enabled ?? false,
-  }),
+  figshareModeFor(
+    {
+      figshare: figshareOffRow.value?.enabled ?? false,
+      figsharePublish: figsharePublishRow.value?.enabled ?? false,
+      figshareTestSiteLive: figshareTestSiteLiveRow.value?.enabled ?? false,
+    },
+    figshareSiteDraftOnly.value,
+  ),
 );
 
 const figshareMode = computed<FigshareMode>({
   get: () =>
-    figshareModeFor({
-      figshare: draftFor("figshare").enabled,
-      figsharePublish: draftFor("figsharePublish").enabled,
-    }),
+    figshareModeFor(
+      {
+        figshare: draftFor("figshare").enabled,
+        figsharePublish: draftFor("figsharePublish").enabled,
+        figshareTestSiteLive: draftFor(FIGSHARE_TEST_SITE_LIVE_KEY).enabled,
+      },
+      figshareSiteDraftOnly.value,
+    ),
   set: (mode) => {
     if (mode === figshareMode.value) return;
 
-    const switches = figshareSwitchesFor(mode);
+    const switches = figshareSwitchesFor(mode, figshareSiteDraftOnly.value);
     const backToSaved = mode === savedFigshareMode.value;
 
     // Same as Zenodo: a new mode starts from the default message and going
     // back restores what was saved.
-    for (const key of FIGSHARE_KEYS) {
+    for (const key of FIGSHARE_SWITCH_KEYS) {
       draftFor(key).enabled = switches[key];
       draftFor(key).message = backToSaved ? (savedRow(key)?.message ?? "") : "";
     }
@@ -214,19 +255,19 @@ const figshareMode = computed<FigshareMode>({
 // Each mode's message lives on the switch that is on in that mode.
 const figshareMessage = computed({
   get: () => {
-    const key = figshareKeyFor(figshareMode.value);
+    const key = figshareKeyFor(figshareMode.value, figshareSiteDraftOnly.value);
 
     return key ? draftFor(key).message : "";
   },
   set: (message: string) => {
-    const key = figshareKeyFor(figshareMode.value);
+    const key = figshareKeyFor(figshareMode.value, figshareSiteDraftOnly.value);
 
     if (key) draftFor(key).message = message;
   },
 });
 
 const figshareDirty = computed(() =>
-  dirtyRows.value.some((row) => isFigshareKey(row.key)),
+  dirtyRows.value.some((row) => isFigshareSwitchKey(row.key)),
 );
 
 type Tone = "success" | "warning" | "error";
@@ -287,7 +328,7 @@ function changeLabels(rows: AdminMaintenanceRow[]) {
     );
   }
 
-  if (rows.some((row) => isFigshareKey(row.key))) {
+  if (rows.some((row) => isFigshareSwitchKey(row.key))) {
     labels.push(
       figshareMode.value === savedFigshareMode.value
         ? "Figshare message"
@@ -310,7 +351,7 @@ const unsavedCount = computed(
 function requestSave() {
   if (!isDirty.value || saving.value) return;
 
-  if (newlyPausedRows.value.length > 0) {
+  if (newlyPausedRows.value.length > 0 || turningOnTestSiteLive.value) {
     confirmOpen.value = true;
 
     return;
@@ -365,6 +406,35 @@ function resetAll() {
   seedDrafts(flags.value);
 }
 
+const confirmCopy = computed(() => {
+  const paused = newlyPausedLabels.value.length;
+
+  if (!turningOnTestSiteLive.value) {
+    return {
+      title: "Pause these workflows?",
+      description:
+        "Users will not be able to use them until you set them back to Live.",
+      label: paused === 1 ? "Pause workflow" : `Pause ${paused} workflows`,
+    };
+  }
+
+  if (paused === 0) {
+    return {
+      title: "Publish to Figshare from this test site?",
+      description:
+        "Every Figshare publish run on this site will make a real, public item.",
+      label: "Turn on Live",
+    };
+  }
+
+  return {
+    title: "Save these changes?",
+    description:
+      "Some workflows will pause, and Figshare will publish for real from this test site.",
+    label: "Save changes",
+  };
+});
+
 function previewMessage(row: AdminMaintenanceRow) {
   return (
     draftFor(row.key).message.trim() ||
@@ -394,7 +464,7 @@ function previewMessage(row: AdminMaintenanceRow) {
             {{
               activeItems.length === 0
                 ? "Everything is live"
-                : `Maintenance is on for ${activeItems.length} ${activeItems.length === 1 ? "workflow" : "workflows"}`
+                : `${activeItems.length} ${activeItems.length === 1 ? "workflow isn't" : "workflows aren't"} live`
             }}
           </h2>
         </div>
@@ -473,14 +543,20 @@ function previewMessage(row: AdminMaintenanceRow) {
             />
 
             <AdminMaintenanceFigshareItem
-              v-if="figshareOffRow && figsharePublishRow"
+              v-if="
+                figshareOffRow && figsharePublishRow && figshareTestSiteLiveRow
+              "
               v-model:mode="figshareMode"
               v-model:message="figshareMessage"
               :off-row="figshareOffRow"
               :publish-row="figsharePublishRow"
+              :test-site-live-row="figshareTestSiteLiveRow"
               :dirty="figshareDirty"
-              :site-draft-only="maintenanceData?.figshareSiteDraftOnly ?? false"
-              @undo="undo(FIGSHARE_KEYS)"
+              :site-draft-only="figshareSiteDraftOnly"
+              :local-site="maintenanceData?.figshareSiteLocal ?? false"
+              :production-api="figshareProductionApi"
+              :api-host="maintenanceData?.figshareApiHost ?? ''"
+              @undo="undo(FIGSHARE_SWITCH_KEYS)"
             />
           </ul>
         </UCard>
@@ -535,15 +611,22 @@ function previewMessage(row: AdminMaintenanceRow) {
 
     <UModal
       v-model:open="confirmOpen"
-      title="Pause these workflows?"
-      description="Users will not be able to use them until you set them back to Live."
+      :title="confirmCopy.title"
+      :description="confirmCopy.description"
     >
       <template #body>
-        <ul class="list-inside list-disc space-y-1 text-sm">
-          <li v-for="label in newlyPausedLabels" :key="label">
-            {{ label }}
-          </li>
-        </ul>
+        <div class="space-y-4">
+          <ul
+            v-if="newlyPausedLabels.length"
+            class="list-inside list-disc space-y-1 text-sm"
+          >
+            <li v-for="label in newlyPausedLabels" :key="label">
+              {{ label }}
+            </li>
+          </ul>
+
+          <AdminMaintenanceFigshareLiveWarning v-if="turningOnTestSiteLive" />
+        </div>
       </template>
 
       <template #footer>
@@ -556,12 +639,8 @@ function previewMessage(row: AdminMaintenanceRow) {
           />
 
           <UButton
-            color="warning"
-            :label="
-              newlyPausedLabels.length === 1
-                ? 'Pause workflow'
-                : `Pause ${newlyPausedLabels.length} workflows`
-            "
+            :color="turningOnTestSiteLive ? 'error' : 'warning'"
+            :label="confirmCopy.label"
             :loading="saving"
             @click="save"
           />

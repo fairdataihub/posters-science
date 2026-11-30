@@ -1,4 +1,5 @@
 import {
+  FIGSHARE_TEST_SITE_LIVE_KEY,
   isMaintenanceKey,
   resolveMaintenanceMessage,
   resolveZenodoMaintenance,
@@ -12,15 +13,19 @@ import {
 // instance, which is fine for a maintenance switch.
 const CACHE_TTL_MS = 10_000;
 
-let cache: { at: number; value: ActiveMaintenance[] } | null = null;
+let cache: {
+  at: number;
+  active: ActiveMaintenance[];
+  figshareTestSiteLive: boolean;
+} | null = null;
 
 export function invalidateMaintenanceCache() {
   cache = null;
 }
 
-export async function getActiveMaintenance(): Promise<ActiveMaintenance[]> {
+async function loadSwitches() {
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) {
-    return cache.value;
+    return cache;
   }
 
   const rows = await prisma.maintenanceFlag.findMany({
@@ -28,8 +33,10 @@ export async function getActiveMaintenance(): Promise<ActiveMaintenance[]> {
     select: { key: true, message: true, enabledAt: true },
   });
 
-  const value = rows.flatMap<ActiveMaintenance>((row) => {
-    // A key retired from the code but left in the database must not block anything.
+  const active = rows.flatMap<ActiveMaintenance>((row) => {
+    // Only maintenance keys block anything. A key retired from the code but
+    // left in the database doesn't, and neither does the Figshare test site
+    // switch, which is read on its own below.
     if (!isMaintenanceKey(row.key)) return [];
 
     return [
@@ -42,9 +49,27 @@ export async function getActiveMaintenance(): Promise<ActiveMaintenance[]> {
     ];
   });
 
-  cache = { at: Date.now(), value };
+  cache = {
+    at: Date.now(),
+    active,
+    figshareTestSiteLive: rows.some(
+      (row) => row.key === FIGSHARE_TEST_SITE_LIVE_KEY,
+    ),
+  };
 
-  return value;
+  return cache;
+}
+
+export async function getActiveMaintenance(): Promise<ActiveMaintenance[]> {
+  return (await loadSwitches()).active;
+}
+
+/**
+ * An admin picked Live for Figshare on a site that isn't production. Only
+ * read where isFigshareDraftOnly is true, see figshareDraftReason.
+ */
+export async function isFigshareTestSiteLive() {
+  return (await loadSwitches()).figshareTestSiteLive;
 }
 
 export async function isUnderMaintenance(key: MaintenanceKey) {

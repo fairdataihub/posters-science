@@ -3,6 +3,7 @@ import {
   FIGSHARE_MODE_DESCRIPTIONS,
   FIGSHARE_MODE_LABELS,
   FIGSHARE_MODES,
+  FIGSHARE_LOCAL_LIVE_NOTICE,
   MAINTENANCE_FALLBACK_MESSAGES,
   MAINTENANCE_LABELS,
   figshareKeyFor,
@@ -17,9 +18,16 @@ import type { AdminMaintenanceRow } from "./types";
 const props = defineProps<{
   offRow: AdminMaintenanceRow;
   publishRow: AdminMaintenanceRow;
+  /** Live on a site that isn't production. */
+  testSiteLiveRow: AdminMaintenanceRow;
   dirty: boolean;
-  /** Not production: runs stop at a private draft in every mode. */
+  /** Not production: Drafts only is the default, and Live is its own switch. */
   siteDraftOnly: boolean;
+  /** Local development, where the publish form warns about Live too. */
+  localSite: boolean;
+  /** Publish runs go to figshare.com, so Live on a test site gets a warning. */
+  productionApi: boolean;
+  apiHost: string;
 }>();
 
 const emit = defineEmits<{ undo: [] }>();
@@ -28,10 +36,14 @@ const mode = defineModel<FigshareMode>("mode", { required: true });
 const message = defineModel<string>("message", { required: true });
 
 const savedMode = computed(() =>
-  figshareModeFor({
-    figshare: props.offRow.enabled,
-    figsharePublish: props.publishRow.enabled,
-  }),
+  figshareModeFor(
+    {
+      figshare: props.offRow.enabled,
+      figsharePublish: props.publishRow.enabled,
+      figshareTestSiteLive: props.testSiteLiveRow.enabled,
+    },
+    props.siteDraftOnly,
+  ),
 );
 
 const modes = FIGSHARE_MODES.map((value) => ({
@@ -39,7 +51,25 @@ const modes = FIGSHARE_MODES.map((value) => ({
   label: FIGSHARE_MODE_LABELS[value],
 }));
 
-const noticeKey = computed(() => figshareKeyFor(mode.value));
+const liveOnTestSite = computed(
+  () => props.siteDraftOnly && mode.value === "live",
+);
+
+// Users only see a notice for it locally. On staging the warning is the
+// admin's alone.
+const localNotice = computed(
+  () => liveOnTestSite.value && props.localSite && props.productionApi,
+);
+
+const siteHint = computed(() =>
+  props.productionApi
+    ? "This is a test site, so Drafts only is the default for safety. Live publishes real items on figshare.com."
+    : `This is a test site, so Drafts only is the default. Live publishes through ${props.apiHost || "the configured Figshare address"}, not figshare.com.`,
+);
+
+const noticeKey = computed(() =>
+  figshareKeyFor(mode.value, props.siteDraftOnly),
+);
 
 const previewMessage = computed(() =>
   noticeKey.value
@@ -47,8 +77,14 @@ const previewMessage = computed(() =>
     : "",
 );
 
+const LIVE_NOTES = {
+  notice:
+    "Shown on the Figshare publish form on this site. The button reads Publish to Figshare and makes a public item.",
+  none: "Nothing extra is shown on the publish form. The button reads Publish to Figshare and publishes the item.",
+};
+
 const PREVIEW_NOTES: Record<FigshareMode, string> = {
-  live: "",
+  live: LIVE_NOTES.none,
   draftsOnly:
     "Shown on the Figshare publish form. The button reads Create private draft on Figshare, and the run stops before publishing. Running it again once Figshare is live updates the same draft and publishes it.",
   off: "Shown at the top of the publish page. Figshare is disabled in the repository picker, and connecting and publishing are blocked.",
@@ -60,11 +96,19 @@ function toneFor(value: FigshareMode) {
   return value === "off" ? ("error" as const) : ("warning" as const);
 }
 
-const rows = computed(() => [props.offRow, props.publishRow]);
+const rows = computed(() => [
+  props.offRow,
+  props.publishRow,
+  props.testSiteLiveRow,
+]);
 
-// The saved mode started when its switch was paused.
-const pausedSince = computed(() => {
-  const key = figshareKeyFor(savedMode.value);
+// The saved mode started when its switch was turned on.
+const savedSince = computed(() => {
+  if (props.siteDraftOnly && savedMode.value === "live") {
+    return props.testSiteLiveRow.enabledAt;
+  }
+
+  const key = figshareKeyFor(savedMode.value, props.siteDraftOnly);
 
   return rows.value.find((row) => row.key === key)?.enabledAt ?? null;
 });
@@ -88,7 +132,7 @@ const lastChangedRow = computed(
     :tone="toneFor(savedMode)"
     :dirty="dirty"
     :mode-changed="mode !== savedMode"
-    :open="mode !== 'live'"
+    :open="noticeKey !== null || liveOnTestSite"
     @undo="emit('undo')"
   >
     <template v-if="siteDraftOnly" #hint>
@@ -97,30 +141,45 @@ const lastChangedRow = computed(
           name="material-symbols:info-outline"
           class="mt-0.5 size-3.5 shrink-0"
         />
-        This site isn't production, so every Figshare run stops at a private
-        draft whatever the mode. Drafts only still shows its notice here.
+        {{ siteHint }}
       </p>
     </template>
 
     <template #details>
-      <AdminMaintenanceItemDetails
-        v-model:message="message"
-        :summary="FIGSHARE_MODE_DESCRIPTIONS[mode]"
-        :show-message="noticeKey !== null"
-        :placeholder="
-          mode === 'off'
-            ? undefined
-            : 'Explain why posters stop at a private draft for now'
-        "
-        :preview-title="
-          noticeKey ? `${MAINTENANCE_LABELS[noticeKey]} is paused` : undefined
-        "
-        :preview-message="previewMessage"
-        :note="PREVIEW_NOTES[mode]"
-        :paused-since="mode === savedMode ? pausedSince : null"
-        :changed-at="lastChangedRow?.updated ?? null"
-        :changed-by="lastChangedRow?.updatedBy?.emailAddress ?? null"
-      />
+      <div class="space-y-3">
+        <AdminMaintenanceFigshareLiveWarning
+          v-if="liveOnTestSite && productionApi"
+        />
+
+        <AdminMaintenanceItemDetails
+          v-model:message="message"
+          :summary="FIGSHARE_MODE_DESCRIPTIONS[mode]"
+          :show-message="noticeKey !== null"
+          :placeholder="
+            mode === 'off'
+              ? undefined
+              : 'Explain why posters stop at a private draft for now'
+          "
+          :preview-title="
+            noticeKey ? `${MAINTENANCE_LABELS[noticeKey]} is paused` : undefined
+          "
+          :preview-message="previewMessage"
+          :note="localNotice ? LIVE_NOTES.notice : PREVIEW_NOTES[mode]"
+          :paused-since="mode === savedMode ? savedSince : null"
+          :changed-at="lastChangedRow?.updated ?? null"
+          :changed-by="lastChangedRow?.updatedBy?.emailAddress ?? null"
+        >
+          <template v-if="localNotice" #preview>
+            <UAlert
+              color="warning"
+              variant="subtle"
+              icon="i-lucide-triangle-alert"
+              :title="FIGSHARE_LOCAL_LIVE_NOTICE.title"
+              :description="FIGSHARE_LOCAL_LIVE_NOTICE.description"
+            />
+          </template>
+        </AdminMaintenanceItemDetails>
+      </div>
     </template>
   </AdminMaintenanceItem>
 </template>

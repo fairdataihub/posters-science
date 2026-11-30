@@ -196,6 +196,12 @@ export function resolveZenodoMaintenance(
  * figsharePublish switch keeps it in drafts only: users connect and run the
  * form as usual, but the run stops at a private draft on their Figshare
  * account. Off wins when both are on.
+ *
+ * Outside production (isFigshareDraftOnly on the server) Drafts only is the
+ * default instead, since Figshare has no sandbox and only Figshare support can
+ * take down a published item. There the figsharePublish switch has no effect
+ * and Live is its own switch, which an admin turns on after a warning. The
+ * helpers below take siteDraftOnly for that.
  */
 export const FIGSHARE_KEYS = [
   "figshare",
@@ -208,32 +214,70 @@ export function isFigshareKey(value: string): value is FigshareKey {
   return (FIGSHARE_KEYS as readonly string[]).includes(value);
 }
 
+/**
+ * Not a pause: Live on a site that isn't production. Stored with the
+ * maintenance switches for the same who and when history, but kept out of
+ * MAINTENANCE_KEYS so it never shows up as maintenance.
+ */
+export const FIGSHARE_TEST_SITE_LIVE_KEY = "figshareTestSiteLive";
+
+/** Every switch the Figshare item in the admin panel reads and saves. */
+export const FIGSHARE_SWITCH_KEYS = [
+  ...FIGSHARE_KEYS,
+  FIGSHARE_TEST_SITE_LIVE_KEY,
+] as const;
+
+export type FigshareSwitchKey = (typeof FIGSHARE_SWITCH_KEYS)[number];
+
+export function isFigshareSwitchKey(value: string): value is FigshareSwitchKey {
+  return (FIGSHARE_SWITCH_KEYS as readonly string[]).includes(value);
+}
+
+/** Every row the admin panel reads and saves. */
+export const ADMIN_SWITCH_KEYS = [
+  ...MAINTENANCE_KEYS,
+  FIGSHARE_TEST_SITE_LIVE_KEY,
+] as const;
+
 export const FIGSHARE_MODES = ["live", "draftsOnly", "off"] as const;
 
 export type FigshareMode = (typeof FIGSHARE_MODES)[number];
 
 export function figshareModeFor(
-  paused: Record<FigshareKey, boolean>,
+  switches: Record<FigshareKey, boolean> &
+    Partial<Record<typeof FIGSHARE_TEST_SITE_LIVE_KEY, boolean>>,
+  siteDraftOnly = false,
 ): FigshareMode {
-  if (paused.figshare) return "off";
-  if (paused.figsharePublish) return "draftsOnly";
+  if (switches.figshare) return "off";
 
-  return "live";
+  if (siteDraftOnly) {
+    return switches.figshareTestSiteLive ? "live" : "draftsOnly";
+  }
+
+  return switches.figsharePublish ? "draftsOnly" : "live";
 }
 
 export function figshareSwitchesFor(
   mode: FigshareMode,
-): Record<FigshareKey, boolean> {
+  siteDraftOnly = false,
+): Record<FigshareSwitchKey, boolean> {
   return {
     figshare: mode === "off",
-    figsharePublish: mode === "draftsOnly",
+    // Outside production Drafts only is the site's own default, not a switch.
+    figsharePublish: mode === "draftsOnly" && !siteDraftOnly,
+    // Off and Drafts only clear it, so coming back from Off never lands on
+    // Live by surprise.
+    figshareTestSiteLive: mode === "live" && siteDraftOnly,
   };
 }
 
 /** The switch that holds the message users see in a mode, if any. */
-export function figshareKeyFor(mode: FigshareMode): FigshareKey | null {
+export function figshareKeyFor(
+  mode: FigshareMode,
+  siteDraftOnly = false,
+): FigshareKey | null {
   if (mode === "off") return "figshare";
-  if (mode === "draftsOnly") return "figsharePublish";
+  if (mode === "draftsOnly" && !siteDraftOnly) return "figsharePublish";
 
   return null;
 }
@@ -249,6 +293,16 @@ export const FIGSHARE_MODE_DESCRIPTIONS: Record<FigshareMode, string> = {
   draftsOnly:
     "Users connect and fill in the form, but the run stops at a private draft on their Figshare account. Nothing becomes public.",
   off: "Nobody can connect or publish to Figshare, including users who are already connected.",
+};
+
+/**
+ * On the Figshare publish form during local development, while publishing is
+ * on and goes to figshare.com. Staging users never see it.
+ */
+export const FIGSHARE_LOCAL_LIVE_NOTICE = {
+  title: "Local site: this publishes to figshare.com for real",
+  description:
+    "Publishing is turned on here and points at figshare.com, so the button makes a public item with a DOI. You can't delete it afterwards, only Figshare support can take it down. Test on Figshare's staging site, figsh.com, instead.",
 };
 
 export function resolveFigshareMode(

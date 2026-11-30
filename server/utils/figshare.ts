@@ -53,19 +53,54 @@ export function isFigshareConfigured() {
   );
 }
 
+/** Any site but production: local, staging and preview deploys. */
+export function isFigshareTestSite() {
+  const config = useRuntimeConfig();
+
+  return (config.siteEnv || config.public.siteEnv) !== "production";
+}
+
+/** Local development, where whoever publishes is the developer testing it. */
+export function isFigshareLocalSite() {
+  const config = useRuntimeConfig();
+  const siteEnv = config.siteEnv || config.public.siteEnv;
+
+  return siteEnv === "development" || siteEnv === "dev";
+}
+
+/** The host publish runs go to (NUXT_FIGSHARE_API_ENDPOINT). */
+export function figshareApiHost() {
+  try {
+    return new URL(figshareConfig().apiEndpoint).hostname;
+  } catch {
+    return "";
+  }
+}
+
 /**
- * Publish runs stop at a private draft: everywhere but production, unless
- * NUXT_FIGSHARE_ALLOW_PUBLISH is set. Figshare has no sandbox, and an item
- * published by mistake can only be taken down by Figshare support.
+ * Publish runs go to figshare.com itself, where an item stays public until
+ * Figshare support takes it down. Figshare's staging site, figsh.com, is safe
+ * to test on. An address that can't be read counts as production.
+ */
+export function publishesToProductionFigshare() {
+  const host = figshareApiHost();
+
+  return !host || host === "figshare.com" || host.endsWith(".figshare.com");
+}
+
+/**
+ * Publish runs stop at a private draft by default: everywhere but production,
+ * unless NUXT_FIGSHARE_ALLOW_PUBLISH is set. Figshare has no sandbox, and an
+ * item published by mistake can only be taken down by Figshare support. An
+ * admin can still pick Live in the Maintenance tab, see figshareDraftReason.
  */
 export function isFigshareDraftOnly() {
   const config = useRuntimeConfig();
-  const siteEnv = config.siteEnv || config.public.siteEnv;
   const allowPublish =
     config.figshareAllowPublish === true ||
     String(config.figshareAllowPublish) === "true";
 
-  return siteEnv !== "production" && !allowPublish;
+  return isFigshareTestSite() && !allowPublish;
 }
 
 export type FigshareDraftReason = "maintenance" | "site";
@@ -74,18 +109,18 @@ export type FigshareDraftReason = "maintenance" | "site";
  * Why a publish run stops at a private draft, or null when it publishes.
  * maintenance: an admin set Figshare to drafts only (the figsharePublish
  * switch), or turned it off after the run started. site: this is not
- * production (isFigshareDraftOnly). Maintenance is named first, so its notice
- * can be checked on staging too.
+ * production (isFigshareDraftOnly) and no admin picked Live for it. Outside
+ * production the figsharePublish switch is ignored: Drafts only is already
+ * the default there, and Live is its own switch.
  */
 export async function figshareDraftReason(): Promise<FigshareDraftReason | null> {
-  if (
-    (await isUnderMaintenance("figsharePublish")) ||
-    (await isUnderMaintenance("figshare"))
-  ) {
-    return "maintenance";
+  if (await isUnderMaintenance("figshare")) return "maintenance";
+
+  if (isFigshareDraftOnly()) {
+    return (await isFigshareTestSiteLive()) ? null : "site";
   }
 
-  if (isFigshareDraftOnly()) return "site";
+  if (await isUnderMaintenance("figsharePublish")) return "maintenance";
 
   return null;
 }
