@@ -2,6 +2,8 @@
 import { resolveDoiUrl } from "#shared/utils/doi";
 import { parseApiError } from "~/utils/apiError";
 
+type FigshareDraftReason = "maintenance" | "site";
+
 const props = defineProps<{
   posterId: string;
   posterDetailsUrl: string;
@@ -14,8 +16,12 @@ type FigshareStatus = {
   paused: boolean;
   oauthAvailable: boolean;
   tokenSignIn: boolean;
-  /** Outside production, publishing stops at a private draft. */
+  /**
+   * Publishing stops at a private draft: outside production (site), or while
+   * an admin has set Figshare to drafts only (maintenance).
+   */
   draftOnly?: boolean;
+  draftReason?: FigshareDraftReason | null;
   applicationsUrl: string;
   familyRepository: "zenodo" | "figshare" | null;
   isVersion: boolean;
@@ -252,9 +258,11 @@ const defaultSteps = (): Step[] => [
   { id: "upload_files", label: "Uploading poster files", status: "pending" },
   {
     id: "publish",
-    label: status.value?.draftOnly
-      ? "Publishing (skipped on this site)"
-      : "Publishing on Figshare",
+    label: !status.value?.draftOnly
+      ? "Publishing on Figshare"
+      : status.value.draftReason === "maintenance"
+        ? "Publishing (paused for maintenance)"
+        : "Publishing (skipped on this site)",
     status: "pending",
   },
 ];
@@ -269,6 +277,7 @@ const publishResult = ref<{
   version?: number;
   underReview?: boolean;
   draftOnly?: boolean;
+  draftReason?: FigshareDraftReason;
   privateUrl?: string;
 } | null>(null);
 const steps = ref<Step[]>(defaultSteps());
@@ -713,6 +722,16 @@ async function publish() {
           class="mt-5 flex flex-col gap-4"
         >
           <UAlert
+            v-if="publishResult.draftReason === 'maintenance'"
+            color="warning"
+            variant="subtle"
+            icon="material-symbols:build"
+            title="Saved as a private draft on Figshare"
+            description="Publishing to Figshare is paused for maintenance, so we stopped before making it public. The draft has your metadata and files, and only you can see it. Your poster is still unpublished here. Once publishing is back, publish again from this page. That updates this same draft and makes it public."
+          />
+
+          <UAlert
+            v-else
             color="info"
             variant="subtle"
             icon="i-lucide-flask-conical"
@@ -812,8 +831,14 @@ async function publish() {
           </template>
         </UAlert>
 
+        <MaintenanceNotice
+          v-if="status.draftReason === 'maintenance'"
+          maintenance-key="figsharePublish"
+          class="mb-4"
+        />
+
         <UAlert
-          v-if="status.draftOnly"
+          v-else-if="status.draftOnly"
           color="info"
           variant="subtle"
           icon="i-lucide-flask-conical"

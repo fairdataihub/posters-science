@@ -56,21 +56,26 @@ async function openPosterJsonPreview() {
 // Repository selection state
 type Repository = "zenodo" | "figshare" | "download" | null;
 
-const { zenodo: zenodoMaintenance } = useMaintenance();
+const { zenodo: zenodoMaintenance, figshareMode } = useMaintenance();
 // Zenodo is off when an admin pauses both ways of connecting. That also stops
 // users who are already connected from publishing.
 const zenodoPaused = computed(() => zenodoMaintenance.value.off !== null);
+// Figshare off blocks connecting and publishing. Drafts only keeps it usable,
+// and its publish section explains that runs stop at a private draft.
+const figshareOff = computed(() => figshareMode.value === "off");
 
 // Check for repository query param (e.g., after Zenodo OAuth redirect).
-// "zenodo" is accepted here but dropped below while Zenodo is off, so a user
-// returning from OAuth mid pause lands back on the picker.
+// "zenodo" and "figshare" are accepted here but dropped below while that
+// repository is off, so a user returning from OAuth mid pause lands back on
+// the picker.
 const queryRepo = useRoute().query.repository;
 const requestedRepository: Repository =
   queryRepo === "zenodo" || queryRepo === "figshare" || queryRepo === "download"
     ? queryRepo
     : null;
 const selectedRepository = ref<Repository>(
-  requestedRepository === "zenodo" && zenodoPaused.value
+  (requestedRepository === "zenodo" && zenodoPaused.value) ||
+    (requestedRepository === "figshare" && figshareOff.value)
     ? null
     : requestedRepository,
 );
@@ -94,9 +99,9 @@ const repositories = computed(() => [
     name: "Figshare",
     icon: "i-simple-icons-figshare",
     description: "Research repository for posters, figures and data",
-    enabled: true,
-    unavailable: false,
-    badge: "",
+    enabled: !figshareOff.value,
+    unavailable: figshareOff.value,
+    badge: figshareMode.value === "draftsOnly" ? "Private drafts only" : "",
   },
   {
     id: "download" as const,
@@ -111,7 +116,14 @@ const repositories = computed(() => [
 
 watch([zenodoPaused, familyOnFigshare], ([paused, onFigshare]) => {
   if ((paused || onFigshare) && selectedRepository.value === "zenodo") {
-    selectedRepository.value = onFigshare ? "figshare" : null;
+    selectedRepository.value =
+      onFigshare && !figshareOff.value ? "figshare" : null;
+  }
+});
+
+watch(figshareOff, (off) => {
+  if (off && selectedRepository.value === "figshare") {
+    selectedRepository.value = null;
   }
 });
 
@@ -570,6 +582,8 @@ async function handleArchive() {
 <template>
   <div class="flex w-full flex-col gap-6">
     <MaintenanceNotice maintenance-key="zenodo" />
+
+    <MaintenanceNotice maintenance-key="figshare" />
 
     <UAlert
       v-if="posterError"
