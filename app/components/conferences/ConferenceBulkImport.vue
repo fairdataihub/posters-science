@@ -222,7 +222,8 @@ const posterSelectionExpanding = ref(false);
 /** Progress (0-100) of each in-flight upload, keyed by file name. */
 const posterUploadPercents = ref<Record<string, number>>({});
 const POSTER_UPLOAD_CONCURRENCY = 3;
-const stagedPosterDeletePath = ref<string | null>(null);
+/** Paths with a delete in flight (already removed from the list). */
+const stagedPosterDeletingPaths = ref(new Set<string>());
 const deleteAllPostersModalOpen = ref(false);
 const deleteAllPostersLoading = ref(false);
 const discardFailedConfirmOpen = ref(false);
@@ -1214,19 +1215,22 @@ async function removeAllStagedPosters() {
   }
 
   deleteAllPostersLoading.value = true;
+  // Optimistic. If it fails, reload from storage since some files may be gone.
+  stagedPosters.value = [];
+  posterRowStatus.value = {};
+  deleteAllPostersModalOpen.value = false;
 
   try {
     const { job } = await deleteAllBulkStagedPosters(jobId.value);
     stagedPosters.value = job.stagedPosters ?? [];
     applyBatchStateFromJob(job);
-    posterRowStatus.value = {};
-    deleteAllPostersModalOpen.value = false;
     toast.add({
       title: "All posters removed",
       description: "Every staged poster file was deleted from this import.",
       color: "success",
     });
   } catch (error) {
+    await refreshStagedPostersFromStorage();
     toast.add({
       title: "Could not remove all posters",
       description:
@@ -1239,26 +1243,50 @@ async function removeAllStagedPosters() {
   }
 }
 
-async function removeStagedPoster(poster: BulkImportStagedPoster) {
-  if (!jobId.value || stagedPosterDeletePath.value) return;
+function sortStagedPosters(posters: BulkImportStagedPoster[]) {
+  return [...posters].sort((a, b) =>
+    a.fileName.localeCompare(b.fileName, undefined, { sensitivity: "base" }),
+  );
+}
 
-  stagedPosterDeletePath.value = poster.filePath;
+function setStagedPosterDeleting(filePath: string, deleting: boolean) {
+  const next = new Set(stagedPosterDeletingPaths.value);
+  if (deleting) next.add(filePath);
+  else next.delete(filePath);
+  stagedPosterDeletingPaths.value = next;
+}
+
+/** Optimistic delete: remove from the list now, put it back if the request fails. */
+async function removeStagedPoster(poster: BulkImportStagedPoster) {
+  if (!jobId.value || stagedPosterDeletingPaths.value.has(poster.filePath)) {
+    return;
+  }
+
+  setStagedPosterDeleting(poster.filePath, true);
+  stagedPosters.value = stagedPosters.value.filter(
+    (entry) => entry.filePath !== poster.filePath,
+  );
+  clearPosterRowStatus(poster.fileName);
 
   try {
     const { job } = await deleteBulkStagedPoster(jobId.value, poster.filePath);
-    stagedPosters.value = job.stagedPosters ?? [];
+    // Don't take job.stagedPosters here, other deletes may still be in flight.
     applyBatchStateFromJob(job);
-    clearPosterRowStatus(poster.fileName);
   } catch (error) {
+    if (
+      !stagedPosters.value.some((entry) => entry.filePath === poster.filePath)
+    ) {
+      stagedPosters.value = sortStagedPosters([...stagedPosters.value, poster]);
+    }
     toast.add({
       title: "Could not remove poster",
       description:
         fetchErrorDescription(error) ??
-        "The file could not be deleted from storage. Try again.",
+        `${poster.fileName} could not be deleted from storage. Try again.`,
       color: "error",
     });
   } finally {
-    stagedPosterDeletePath.value = null;
+    setStagedPosterDeleting(poster.filePath, false);
   }
 }
 
@@ -2495,7 +2523,7 @@ async function startImport() {
                     :disabled="
                       !jobId ||
                       posterUploadRunning ||
-                      stagedPosterDeletePath !== null ||
+                      stagedPosterDeletingPaths.size > 0 ||
                       deleteAllPostersLoading
                     "
                     :loading="deleteAllPostersLoading"
@@ -2537,9 +2565,8 @@ async function startImport() {
                         :disabled="
                           !jobId ||
                           posterUploadRunning ||
-                          stagedPosterDeletePath !== null
+                          deleteAllPostersLoading
                         "
-                        :loading="stagedPosterDeletePath === row.filePath"
                         @click="removeStagedPosterByPath(row.filePath)"
                       />
                     </div>
