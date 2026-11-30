@@ -19,8 +19,13 @@ let cache: {
   figshareTestSiteLive: boolean;
 } | null = null;
 
+// Bumped on every save, so a read that started before the save can't put its
+// older switches back into the cache after it was cleared.
+let generation = 0;
+
 export function invalidateMaintenanceCache() {
   cache = null;
+  generation += 1;
 }
 
 async function loadSwitches() {
@@ -28,6 +33,7 @@ async function loadSwitches() {
     return cache;
   }
 
+  const startedAt = generation;
   const rows = await prisma.maintenanceFlag.findMany({
     where: { enabled: true },
     select: { key: true, message: true, enabledAt: true },
@@ -49,7 +55,7 @@ async function loadSwitches() {
     ];
   });
 
-  cache = {
+  const loaded = {
     at: Date.now(),
     active,
     figshareTestSiteLive: rows.some(
@@ -57,7 +63,9 @@ async function loadSwitches() {
     ),
   };
 
-  return cache;
+  if (startedAt === generation) cache = loaded;
+
+  return loaded;
 }
 
 export async function getActiveMaintenance(): Promise<ActiveMaintenance[]> {
