@@ -6,6 +6,10 @@ import { findBulkSubmissionJobForPoster } from "~~/server/utils/bulkSubmissionFo
 import { orderedBulkImportPosterEntries } from "~~/server/utils/bulkImportOrderedPosters";
 import { postersScienceDiscoverUrl } from "~~/server/utils/postersScienceDiscoverRelatedIdentifier";
 import { resolvePosterZenodoFilesEmbargoUntil } from "~~/server/utils/posterZenodoFilesEmbargo";
+import {
+  type BulkEmbargoDaysLookup,
+  loadBulkZenodoFileEmbargoDays,
+} from "~~/server/utils/bulkImportZenodoEmbargo";
 import { zenodoRecordUrlForPoster } from "~~/server/utils/zenodoPosterRecordUrl";
 import prisma from "~~/server/utils/prisma";
 
@@ -19,19 +23,19 @@ type BatchPosterEmbargoRow = {
   } | null;
 };
 
-export async function resolveBulkBatchEmbargoStatus(
-  userId: string,
+export function resolveBulkBatchEmbargoStatus(
   posters: BatchPosterEmbargoRow[],
-): Promise<{
+  embargoDays: BulkEmbargoDaysLookup,
+): {
   hasActiveEmbargo: boolean;
   activeEmbargoCount: number;
   latestActiveEmbargoUntil: string | null;
-}> {
+} {
   let activeEmbargoCount = 0;
   let latestActiveEmbargoUntil: string | null = null;
 
   for (const poster of posters) {
-    const until = await resolvePosterZenodoFilesEmbargoUntil(poster, userId);
+    const until = resolvePosterZenodoFilesEmbargoUntil(poster, embargoDays);
     if (!isZenodoFileEmbargoActive(until)) continue;
 
     activeEmbargoCount += 1;
@@ -52,14 +56,14 @@ export async function resolveBulkBatchEmbargoStatus(
  * True when every embargoed poster has a Zenodo record id, so its files can
  * be released early.
  */
-export async function bulkBatchFileEmbargoEarlyReleaseReady(
-  userId: string,
+export function bulkBatchFileEmbargoEarlyReleaseReady(
   posters: BatchPosterEmbargoRow[],
-): Promise<boolean> {
+  embargoDays: BulkEmbargoDaysLookup,
+): boolean {
   let sawActiveEmbargo = false;
 
   for (const poster of posters) {
-    const until = await resolvePosterZenodoFilesEmbargoUntil(poster, userId);
+    const until = resolvePosterZenodoFilesEmbargoUntil(poster, embargoDays);
     if (!isZenodoFileEmbargoActive(until)) continue;
 
     sawActiveEmbargo = true;
@@ -158,7 +162,10 @@ export async function tryCompleteBulkBatchIfReady(
     return { markedComplete: false };
   }
 
-  const embargo = await resolveBulkBatchEmbargoStatus(userId, posters);
+  const embargo = resolveBulkBatchEmbargoStatus(
+    posters,
+    await loadBulkZenodoFileEmbargoDays(userId),
+  );
   if (embargo.hasActiveEmbargo) {
     return { markedComplete: false };
   }
@@ -261,9 +268,12 @@ export async function buildBulkSubmissionCompletion(
 
   const byId = new Map(posters.map((poster) => [poster.id, poster]));
 
-  const embargoStatus = await resolveBulkBatchEmbargoStatus(userId, posters);
-  const fileEmbargoEarlyReleaseReady =
-    await bulkBatchFileEmbargoEarlyReleaseReady(userId, posters);
+  const embargoDays = await loadBulkZenodoFileEmbargoDays(userId);
+  const embargoStatus = resolveBulkBatchEmbargoStatus(posters, embargoDays);
+  const fileEmbargoEarlyReleaseReady = bulkBatchFileEmbargoEarlyReleaseReady(
+    posters,
+    embargoDays,
+  );
 
   const rows: BulkSubmissionCompletionPosterRow[] = await Promise.all(
     entries.map(async (entry) => {
@@ -286,7 +296,7 @@ export async function buildBulkSubmissionCompletion(
         null;
 
       const filesEmbargoUntil = poster
-        ? await resolvePosterZenodoFilesEmbargoUntil(poster, userId)
+        ? resolvePosterZenodoFilesEmbargoUntil(poster, embargoDays)
         : null;
 
       return {

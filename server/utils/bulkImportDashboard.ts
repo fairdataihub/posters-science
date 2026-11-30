@@ -1,5 +1,9 @@
 import type { BulkImportSubmissionSummary } from "#shared/types/bulkImportLicenses";
 import { resolveBulkBatchEmbargoStatus } from "~~/server/utils/bulkImportZenodoBatchCompletion";
+import {
+  type BulkEmbargoDaysLookup,
+  loadBulkZenodoFileEmbargoDays,
+} from "~~/server/utils/bulkImportZenodoEmbargo";
 import prisma from "~~/server/utils/prisma";
 
 type BulkRowWithSummary = {
@@ -200,6 +204,8 @@ export async function posterIdsHiddenByCompletedBulkEmbargo(
   completedBulkRows: BulkRowWithSummary[],
 ): Promise<Set<number>> {
   const hidden = new Set<number>();
+  // Loaded once for every batch below, and only when there's a batch to check.
+  let embargoDays: BulkEmbargoDaysLookup | undefined;
 
   for (const bulk of completedBulkRows) {
     if (bulk.status !== "completed") continue;
@@ -221,7 +227,8 @@ export async function posterIdsHiddenByCompletedBulkEmbargo(
 
     if (posters.length === 0) continue;
 
-    const embargo = await resolveBulkBatchEmbargoStatus(userId, posters);
+    embargoDays ??= await loadBulkZenodoFileEmbargoDays(userId);
+    const embargo = resolveBulkBatchEmbargoStatus(posters, embargoDays);
     if (!embargo.hasActiveEmbargo) continue;
 
     for (const id of posterIds) {
