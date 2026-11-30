@@ -142,14 +142,19 @@ export function clearPendingPosterSheet(jobId: string): Promise<unknown> {
 }
 
 /**
- * Drop rows for posters whose sheet values were saved; keep the rest pending.
- * The sheet is cleared once no rows are left.
+ * After a grid save: drop rows for posters whose sheet values were saved, and
+ * mark the saved posters so the sheet never fills them again (the server
+ * records them too). The sheet is kept even with no rows left, so its saved
+ * posters stay marked.
  */
 export function forgetSavedPosterSheetRows(
   jobId: string | null,
   fileNames: string[],
+  savedPosterIds: number[] = [],
 ): Promise<unknown> {
-  if (!jobId || !fileNames.length) return Promise.resolve();
+  if (!jobId || (!fileNames.length && !savedPosterIds.length)) {
+    return Promise.resolve();
+  }
   const pending = readPendingPosterSheet(jobId);
   if (!pending) return Promise.resolve();
   const saved = new Set(fileNames.map((name) => name.toLowerCase()));
@@ -158,13 +163,13 @@ export function forgetSavedPosterSheetRows(
     const left = rows.filter((row) => !saved.has(row.file_name.toLowerCase()));
     if (left.length) sheets[name] = left;
   }
-  const next = { ...pending, sheets };
-  const waiting = (next.matchRows ?? []).some(
-    (row) => !next.titleMatches?.[row.row_key],
-  );
-  if (Object.keys(sheets).length === 0 && !waiting) {
-    return clearPendingPosterSheet(jobId);
-  }
+  const next: PendingPosterSheet = {
+    ...pending,
+    sheets,
+    savedPosterIds: [
+      ...new Set([...(pending.savedPosterIds ?? []), ...savedPosterIds]),
+    ],
+  };
 
   return writePendingPosterSheet(jobId, next);
 }

@@ -219,4 +219,10 @@ export type PendingPosterSheet = {
   hints?: PosterSheetMappingResult["hints"];
   /** Poster file names the browser had when the sheet was mapped (some may still be uploading) */
   browserFileNames?: string[];
+  /**
+   * Posters saved in the metadata grid. The sheet is never applied to them
+   * again, so it can't overwrite what the organizer saved. Recorded by the
+   * grid save route and kept by every write of the stored sheet.
+   */
+  savedPosterIds?: number[];
 };

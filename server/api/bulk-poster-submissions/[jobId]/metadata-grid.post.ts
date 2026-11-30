@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPosterSubmissionJobs";
 import { importBulkReviewGridRows } from "~~/server/utils/bulkReviewWorkbookImport";
+import { updateStoredPosterSheet } from "~~/server/utils/bulkPosterSheetPending";
 
 const MAX_ROWS_PER_SHEET = 20_000;
 const MAX_CELL_LENGTH = 100_000;
@@ -59,6 +60,21 @@ export default defineEventHandler(async (event) => {
       data: { issues: result.issues },
     });
   }
+
+  // The poster worksheet is never applied to these posters again, so it can't
+  // overwrite what was just saved. Done here rather than by the browser so it
+  // can't be lost to a failed follow-up request.
+  await updateStoredPosterSheet(job.id, (stored) =>
+    stored
+      ? {
+          ...stored,
+          savedPosterIds: [
+            ...(stored.savedPosterIds ?? []),
+            ...result.updatedPosterIds,
+          ],
+        }
+      : null,
+  );
 
   return result;
 });

@@ -111,6 +111,8 @@ export function mergePosterSheetIntoGrid<Row extends BulkReviewGridRow>(
   grid: Pick<BulkReviewMetadataGrid, "posters" | "sheets">,
   current: Record<string, Row[]>,
   sheetRows: Record<string, PosterSheetRow[]>,
+  /** Posters already saved in the grid; their rows are left alone. */
+  skipPosterIds: ReadonlySet<string> = new Set(),
 ): PosterSheetMergeResult<Row> {
   const posterIdByFile = new Map<string, string>();
   for (const poster of grid.posters) {
@@ -145,7 +147,7 @@ export function mergePosterSheetIntoGrid<Row extends BulkReviewGridRow>(
     const byPoster = new Map<string, PosterSheetRow[]>();
     for (const sheetRow of incoming) {
       const posterId = posterIdByFile.get(fileKey(sheetRow.file_name));
-      if (!posterId) continue;
+      if (!posterId || skipPosterIds.has(posterId)) continue;
       applied.add(sheetRow.file_name);
       byPoster.set(posterId, [...(byPoster.get(posterId) ?? []), sheetRow]);
     }

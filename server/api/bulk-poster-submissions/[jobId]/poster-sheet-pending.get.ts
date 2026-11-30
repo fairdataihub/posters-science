@@ -1,10 +1,9 @@
 import type { PendingPosterSheet } from "#shared/types/posterSheetMapping";
-import prisma from "~~/server/utils/prisma";
+import { relinkPendingPosterSheet } from "#shared/utils/posterSheetRelink";
 import {
-  isPendingPosterSheet,
-  relinkPendingPosterSheet,
-} from "#shared/utils/posterSheetRelink";
-import { requirePosterSheetJob } from "~~/server/utils/bulkPosterSheetPending";
+  requirePosterSheetJob,
+  updateStoredPosterSheet,
+} from "~~/server/utils/bulkPosterSheetPending";
 
 /**
  * The confirmed poster sheet waiting on this batch, or null. Rows mapped
@@ -16,24 +15,13 @@ export default defineEventHandler(
     const job = await requirePosterSheetJob(event);
     setResponseHeader(event, "Cache-Control", "no-store");
 
-    const record = await prisma.bulkSubmission.findUnique({
-      where: { id: job.id },
-      select: { posterSheet: true },
-    });
-    const stored = record?.posterSheet;
-    if (!isPendingPosterSheet(stored)) return { pending: null };
-
-    const relinked = relinkPendingPosterSheet(
-      stored,
-      (job.stagedPosters ?? []).map((poster) => poster.fileName),
+    const fileNames = (job.stagedPosters ?? []).map(
+      (poster) => poster.fileName,
     );
-    if (relinked !== stored) {
-      await prisma.bulkSubmission.update({
-        where: { id: job.id },
-        data: { posterSheet: relinked as never },
-      });
-    }
+    const pending = await updateStoredPosterSheet(job.id, (stored) =>
+      stored ? relinkPendingPosterSheet(stored, fileNames) : null,
+    );
 
-    return { pending: relinked };
+    return { pending };
   },
 );

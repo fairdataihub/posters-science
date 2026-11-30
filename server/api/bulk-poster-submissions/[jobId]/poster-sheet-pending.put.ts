@@ -1,5 +1,4 @@
 import type { PendingPosterSheet } from "#shared/types/posterSheetMapping";
-import prisma from "~~/server/utils/prisma";
 import {
   isPendingPosterSheet,
   relinkPendingPosterSheet,
@@ -7,6 +6,7 @@ import {
 import {
   MAX_PENDING_SHEET_BYTES,
   requirePosterSheetJob,
+  updateStoredPosterSheet,
 } from "~~/server/utils/bulkPosterSheetPending";
 
 /**
@@ -44,11 +44,8 @@ export default defineEventHandler(
       body,
       (job.stagedPosters ?? []).map((poster) => poster.fileName),
     );
-    await prisma.bulkSubmission.update({
-      where: { id: job.id },
-      data: { posterSheet: pending as never },
-    });
+    const saved = await updateStoredPosterSheet(job.id, () => pending);
 
-    return { pending };
+    return { pending: saved ?? pending };
   },
 );

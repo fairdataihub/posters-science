@@ -1438,7 +1438,13 @@ function applyPendingPosterSheet(
 ): { rows: Record<string, EditableRow[]>; changed: boolean } {
   const pending = readPendingPosterSheet(props.bulkJobId);
   if (!pending || !props.bulkJobId) return { rows, changed: false };
-  const merged = mergePosterSheetIntoGrid(data, rows, pending.sheets);
+  // Posters already saved in the grid keep what was saved.
+  const merged = mergePosterSheetIntoGrid(
+    data,
+    rows,
+    pending.sheets,
+    new Set((pending.savedPosterIds ?? []).map(String)),
+  );
   const keyed: Record<string, EditableRow[]> = {};
   for (const [name, list] of Object.entries(merged.rows)) {
     keyed[name] = list.map((row) => (row._key ? row : withKey(row)));
@@ -1469,7 +1475,7 @@ async function onGridSaved(savedPosterIds: number[]) {
 
     return id !== null && saved.has(id);
   });
-  await forgetSavedPosterSheetRows(props.bulkJobId, savedFiles);
+  await forgetSavedPosterSheetRows(props.bulkJobId, savedFiles, savedPosterIds);
   const savedKeys = new Set(savedFiles.map((name) => name.toLowerCase()));
   posterSheetUnsaved.value = posterSheetUnsaved.value.filter(
     (name) => !savedKeys.has(name.toLowerCase()),
