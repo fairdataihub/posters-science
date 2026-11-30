@@ -6,6 +6,9 @@ const payloadSchema = z.object({
   posterId: z.coerce.number().int().positive(),
   licenseId: z.number().int().positive(),
   categoryIds: z.array(z.number().int().positive()).min(1).max(50),
+  // Set when the form showed a private draft run. It can only keep a run a
+  // draft, never make it publish.
+  draftReason: z.enum(["maintenance", "site"]).nullish(),
 });
 
 // One publication per poster at a time, so two tabs cannot both create an
@@ -27,7 +30,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const { posterId, licenseId, categoryIds } = parsed.data;
+  const { posterId, licenseId, categoryIds, draftReason } = parsed.data;
 
   if (inFlight.has(posterId)) {
     throw createError({
@@ -63,6 +66,7 @@ export default defineEventHandler(async (event) => {
       userId,
       categoryIds,
       licenseId,
+      expectedDraftReason: draftReason ?? null,
       onProgress: (progress) => sendEvent(progress),
     });
 

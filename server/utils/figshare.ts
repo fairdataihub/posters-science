@@ -9,6 +9,7 @@ import {
   encryptFigshareToken,
   isFigshareTokenEncryptionConfigured,
 } from "./figshareTokenCrypto";
+import type { FigshareSiteState } from "#shared/utils/maintenance";
 import { isUnderMaintenance } from "./maintenance";
 
 /**
@@ -53,19 +54,51 @@ export function isFigshareConfigured() {
   );
 }
 
-/**
- * Publish runs stop at a private draft: everywhere but production, unless
- * NUXT_FIGSHARE_ALLOW_PUBLISH is set. Figshare has no sandbox, and an item
- * published by mistake can only be taken down by Figshare support.
- */
-export function isFigshareDraftOnly() {
+/** Any site but production: local, staging and preview deploys. */
+export function isFigshareTestSite() {
+  const config = useRuntimeConfig();
+
+  return (config.siteEnv || config.public.siteEnv) !== "production";
+}
+
+/** Local development, where whoever publishes is the developer testing it. */
+export function isFigshareLocalSite() {
   const config = useRuntimeConfig();
   const siteEnv = config.siteEnv || config.public.siteEnv;
-  const allowPublish =
-    config.figshareAllowPublish === true ||
-    String(config.figshareAllowPublish) === "true";
 
-  return siteEnv !== "production" && !allowPublish;
+  return siteEnv === "development" || siteEnv === "dev";
+}
+
+/** The host publish runs go to (NUXT_FIGSHARE_API_ENDPOINT). */
+export function figshareApiHost() {
+  try {
+    return new URL(figshareConfig().apiEndpoint).hostname;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Publish runs may reach figshare.com, where an item stays public until
+ * Figshare support takes it down. Only Figshare's staging site, figsh.com,
+ * counts as safe to test on. Any other address, or one that can't be read,
+ * counts as production, so an unfamiliar host gets the warnings too.
+ */
+export function publishesToProductionFigshare() {
+  const host = figshareApiHost();
+
+  return !(host === "figsh.com" || host.endsWith(".figsh.com"));
+}
+
+/**
+ * Publish runs stop at a private draft by default: on any test site whose runs
+ * may reach figshare.com. An admin can still pick Live in the Maintenance tab,
+ * see figshareDraftReason. A test site on figsh.com follows the production
+ * rules instead, with Live as the default, since nothing there reaches
+ * figshare.com.
+ */
+export function isFigshareDraftOnly() {
+  return isFigshareTestSite() && publishesToProductionFigshare();
 }
 
 export type FigshareDraftReason = "maintenance" | "site";
@@ -74,20 +107,37 @@ export type FigshareDraftReason = "maintenance" | "site";
  * Why a publish run stops at a private draft, or null when it publishes.
  * maintenance: an admin set Figshare to drafts only (the figsharePublish
  * switch), or turned it off after the run started. site: this is not
- * production (isFigshareDraftOnly). Maintenance is named first, so its notice
- * can be checked on staging too.
+ * production, its runs may reach figshare.com (isFigshareDraftOnly), and no
+ * admin picked Live for it. Outside
+ * production the figsharePublish switch is ignored: Drafts only is already
+ * the default there, and Live is its own switch.
  */
 export async function figshareDraftReason(): Promise<FigshareDraftReason | null> {
-  if (
-    (await isUnderMaintenance("figsharePublish")) ||
-    (await isUnderMaintenance("figshare"))
-  ) {
-    return "maintenance";
+  if (await isUnderMaintenance("figshare")) return "maintenance";
+
+  if (isFigshareDraftOnly()) {
+    return (await isFigshareTestSiteLive()) ? null : "site";
   }
 
-  if (isFigshareDraftOnly()) return "site";
+  if (await isUnderMaintenance("figsharePublish")) return "maintenance";
 
   return null;
+}
+
+/**
+ * What Figshare does on this site right now, worked out the same way a
+ * publish run does. The publish page reads it to label Figshare and to say
+ * why runs stop at a private draft.
+ */
+export async function figshareSiteState() {
+  const off = await isUnderMaintenance("figshare");
+  const draftReason = off ? null : await figshareDraftReason();
+
+  return {
+    mode: off ? "off" : draftReason ? "draftsOnly" : "live",
+    draftReason,
+    localSite: isFigshareLocalSite(),
+  } satisfies FigshareSiteState;
 }
 
 /** The Sign in with Figshare button can be offered. */

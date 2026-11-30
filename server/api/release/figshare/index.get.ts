@@ -98,6 +98,13 @@ export default defineEventHandler(async (event) => {
     // admin has set Figshare to drafts only.
     draftOnly: draftReason !== null,
     draftReason,
+    // Local development that really publishes to figshare.com, so the form
+    // warns the developer. Staging shows nothing here; its admins are warned
+    // in the Maintenance tab instead.
+    localPublishesToFigshare:
+      draftReason === null &&
+      isFigshareLocalSite() &&
+      publishesToProductionFigshare(),
     applicationsUrl: figshareApplicationsUrl(),
     familyRepository,
     isVersion: !!poster.versionRootId,
