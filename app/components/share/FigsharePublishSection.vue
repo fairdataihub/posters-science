@@ -368,6 +368,11 @@ async function publish() {
         posterId: props.posterId,
         licenseId: selectedLicenseId.value,
         categoryIds: selectedCategoryIds.value,
+        // The button said private draft, so the run must not publish even if
+        // an admin picked Live after this form loaded.
+        draftReason: status.value?.draftOnly
+          ? (status.value.draftReason ?? "site")
+          : null,
       }),
     });
 

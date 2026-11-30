@@ -345,9 +345,21 @@ export async function beginFigsharePublication(options: {
   userId: string;
   categoryIds: number[];
   licenseId: number;
+  /**
+   * Set when the form showed a private draft run, so the run stays a draft
+   * even if Live was picked after the form loaded.
+   */
+  expectedDraftReason?: FigshareDraftReason | null;
   onProgress?: ProgressCallback;
 }): Promise<FigsharePublicationResult> {
-  const { posterId, userId, categoryIds, licenseId, onProgress } = options;
+  const {
+    posterId,
+    userId,
+    categoryIds,
+    licenseId,
+    expectedDraftReason,
+    onProgress,
+  } = options;
 
   const stored = await getFigshareAccessToken(userId);
 
@@ -758,8 +770,10 @@ export async function beginFigsharePublication(options: {
   // run ends here: the item stays a private draft with its metadata and files,
   // and the poster stays unpublished. A later run updates the same draft.
   // Checked here rather than at the start, so a switch flipped mid run still
-  // stops it before anything goes public.
-  const draftReason = await figshareDraftReason();
+  // stops it before anything goes public. A run the user started as a private
+  // draft stays one, even if an admin picked Live since the form loaded.
+  const draftReason =
+    (await figshareDraftReason()) ?? expectedDraftReason ?? null;
 
   if (draftReason) {
     let draftItem: FigsharePrivateArticle | null = null;
