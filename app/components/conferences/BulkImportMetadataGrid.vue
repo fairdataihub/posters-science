@@ -1458,9 +1458,10 @@ function applyPendingPosterSheet(
 
 /**
  * Forget sheet rows only for the posters that actually saved; rows for
- * posters that did not save stay pending.
+ * posters that did not save stay pending. Awaited by the save paths so a
+ * refresh right after saving can't load the old sheet and refill the grid.
  */
-function onGridSaved(savedPosterIds: number[]) {
+async function onGridSaved(savedPosterIds: number[]) {
   if (!savedPosterIds.length) return;
   const saved = new Set(savedPosterIds.map(String));
   const savedFiles = posterSheetUnsaved.value.filter((name) => {
@@ -1468,7 +1469,7 @@ function onGridSaved(savedPosterIds: number[]) {
 
     return id !== null && saved.has(id);
   });
-  forgetSavedPosterSheetRows(props.bulkJobId, savedFiles);
+  await forgetSavedPosterSheetRows(props.bulkJobId, savedFiles);
   const savedKeys = new Set(savedFiles.map((name) => name.toLowerCase()));
   posterSheetUnsaved.value = posterSheetUnsaved.value.filter(
     (name) => !savedKeys.has(name.toLowerCase()),
@@ -1518,7 +1519,7 @@ async function save(): Promise<boolean> {
       validate: false,
     });
     if (saveAttempted) {
-      onGridSaved(savedPosterIds);
+      await onGridSaved(savedPosterIds);
     }
     await showValidationOutcome(issues, "inform", savedPosterIds, saveAttempted);
     return issues.length === 0;
@@ -1552,7 +1553,7 @@ async function prepareStepTransition(): Promise<boolean> {
       attemptSave: hasUnsavedChanges(),
     });
     if (saveAttempted) {
-      onGridSaved(savedPosterIds);
+      await onGridSaved(savedPosterIds);
     }
 
     if (issues.length === 0) {

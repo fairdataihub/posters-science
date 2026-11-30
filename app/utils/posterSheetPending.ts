@@ -148,10 +148,10 @@ export function clearPendingPosterSheet(jobId: string): Promise<unknown> {
 export function forgetSavedPosterSheetRows(
   jobId: string | null,
   fileNames: string[],
-) {
-  if (!jobId || !fileNames.length) return;
+): Promise<unknown> {
+  if (!jobId || !fileNames.length) return Promise.resolve();
   const pending = readPendingPosterSheet(jobId);
-  if (!pending) return;
+  if (!pending) return Promise.resolve();
   const saved = new Set(fileNames.map((name) => name.toLowerCase()));
   const sheets: Record<string, PosterSheetRow[]> = {};
   for (const [name, rows] of Object.entries(pending.sheets)) {
@@ -163,10 +163,10 @@ export function forgetSavedPosterSheetRows(
     (row) => !next.titleMatches?.[row.row_key],
   );
   if (Object.keys(sheets).length === 0 && !waiting) {
-    void clearPendingPosterSheet(jobId);
-  } else {
-    void writePendingPosterSheet(jobId, next);
+    return clearPendingPosterSheet(jobId);
   }
+
+  return writePendingPosterSheet(jobId, next);
 }
 
 /**
