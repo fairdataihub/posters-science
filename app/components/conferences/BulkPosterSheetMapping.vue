@@ -106,31 +106,39 @@ const PLATFORM_OPTIONS: { label: string; value: SheetPlatform }[] = [
  */
 type SheetChoice = SheetPlatform | "other" | "skip";
 const choice = ref<SheetChoice | undefined>(undefined);
-const CHOICE_CARDS: {
-  label: string;
-  description: string;
-  value: SheetChoice;
-}[] = [
+type ChoiceCard = { label: string; description: string; value: SheetChoice };
+/** Radio list groups: supported platforms first, then the fallbacks. */
+const CHOICE_GROUPS: { label: string; options: ChoiceCard[] }[] = [
   {
-    label: "EasyChair",
-    description: "Conference data workbook (.xlsx) or CSV files",
-    value: "easychair",
+    label: "Supported platforms",
+    options: [
+      {
+        label: "EasyChair",
+        description: "Conference data workbook (.xlsx) or CSV files",
+        value: "easychair",
+      },
+      {
+        label: "Curious",
+        description: "Poster information worksheet (.xlsx)",
+        value: "curious",
+      },
+    ],
   },
   {
-    label: "Curious",
-    description: "Poster information worksheet (.xlsx)",
-    value: "curious",
-  },
-  {
-    label: "Other platform",
-    description:
-      "Send us your platform's worksheets and we'll get back to you within 7 days",
-    value: "other",
-  },
-  {
-    label: "Skip this step",
-    description: "No worksheets: we'll read the details from your posters",
-    value: "skip",
+    label: "Other options",
+    options: [
+      {
+        label: "Other platform",
+        description:
+          "Send us your worksheets and we'll look into an integration for your platform",
+        value: "other",
+      },
+      {
+        label: "Skip this step",
+        description: "We'll read the details from your posters",
+        value: "skip",
+      },
+    ],
   },
 ];
 const platform = computed<SheetPlatform>(() =>
@@ -998,57 +1006,75 @@ watch(
         @update:open="holdReleased = false"
       />
 
-      <fieldset v-if="!confirmedName" class="space-y-3">
+      <fieldset
+        v-if="!confirmedName"
+        :disabled="sheetFiles.length > 0"
+        class="space-y-3 disabled:opacity-60"
+      >
         <legend class="mb-3 text-sm">
           <span class="font-medium">
             Do you have poster worksheets from a conference platform?
           </span>
 
           <span class="text-muted mt-1 block">
-            Not every conference platform is supported. If you see your
-            conference platform below and have worksheets with your poster data,
-            select it. If your worksheets are from another platform, choose
-            Other platform and send them to us, and we'll get back to you within
-            7 days. If you don't have worksheets, choose Skip this step.
+            Choose your platform to fill in poster details from its worksheets.
+            If your platform isn't listed but you have worksheets with details
+            about your posters, such as titles, authors or abstracts, choose
+            Other platform to send them to us and we'll help you use them. You
+            can also skip this step, and we'll use the details from your
+            posters.
           </span>
         </legend>
 
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <button
-            v-for="card in CHOICE_CARDS"
-            :key="card.value"
-            type="button"
-            :aria-pressed="choice === card.value"
-            :disabled="sheetFiles.length > 0"
-            class="group flex flex-col items-center justify-start gap-3 rounded-xl border p-4 text-center transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-primary) disabled:cursor-not-allowed disabled:opacity-60"
-            :class="
-              choice === card.value
-                ? 'border-primary bg-primary/5 ring-primary shadow-sm ring-1'
-                : 'border-default hover:border-primary/50 hover:bg-elevated/50 hover:shadow-sm'
-            "
-            @click="choice = card.value"
-          >
-            <div class="space-y-0.5">
-              <p
-                class="flex items-center justify-center gap-1.5 text-sm font-semibold"
-              >
-                <UIcon
-                  :name="
-                    choice === card.value
-                      ? 'i-lucide-circle-check'
-                      : 'i-lucide-circle'
-                  "
-                  class="size-4"
-                  :class="
-                    choice === card.value ? 'text-primary' : 'text-dimmed'
-                  "
-                />
-                {{ card.label }}
-              </p>
+        <div
+          v-for="group in CHOICE_GROUPS"
+          :key="group.label"
+          class="space-y-1"
+        >
+          <p class="text-dimmed text-xs font-medium">{{ group.label }}</p>
 
-              <p class="text-muted text-xs">{{ card.description }}</p>
-            </div>
-          </button>
+          <div
+            class="border-default divide-default divide-y overflow-hidden rounded-lg border"
+          >
+            <label
+              v-for="option in group.options"
+              :key="option.value"
+              class="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2.5 text-sm transition has-[input:disabled]:cursor-not-allowed has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-(--ui-primary) has-[input:focus-visible]:ring-inset"
+              :class="
+                choice === option.value
+                  ? 'bg-primary/5 ring-primary ring-1 ring-inset'
+                  : 'hover:bg-elevated/50'
+              "
+            >
+              <input
+                v-model="choice"
+                type="radio"
+                name="poster-worksheet-platform"
+                :value="option.value"
+                class="sr-only"
+              />
+
+              <UIcon
+                :name="
+                  choice === option.value
+                    ? 'i-lucide-circle-check'
+                    : 'i-lucide-circle'
+                "
+                class="size-4 shrink-0"
+                :class="
+                  choice === option.value ? 'text-primary' : 'text-dimmed'
+                "
+              />
+
+              <span class="font-medium">{{ option.label }}</span>
+
+              <span
+                class="text-muted w-full pl-7 text-xs sm:ml-auto sm:w-auto sm:pl-0 sm:text-right"
+              >
+                {{ option.description }}
+              </span>
+            </label>
+          </div>
         </div>
       </fieldset>
 
@@ -1070,17 +1096,7 @@ watch(
         v-if="choice === 'other' && !confirmedName"
         class="border-default bg-elevated/40 space-y-3 rounded-lg border p-3 text-sm"
       >
-        <div>
-          <p>
-            Send us your platform's worksheets and we'll get back to you within
-            7 days. Your batch stays on hold on this step until we reply.
-          </p>
-
-          <p class="text-muted">
-            If you'd rather not send your worksheets, select "Skip this step"
-            and we'll extract the details from your posters instead.
-          </p>
-        </div>
+        <p>Your batch stays on this step until we reply.</p>
 
         <form class="space-y-2" @submit.prevent="sendOtherPlatform">
           <UFormField label="Conference platform" required>
