@@ -20,6 +20,8 @@ const props = defineProps<{
   dirty: boolean;
 }>();
 
+const emit = defineEmits<{ undo: [] }>();
+
 const mode = defineModel<ZenodoMode>("mode", { required: true });
 const message = defineModel<string>("message", { required: true });
 
@@ -30,10 +32,9 @@ const savedMode = computed(() =>
   }),
 );
 
-const modeItems = ZENODO_MODES.map((value) => ({
+const modes = ZENODO_MODES.map((value) => ({
   value,
   label: ZENODO_MODE_LABELS[value],
-  description: ZENODO_MODE_DESCRIPTIONS[value],
 }));
 
 // Only these two modes show users a message. With tokens paused the page
@@ -51,7 +52,7 @@ const previewMessage = computed(
 );
 
 const PREVIEW_NOTES: Record<ZenodoMode, string> = {
-  live: "No notice. The publish page offers the personal access token form and the Sign in to Zenodo button as two tabs, personal tokens first.",
+  live: "",
   oauthPaused:
     "Shown on the publish page in place of the Sign in to Zenodo button, followed by the steps to create a token. Users who are already connected are not affected.",
   tokenPaused:
@@ -59,7 +60,7 @@ const PREVIEW_NOTES: Record<ZenodoMode, string> = {
   off: "Shown once at the top of the dashboard and the publish page. The Zenodo option is disabled in the repository picker and publishing is blocked.",
 };
 
-function modeColor(value: ZenodoMode) {
+function toneFor(value: ZenodoMode) {
   if (value === "live") return "success" as const;
 
   return value === "off" ? ("error" as const) : ("warning" as const);
@@ -86,61 +87,34 @@ const lastChangedRow = computed(
 </script>
 
 <template>
-  <UCard :class="dirty ? 'ring-primary ring-2' : ''">
-    <template #header>
-      <h3 class="font-semibold">Zenodo publishing</h3>
-
-      <p class="text-muted mt-1 text-xs">
-        Users connect their Zenodo account with OAuth sign-in or a personal
-        access token, and either one can be paused on its own. Pausing both
-        turns Zenodo off.
-      </p>
-    </template>
-
-    <div class="space-y-4">
-      <div class="flex items-center gap-2">
-        <UBadge :color="modeColor(savedMode)" variant="subtle" size="sm">
-          {{ ZENODO_MODE_LABELS[savedMode] }}
-        </UBadge>
-
-        <UBadge v-if="dirty" color="primary" variant="subtle" size="sm">
-          {{
-            mode === savedMode
-              ? "Message changed"
-              : `Will change to ${ZENODO_MODE_LABELS[mode]}`
-          }}
-        </UBadge>
-      </div>
-
-      <URadioGroup
-        v-model="mode"
-        variant="card"
-        :items="modeItems"
-        :ui="{ fieldset: 'grid gap-2 sm:grid-cols-2', item: 'p-3' }"
-      />
-
-      <div class="grid gap-4" :class="showsMessage ? 'lg:grid-cols-2' : ''">
-        <UFormField
-          v-if="showsMessage"
-          label="Message shown to users"
-          hint="Leave blank to use the default"
-        >
-          <UTextarea
-            v-model="message"
-            :rows="3"
-            :maxlength="500"
-            :placeholder="
-              mode === 'off'
-                ? 'Explain what is happening and when it should be back'
-                : 'Explain why signing in with Zenodo is unavailable'
-            "
-            class="w-full"
-          />
-        </UFormField>
-
-        <div class="space-y-2">
-          <p class="text-muted text-xs">What users see</p>
-
+  <AdminMaintenanceItem
+    v-model:mode="mode"
+    title="Zenodo"
+    description="Connecting a Zenodo account and publishing to it. Sign-in and personal access tokens can be paused separately, and pausing both turns Zenodo off."
+    :modes="modes"
+    :saved-label="ZENODO_MODE_LABELS[savedMode]"
+    :tone="toneFor(savedMode)"
+    :dirty="dirty"
+    :mode-changed="mode !== savedMode"
+    :open="mode !== 'live'"
+    @undo="emit('undo')"
+  >
+    <template #details>
+      <AdminMaintenanceItemDetails
+        v-model:message="message"
+        :summary="ZENODO_MODE_DESCRIPTIONS[mode]"
+        :show-message="showsMessage"
+        :placeholder="
+          mode === 'off'
+            ? undefined
+            : 'Explain why signing in with Zenodo is unavailable'
+        "
+        :note="PREVIEW_NOTES[mode]"
+        :paused-since="mode === savedMode ? pausedSince : null"
+        :changed-at="lastChangedRow?.updated ?? null"
+        :changed-by="lastChangedRow?.updatedBy?.emailAddress ?? null"
+      >
+        <template #preview>
           <UAlert
             v-if="mode === 'off'"
             color="warning"
@@ -156,26 +130,8 @@ const lastChangedRow = computed(
           >
             {{ previewMessage }}
           </p>
-
-          <p class="text-muted text-xs">{{ PREVIEW_NOTES[mode] }}</p>
-        </div>
-      </div>
-
-      <dl class="text-muted grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-        <dt>Paused since</dt>
-
-        <dd>{{ formatDateTime(pausedSince) }}</dd>
-
-        <dt>Last changed</dt>
-
-        <dd>{{ formatDateTime(lastChangedRow?.updated) }}</dd>
-
-        <dt>Changed by</dt>
-
-        <dd class="truncate">
-          {{ lastChangedRow?.updatedBy?.emailAddress ?? "-" }}
-        </dd>
-      </dl>
-    </div>
-  </UCard>
+        </template>
+      </AdminMaintenanceItemDetails>
+    </template>
+  </AdminMaintenanceItem>
 </template>
