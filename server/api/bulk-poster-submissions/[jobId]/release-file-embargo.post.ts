@@ -41,7 +41,13 @@ export default defineEventHandler(async (event) => {
       id: true,
       status: true,
       publishedAt: true,
-      zenodoDepositions: { select: { filesEmbargoUntil: true } },
+      zenodoDepositions: {
+        select: {
+          filesEmbargoUntil: true,
+          status: true,
+          lastPublishedZenodoDoi: true,
+        },
+      },
     },
   });
 

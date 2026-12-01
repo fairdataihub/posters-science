@@ -8,7 +8,11 @@ type PosterEmbargoSource = {
   id: number;
   status: string;
   publishedAt: Date | null;
-  zenodoDepositions: { filesEmbargoUntil: string | null } | null;
+  zenodoDepositions: {
+    filesEmbargoUntil: string | null;
+    status?: string;
+    lastPublishedZenodoDoi?: string | null;
+  } | null;
 };
 
 /**
@@ -22,6 +26,19 @@ export function resolvePosterZenodoFilesEmbargoUntil(
 ): string | null {
   const stored = poster.zenodoDepositions?.filesEmbargoUntil?.trim();
   if (stored) return stored.slice(0, 10);
+
+  // Only published Zenodo records have a file embargo. A batch poster
+  // published on Figshare has no Zenodo record, or only an unfinished draft,
+  // even if the batch chose an embargo. A published record that has a new
+  // version in draft keeps its DOI, so it still counts.
+  const deposition = poster.zenodoDepositions;
+  if (!deposition) return null;
+
+  const neverPublishedOnZenodo =
+    deposition.status !== undefined &&
+    deposition.status !== "published" &&
+    !deposition.lastPublishedZenodoDoi?.trim();
+  if (neverPublishedOnZenodo) return null;
 
   if (poster.status !== "published" || !poster.publishedAt) return null;
 

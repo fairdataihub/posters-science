@@ -220,7 +220,12 @@ export async function posterIdsHiddenByCompletedBulkEmbargo(
         status: true,
         publishedAt: true,
         zenodoDepositions: {
-          select: { depositionId: true, filesEmbargoUntil: true },
+          select: {
+            depositionId: true,
+            filesEmbargoUntil: true,
+            status: true,
+            lastPublishedZenodoDoi: true,
+          },
         },
       },
     });
