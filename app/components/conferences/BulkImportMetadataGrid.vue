@@ -9,6 +9,7 @@ import type {
   BulkReviewMetadataGrid,
 } from "#shared/types/bulkReviewMetadataGrid";
 import type { BulkImportValidationIssue } from "#shared/types/bulkImportValidation";
+import type { BulkPosterSubmissionJob } from "#shared/types/bulkPosterSubmissionJob";
 import {
   getBulkReviewMetadataGrid,
   saveBulkReviewMetadataGrid,
@@ -26,6 +27,10 @@ import { schemeUriForScheme } from "~/utils/poster_schema";
 import IdentifierOrcidSearch from "~/components/identifier/IdentifierOrcidSearch.vue";
 import IdentifierRorSearch from "~/components/identifier/IdentifierRorSearch.vue";
 import { mergePosterSheetIntoGrid } from "#shared/utils/posterSheetToGrid";
+import {
+  MAX_SUBMISSION_ABSTRACT_CHARS,
+  submissionAbstractTooLongMessage,
+} from "#shared/utils/submissionAbstract";
 import {
   forgetSavedPosterSheetRows,
   loadPendingPosterSheet,
@@ -47,6 +52,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   saved: [posterIds: number[]];
   dirtyChange: [dirty: boolean];
+  posterRemoved: [job: BulkPosterSubmissionJob];
 }>();
 
 type EditableRow = BulkReviewGridRow & { _key: string };
@@ -347,6 +353,7 @@ async function load(options: { refresh?: boolean } = {}) {
     applySheetPosterRanks(data, fromSheet.rows);
     sheetRows.value = fromSheet.rows;
     dirty.value = fromSheet.changed;
+    void lookupSheetCreatorOrcids();
     extraAffiliationSlots.value = 0;
     if (!data.sheets.some((sheet) => sheet.name === activeSheet.value)) {
       activeSheet.value = data.sheets[0]?.name ?? "";
@@ -563,6 +570,19 @@ function collectGridRequiredIssues(): GridValidationIssue[] {
     rows.forEach((editableRow, rowIndex) => {
       const row = stripKeys([editableRow])[0]!;
       const posterName = posterDisplayName(row.poster_id ?? "");
+
+      const abstractLength = (row.submission_abstract ?? "").length;
+      if (abstractLength > MAX_SUBMISSION_ABSTRACT_CHARS) {
+        issues.push({
+          code: "submission_abstract_too_long",
+          message: `${posterName}: ${submissionAbstractTooLongMessage(abstractLength)}`,
+          severity: "error",
+          sheet: sheet.name,
+          rowNumber: rowIndex + 1,
+          field: "submission_abstract",
+          posterId: row.poster_id,
+        });
+      }
 
       for (const column of editable) {
         if (!cellMissingRequired(sheet.name, column, row)) continue;
@@ -1462,6 +1482,159 @@ function applyPendingPosterSheet(
   return { rows: keyed, changed: merged.changedPosterIds.length > 0 };
 }
 
+/* ---------- Remove a poster from the batch ---------- */
+
+const removePosterTarget = ref<{ id: string; name: string } | null>(null);
+const removingPoster = ref(false);
+
+function cancelRemovePoster() {
+  if (!removingPoster.value) removePosterTarget.value = null;
+}
+
+function requestRemovePoster(posterId: string) {
+  if (!posterId) return;
+  removePosterTarget.value = {
+    id: posterId,
+    name: posterDisplayName(posterId),
+  };
+}
+
+/**
+ * Delete the poster's draft and file from the batch, then drop its rows here
+ * without reloading, so unsaved edits to other posters stay.
+ */
+async function confirmRemovePoster() {
+  const target = removePosterTarget.value;
+  const jobId = props.bulkJobId;
+  if (!target || !jobId || removingPoster.value) return;
+  removingPoster.value = true;
+  try {
+    const { job } = await $fetch<{ job: BulkPosterSubmissionJob }>(
+      `/api/bulk-poster-submissions/${jobId}/staged-poster`,
+      { method: "DELETE", body: { posterId: Number(target.id) } },
+    );
+    const keep = (row: BulkReviewGridRow) =>
+      String(row.poster_id ?? "") !== target.id;
+    const rows: Record<string, EditableRow[]> = {};
+    for (const [name, list] of Object.entries(sheetRows.value))
+      rows[name] = list.filter(keep);
+    sheetRows.value = rows;
+    if (savedSnapshot.value) {
+      const saved = JSON.parse(savedSnapshot.value) as Record<
+        string,
+        BulkReviewGridRow[]
+      >;
+      for (const name of Object.keys(saved))
+        saved[name] = saved[name]!.filter(keep);
+      savedSnapshot.value = JSON.stringify(saved);
+    }
+    savedPosterSnapshots.value.delete(target.id);
+    if (grid.value) {
+      grid.value.posters = grid.value.posters.filter(
+        (p) => String(p.id) !== target.id,
+      );
+    }
+    if (posterFilter.value === target.id) posterFilter.value = ALL_POSTERS;
+    removePosterTarget.value = null;
+    emit("posterRemoved", job);
+    toast.add({
+      title: "Poster removed",
+      description: `${target.name} was removed from this batch.`,
+      color: "success",
+    });
+  } catch (error) {
+    toast.add({
+      title: "Could not remove poster",
+      description:
+        fetchErrorDescription(error) ??
+        `${target.name} could not be removed. Try again.`,
+      color: "error",
+    });
+  } finally {
+    removingPoster.value = false;
+  }
+}
+
+/** People already sent to the ORCID lookup in this session, found or not. */
+const orcidLookedUp = new Set<string>();
+const ORCID_LOOKUP_BATCH = 200;
+
+/**
+ * Worksheet authors replace the extracted ones, and the extracted ORCIDs carry
+ * over only when one extracted person matches. The rest go through the same
+ * ORCID lookup extraction uses (an affiliation, one ORCID result, an exact
+ * name). Runs in the background; found iDs fill empty ORCID cells as unsaved
+ * changes.
+ */
+async function lookupSheetCreatorOrcids() {
+  const jobId = props.bulkJobId;
+  if (!jobId || !posterSheetUnsaved.value.length) return;
+  const posterIds = new Set(
+    posterSheetUnsaved.value
+      .map((name) => posterIdForFile(name))
+      .filter((id): id is string => id !== null),
+  );
+  const personKey = (row: BulkReviewGridRow) =>
+    [row.given_name, row.family_name, ...rowAffiliationNames(row)]
+      .map((part) => (part ?? "").trim().toLowerCase())
+      .join("|");
+  const pending = (sheetRows.value[CREATORS_SHEET] ?? []).filter(
+    (row) =>
+      posterIds.has(row.poster_id ?? "") &&
+      row.name_type !== "Organizational" &&
+      !(row.name_identifier ?? "").trim() &&
+      (row.given_name ?? "").trim() &&
+      (row.family_name ?? "").trim() &&
+      rowAffiliationNames(row).length > 0 &&
+      !orcidLookedUp.has(personKey(row)),
+  );
+  if (!pending.length) return;
+
+  let found = 0;
+  for (let start = 0; start < pending.length; start += ORCID_LOOKUP_BATCH) {
+    const batch = pending.slice(start, start + ORCID_LOOKUP_BATCH);
+    let orcids: string[];
+    try {
+      ({ orcids } = await $fetch<{ orcids: string[] }>(
+        `/api/bulk-poster-submissions/${jobId}/sheet-orcid-lookup`,
+        {
+          method: "POST",
+          body: {
+            people: batch.map((row) => ({
+              given_name: row.given_name,
+              family_name: row.family_name,
+              affiliations: rowAffiliationNames(row),
+            })),
+          },
+        },
+      ));
+    } catch {
+      // A helper: ORCIDs can still be found with each cell's Find ORCID.
+      return;
+    }
+    if (props.bulkJobId !== jobId) return;
+    // A reload replaced the rows: the next load looks up the new ones.
+    const current = new Set(sheetRows.value[CREATORS_SHEET] ?? []);
+    batch.forEach((row, index) => {
+      if (!current.has(row)) return;
+      orcidLookedUp.add(personKey(row));
+      const orcid = orcids[index];
+      // Leave a cell the organizer filled while the lookup ran.
+      if (!orcid || (row.name_identifier ?? "").trim()) return;
+      onCellInput(row, "name_identifier", orcid);
+      found += 1;
+    });
+  }
+
+  if (found) {
+    toast.add({
+      title: "ORCID iDs found",
+      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for worksheet authors. Save to keep them.`,
+      color: "info",
+    });
+  }
+}
+
 /**
  * Forget sheet rows only for the posters that actually saved; rows for
  * posters that did not save stay pending. Awaited by the save paths so a
@@ -1956,6 +2129,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
                 @cell-area-mouse-down="onCellAreaMouseDown"
                 @move="moveRow"
                 @remove="removeRow"
+                @remove-poster="requestRemovePoster"
               />
               <tr
                 v-if="
@@ -2229,6 +2403,41 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
               @click="saveDraftAndCloseSpreadsheet"
             />
           </div>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal
+      :open="removePosterTarget !== null"
+      title="Remove this poster?"
+      class="max-w-md"
+      :dismissible="!removingPoster"
+      @update:open="(open) => !open && cancelRemovePoster()"
+    >
+      <template #body>
+        <p class="text-muted text-sm">
+          {{ removePosterTarget?.name }} and its metadata will be removed from
+          this batch. This can't be undone; to add it back, upload the file
+          again.
+        </p>
+      </template>
+
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            label="Cancel"
+            :disabled="removingPoster"
+            @click="cancelRemovePoster"
+          />
+          <UButton
+            color="error"
+            icon="i-lucide-trash-2"
+            label="Remove poster"
+            :loading="removingPoster"
+            @click="confirmRemovePoster"
+          />
         </div>
       </template>
     </UModal>

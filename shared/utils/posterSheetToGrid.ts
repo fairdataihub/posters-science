@@ -12,7 +12,8 @@ import type { PosterSheetRow } from "#shared/types/posterSheetMapping";
  * not have, or leaves empty.
  *
  * - One-row-per-poster tabs (About the Poster, Additional information):
- *   filled sheet cells overwrite the matching cells (keywords included).
+ *   filled sheet cells overwrite the matching cells (keywords included). A
+ *   track or topic (keywords_added) is added to whatever keywords result.
  * - List tabs (Creators, Related resources, ...): when the sheet gives rows
  *   for a poster, they replace that poster's extracted rows. On Creators, an empty ORCID,
  *   affiliation or ROR on a sheet person is filled from extraction only when
@@ -25,6 +26,8 @@ import type { PosterSheetRow } from "#shared/types/posterSheetMapping";
  */
 
 const CREATORS_SHEET = "Creators";
+/** Sheet categories (Curious track, EasyChair topics) added to the keywords. */
+const KEYWORDS_ADDED = "keywords_added";
 const AFFILIATION_NAME = /^contributor_affiliation_(\d+)_name$/;
 
 export type PosterSheetMergeResult<Row extends BulkReviewGridRow> = {
@@ -48,13 +51,36 @@ function norm(value: string | undefined): string {
     .trim();
 }
 
+function fullName(row: BulkReviewGridRow): string {
+  return norm(`${row.given_name ?? ""} ${row.family_name ?? ""}`).replace(
+    / /g,
+    "",
+  );
+}
+
 function samePerson(a: BulkReviewGridRow, b: BulkReviewGridRow): boolean {
+  // The same name split differently: "Wendy Jansen | Holleboom" and
+  // "Wendy | Jansen Holleboom".
+  const whole = fullName(a);
+  if (whole && whole === fullName(b)) return true;
   const familyA = norm(a.family_name);
   if (!familyA || familyA !== norm(b.family_name)) return false;
   const givenA = norm(a.given_name);
   const givenB = norm(b.given_name);
 
   return !givenA || !givenB || givenA[0] === givenB[0];
+}
+
+/** Keywords cell plus more, in order, each once (case aside). */
+function addKeywords(cell: string | undefined, more: string): string {
+  const seen = new Set<string>();
+  return [...(cell ?? "").split(";"), ...more.split(";")]
+    .map((part) => part.trim())
+    .filter(
+      (part) =>
+        part && !seen.has(part.toLowerCase()) && seen.add(part.toLowerCase()),
+    )
+    .join("; ");
 }
 
 /**
@@ -170,6 +196,17 @@ export function mergePosterSheetIntoGrid<Row extends BulkReviewGridRow>(
             if (key === "file_name" || !columns.has(key) || !value) continue;
             if (updated[key] !== value) {
               (updated as BulkReviewGridRow)[key] = value;
+              changed.add(posterId);
+            }
+          }
+          // A track or topic adds to the keywords instead of replacing them.
+          if (sheetRow[KEYWORDS_ADDED] && columns.has("keywords")) {
+            const next = addKeywords(
+              updated.keywords,
+              sheetRow[KEYWORDS_ADDED],
+            );
+            if (updated.keywords !== next) {
+              (updated as BulkReviewGridRow).keywords = next;
               changed.add(posterId);
             }
           }

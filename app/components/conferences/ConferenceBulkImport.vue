@@ -1487,6 +1487,13 @@ function onMetadataWorkbookImported() {
   metadataRefreshKey.value += 1;
 }
 
+/** A poster was removed from the review grid: the batch no longer has it. */
+function onMetadataPosterRemoved(job: BulkPosterSubmissionJob) {
+  stagedPosters.value = sortStagedPosters(job.stagedPosters ?? []);
+  applyBatchStateFromJob(job);
+  metadataRefreshKey.value += 1;
+}
+
 function batchExtractionPollPending() {
   return batchItems.value.some(
     (item) =>
@@ -3175,6 +3182,7 @@ async function startImport() {
               :bulk-job-id="jobId"
               :completed-poster-count="batchCompletedCount"
               @imported="onMetadataWorkbookImported"
+              @poster-removed="onMetadataPosterRemoved"
             />
           </div>
         </div>
