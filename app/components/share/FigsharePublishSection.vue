@@ -2,6 +2,8 @@
 import { resolveDoiUrl } from "#shared/utils/doi";
 import { FIGSHARE_LOCAL_LIVE_NOTICE } from "#shared/utils/maintenance";
 import type { FigsharePosterFormStatus } from "#shared/types/figsharePublishForm";
+import FigshareAccountConnect from "~/components/share/FigshareAccountConnect.vue";
+import FigshareItemChoices from "~/components/share/FigshareItemChoices.vue";
 import { parseApiError } from "~/utils/apiError";
 import {
   publishPosterViaFigshareStream,

@@ -6,6 +6,8 @@ import type {
   FigshareBulkRow,
   FigshareBulkRowPatch,
 } from "#shared/types/figsharePublishForm";
+import FigshareAccountConnect from "~/components/share/FigshareAccountConnect.vue";
+import FigshareItemChoices from "~/components/share/FigshareItemChoices.vue";
 import { parseApiError } from "~/utils/apiError";
 import { publishPosterViaFigshareStream } from "~/utils/figsharePublishStream";
 import { sharePosterEditPath } from "~/utils/sharePaths";
