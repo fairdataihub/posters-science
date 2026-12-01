@@ -184,21 +184,32 @@ export async function removePostersFromBulkImportJob(
   const removedFileNames = new Set<string>();
   const removedPaths = new Set<string>();
 
-  for (const removal of removals) {
-    removedFileNames.add(removal.fileName);
-    if (removal.filePath) removedPaths.add(removal.filePath);
+  // Record each step as it succeeds, so a failure part way still updates the
+  // batch for what is already gone (a deleted draft must leave createdPosters
+  // even if its storage cleanup then fails).
+  let failure: unknown;
+  try {
+    for (const removal of removals) {
+      if (removal.posterId != null) {
+        await assertDraftPosterRemovable(userId, removal.posterId);
+        removedPosterIds.add(removal.posterId);
+      }
 
-    if (removal.posterId != null) {
-      await assertDraftPosterRemovable(userId, removal.posterId);
-      removedPosterIds.add(removal.posterId);
+      // Always remove bulk-import storage for this path. Draft poster delete also
+      // attempts Bunny cleanup but only logs failures; leaving the object causes
+      // sync-staged to resurrect the file and submit to create a duplicate job.
+      if (removal.filePath) {
+        await deleteBunnyObjectIfConfigured(removal.filePath, jobId);
+        removedPaths.add(removal.filePath);
+      }
+      removedFileNames.add(removal.fileName);
     }
+  } catch (error) {
+    failure = error;
+  }
 
-    // Always remove bulk-import storage for this path. Draft poster delete also
-    // attempts Bunny cleanup but only logs failures; leaving the object causes
-    // sync-staged to resurrect the file and submit to create a duplicate job.
-    if (removal.filePath) {
-      await deleteBunnyObjectIfConfigured(removal.filePath, jobId);
-    }
+  if (failure && removedPosterIds.size === 0 && removedPaths.size === 0) {
+    throw failure;
   }
 
   // Re-read under the row lock in case an upload or another delete saved meanwhile.
@@ -237,6 +248,8 @@ export async function removePostersFromBulkImportJob(
       };
     },
   );
+
+  if (failure) throw failure;
 
   return {
     job: updated,

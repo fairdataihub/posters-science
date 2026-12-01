@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BulkImportMetadataGrid from "~/components/conferences/BulkImportMetadataGrid.vue";
+import type { BulkPosterSubmissionJob } from "#shared/types/bulkPosterSubmissionJob";
 
 /**
  * Batch metadata step: edits every poster's metadata in an in-app,
@@ -13,6 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   imported: [posterIds: number[]];
   dirtyChange: [dirty: boolean];
+  posterRemoved: [job: BulkPosterSubmissionJob];
 }>();
 
 const gridRef = ref<{
@@ -70,6 +72,7 @@ watch(
       :bulk-job-id="bulkJobId"
       @saved="(ids) => emit('imported', ids)"
       @dirty-change="(value) => emit('dirtyChange', value)"
+      @poster-removed="(job) => emit('posterRemoved', job)"
     />
   </div>
 </template>

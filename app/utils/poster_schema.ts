@@ -6,6 +6,7 @@ import relationTypes from "~/assets/data/relation-types.json";
 import resourceTypes from "~/assets/data/resource-types.json";
 import { isValidOrcidChecksum, validateOrcidExists } from "#shared/utils/orcid";
 import { normalizeDoi, validateDoi } from "#shared/utils/doi";
+import { MAX_SUBMISSION_ABSTRACT_CHARS } from "#shared/utils/submissionAbstract";
 
 export { validateOrcidExists };
 
@@ -861,7 +862,12 @@ export const StrictConferenceSchema = z.object({
 export const strictFormSchema = z.object({
   title: z.string().min(1, { message: "Title is required" }),
   description: z.string().min(1, { message: "Description is required" }),
-  submissionAbstract: z.string().optional(),
+  submissionAbstract: z
+    .string()
+    .max(MAX_SUBMISSION_ABSTRACT_CHARS, {
+      message: `Submission abstract must be ${MAX_SUBMISSION_ABSTRACT_CHARS.toLocaleString("en-US")} characters or fewer`,
+    })
+    .optional(),
   language: z.string(),
   domain: z.string(),
   doi: z

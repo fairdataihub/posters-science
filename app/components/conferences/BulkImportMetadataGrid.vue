@@ -9,6 +9,7 @@ import type {
   BulkReviewMetadataGrid,
 } from "#shared/types/bulkReviewMetadataGrid";
 import type { BulkImportValidationIssue } from "#shared/types/bulkImportValidation";
+import type { BulkPosterSubmissionJob } from "#shared/types/bulkPosterSubmissionJob";
 import {
   getBulkReviewMetadataGrid,
   saveBulkReviewMetadataGrid,
@@ -26,6 +27,10 @@ import { schemeUriForScheme } from "~/utils/poster_schema";
 import IdentifierOrcidSearch from "~/components/identifier/IdentifierOrcidSearch.vue";
 import IdentifierRorSearch from "~/components/identifier/IdentifierRorSearch.vue";
 import { mergePosterSheetIntoGrid } from "#shared/utils/posterSheetToGrid";
+import {
+  MAX_SUBMISSION_ABSTRACT_CHARS,
+  submissionAbstractTooLongMessage,
+} from "#shared/utils/submissionAbstract";
 import {
   forgetSavedPosterSheetRows,
   loadPendingPosterSheet,
@@ -47,6 +52,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   saved: [posterIds: number[]];
   dirtyChange: [dirty: boolean];
+  posterRemoved: [job: BulkPosterSubmissionJob];
 }>();
 
 type EditableRow = BulkReviewGridRow & { _key: string };
@@ -347,6 +353,7 @@ async function load(options: { refresh?: boolean } = {}) {
     applySheetPosterRanks(data, fromSheet.rows);
     sheetRows.value = fromSheet.rows;
     dirty.value = fromSheet.changed;
+    void lookupSheetCreatorOrcids();
     extraAffiliationSlots.value = 0;
     if (!data.sheets.some((sheet) => sheet.name === activeSheet.value)) {
       activeSheet.value = data.sheets[0]?.name ?? "";
@@ -576,6 +583,33 @@ function collectGridRequiredIssues(): GridValidationIssue[] {
           posterId: row.poster_id,
         });
       }
+    });
+  }
+
+  return issues;
+}
+
+/**
+ * Over-limit submission abstracts. Checked before every save, draft included:
+ * the server refuses them, so the save would fail anyway.
+ */
+function collectAbstractLengthIssues(): GridValidationIssue[] {
+  if (!grid.value) return [];
+  const issues: GridValidationIssue[] = [];
+
+  for (const sheet of grid.value.sheets) {
+    (sheetRows.value[sheet.name] ?? []).forEach((row, rowIndex) => {
+      const length = (row.submission_abstract ?? "").trim().length;
+      if (length <= MAX_SUBMISSION_ABSTRACT_CHARS) return;
+      issues.push({
+        code: "submission_abstract_too_long",
+        message: `${posterDisplayName(row.poster_id ?? "")}: ${submissionAbstractTooLongMessage(length)}`,
+        severity: "error",
+        sheet: sheet.name,
+        rowNumber: rowIndex + 1,
+        field: "submission_abstract",
+        posterId: row.poster_id,
+      });
     });
   }
 
@@ -873,9 +907,13 @@ async function collectAllValidationIssues(options: {
   let savedPosterIds: number[] = [];
   let saveAttempted = false;
 
-  // Everything saves as entered, even when it leaves a required field empty
-  // (e.g. a deleted title); the issues below then say what still needs fixing.
-  if (options.attemptSave && dirty.value) {
+  // An over-limit abstract blocks the save (draft or not); fix it first.
+  const abstractIssues = collectAbstractLengthIssues();
+  issues.push(...abstractIssues);
+
+  // Everything else saves as entered, even when it leaves a required field
+  // empty (e.g. a deleted title); the issues below then say what needs fixing.
+  if (options.attemptSave && dirty.value && abstractIssues.length === 0) {
     saveAttempted = true;
     // Only posters whose rows changed; every tab is still sent (possibly
     // empty) so a poster's deleted rows clear on the server.
@@ -1462,6 +1500,169 @@ function applyPendingPosterSheet(
   return { rows: keyed, changed: merged.changedPosterIds.length > 0 };
 }
 
+/* ---------- Remove a poster from the batch ---------- */
+
+const removePosterTarget = ref<{ id: string; name: string } | null>(null);
+const removingPoster = ref(false);
+
+function cancelRemovePoster() {
+  if (!removingPoster.value) removePosterTarget.value = null;
+}
+
+function requestRemovePoster(posterId: string) {
+  // Not while a save is running: it could write to the poster being removed.
+  if (!posterId || saving.value) return;
+  removePosterTarget.value = {
+    id: posterId,
+    name: posterDisplayName(posterId),
+  };
+}
+
+/**
+ * Delete the poster's draft and file from the batch, then drop its rows here
+ * without reloading, so unsaved edits to other posters stay.
+ */
+async function confirmRemovePoster() {
+  const target = removePosterTarget.value;
+  const jobId = props.bulkJobId;
+  if (!target || !jobId || removingPoster.value || saving.value) return;
+  removingPoster.value = true;
+  try {
+    const { job } = await $fetch<{ job: BulkPosterSubmissionJob }>(
+      `/api/bulk-poster-submissions/${jobId}/staged-poster`,
+      { method: "DELETE", body: { posterId: Number(target.id) } },
+    );
+    const keep = (row: BulkReviewGridRow) =>
+      String(row.poster_id ?? "") !== target.id;
+    const rows: Record<string, EditableRow[]> = {};
+    for (const [name, list] of Object.entries(sheetRows.value))
+      rows[name] = list.filter(keep);
+    sheetRows.value = rows;
+    if (savedSnapshot.value) {
+      const saved = JSON.parse(savedSnapshot.value) as Record<
+        string,
+        BulkReviewGridRow[]
+      >;
+      for (const name of Object.keys(saved))
+        saved[name] = saved[name]!.filter(keep);
+      savedSnapshot.value = JSON.stringify(saved);
+    }
+    savedPosterSnapshots.value.delete(target.id);
+    if (grid.value) {
+      grid.value.posters = grid.value.posters.filter(
+        (p) => String(p.id) !== target.id,
+      );
+    }
+    if (posterFilter.value === target.id) posterFilter.value = ALL_POSTERS;
+    removePosterTarget.value = null;
+    emit("posterRemoved", job);
+    toast.add({
+      title: "Poster removed",
+      description: `${target.name} was removed from this batch.`,
+      color: "success",
+    });
+  } catch (error) {
+    toast.add({
+      title: "Could not remove poster",
+      description:
+        fetchErrorDescription(error) ??
+        `${target.name} could not be removed. Try again.`,
+      color: "error",
+    });
+  } finally {
+    removingPoster.value = false;
+  }
+}
+
+/** People already sent to the ORCID lookup in this session, found or not. */
+const orcidLookedUp = new Set<string>();
+const ORCID_LOOKUP_BATCH = 200;
+
+/**
+ * Worksheet authors replace the extracted ones, and the extracted ORCIDs carry
+ * over only when one extracted person matches. The rest go through the same
+ * ORCID lookup extraction uses (an affiliation, one ORCID result, an exact
+ * name). Runs in the background; found iDs fill empty ORCID cells as unsaved
+ * changes.
+ */
+async function lookupSheetCreatorOrcids() {
+  const jobId = props.bulkJobId;
+  if (!jobId || !posterSheetUnsaved.value.length) return;
+  const posterIds = new Set(
+    posterSheetUnsaved.value
+      .map((name) => posterIdForFile(name))
+      .filter((id): id is string => id !== null),
+  );
+  const personKey = (row: BulkReviewGridRow) =>
+    [row.given_name, row.family_name, ...rowAffiliationNames(row)]
+      .map((part) => (part ?? "").trim().toLowerCase())
+      .join("|");
+  const pending = (sheetRows.value[CREATORS_SHEET] ?? []).filter(
+    (row) =>
+      posterIds.has(row.poster_id ?? "") &&
+      row.name_type !== "Organizational" &&
+      !(row.name_identifier ?? "").trim() &&
+      (row.given_name ?? "").trim() &&
+      (row.family_name ?? "").trim() &&
+      rowAffiliationNames(row).length > 0 &&
+      !orcidLookedUp.has(personKey(row)),
+  );
+  if (!pending.length) return;
+
+  let found = 0;
+  for (let start = 0; start < pending.length; start += ORCID_LOOKUP_BATCH) {
+    const batch = pending.slice(start, start + ORCID_LOOKUP_BATCH);
+    const submitted = batch.map((row) => ({
+      posterId: row.poster_id,
+      key: personKey(row),
+    }));
+    let orcids: string[];
+    try {
+      ({ orcids } = await $fetch<{ orcids: string[] }>(
+        `/api/bulk-poster-submissions/${jobId}/sheet-orcid-lookup`,
+        {
+          method: "POST",
+          body: {
+            people: batch.map((row) => ({
+              given_name: row.given_name,
+              family_name: row.family_name,
+              affiliations: rowAffiliationNames(row),
+            })),
+          },
+        },
+      ));
+    } catch {
+      // A helper: ORCIDs can still be found with each cell's Find ORCID.
+      return;
+    }
+    if (props.bulkJobId !== jobId) return;
+    // Match by poster and the identity sent, not the row object: a save can
+    // reload the rows meanwhile, and an organizer can edit the name or
+    // affiliations (then the result is for someone else and is dropped).
+    const current = sheetRows.value[CREATORS_SHEET] ?? [];
+    submitted.forEach(({ posterId, key }, index) => {
+      orcidLookedUp.add(key);
+      const orcid = orcids[index];
+      if (!orcid) return;
+      for (const row of current) {
+        if (row.poster_id !== posterId || personKey(row) !== key) continue;
+        // Leave a cell the organizer filled while the lookup ran.
+        if ((row.name_identifier ?? "").trim()) continue;
+        onCellInput(row, "name_identifier", orcid);
+        found += 1;
+      }
+    });
+  }
+
+  if (found) {
+    toast.add({
+      title: "ORCID iDs found",
+      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for worksheet authors. Save to keep them.`,
+      color: "info",
+    });
+  }
+}
+
 /**
  * Forget sheet rows only for the posters that actually saved; rows for
  * posters that did not save stay pending. Awaited by the save paths so a
@@ -1515,7 +1716,9 @@ async function saveDraftAndCloseSpreadsheet() {
  * on continue). Only a failed save shows the issues modal.
  */
 async function save(): Promise<boolean> {
-  if (!props.bulkJobId || saving.value || !grid.value) return false;
+  if (!props.bulkJobId || saving.value || removingPoster.value || !grid.value) {
+    return false;
+  }
   saving.value = true;
   saveIssues.value = [];
 
@@ -1537,6 +1740,8 @@ async function save(): Promise<boolean> {
 /** Save pending edits, validate, and optionally let the user continue to poster previews anyway. */
 async function prepareStepTransition(): Promise<boolean> {
   if (!props.bulkJobId || saving.value || !grid.value) return true;
+  // A removal is finishing: let it, then try again.
+  if (removingPoster.value) return false;
 
   // Like the single-poster editor: ask before skipping unreviewed tabs.
   const unopened = unopenedSheetNames();
@@ -1731,7 +1936,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
             icon="i-lucide-save"
             label="Save draft"
             :loading="saving"
-            :disabled="!dirty || disabled"
+            :disabled="!dirty || disabled || removingPoster"
             @click="save()"
           />
         </div>
@@ -1956,6 +2161,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
                 @cell-area-mouse-down="onCellAreaMouseDown"
                 @move="moveRow"
                 @remove="removeRow"
+                @remove-poster="requestRemovePoster"
               />
               <tr
                 v-if="
@@ -2229,6 +2435,41 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
               @click="saveDraftAndCloseSpreadsheet"
             />
           </div>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal
+      :open="removePosterTarget !== null"
+      title="Remove this poster?"
+      class="max-w-md"
+      :dismissible="!removingPoster"
+      @update:open="(open) => !open && cancelRemovePoster()"
+    >
+      <template #body>
+        <p class="text-muted text-sm">
+          {{ removePosterTarget?.name }} and its metadata will be removed from
+          this batch. This can't be undone; to add it back, upload the file
+          again.
+        </p>
+      </template>
+
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            label="Cancel"
+            :disabled="removingPoster"
+            @click="cancelRemovePoster"
+          />
+          <UButton
+            color="error"
+            icon="i-lucide-trash-2"
+            label="Remove poster"
+            :loading="removingPoster"
+            @click="confirmRemovePoster"
+          />
         </div>
       </template>
     </UModal>

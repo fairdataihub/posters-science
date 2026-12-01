@@ -56,6 +56,7 @@ const emit = defineEmits<{
   cellAreaMouseDown: [event: MouseEvent];
   move: [index: number, direction: -1 | 1];
   remove: [index: number];
+  removePoster: [posterId: string];
   lookup: [row: BulkReviewGridRow, column: BulkReviewGridColumn];
 }>();
 
@@ -106,6 +107,16 @@ function onInput(fillKey: string, event: Event) {
         class="sticky top-12 block text-sm font-normal [overflow-wrap:anywhere]"
       >
         {{ posterName }}
+        <UButton
+          size="xs"
+          color="error"
+          variant="ghost"
+          icon="i-lucide-trash-2"
+          label="Remove poster"
+          class="mt-1 -ml-2 flex opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
+          :aria-label="`Remove ${posterName} from this batch`"
+          @click="emit('removePoster', row.poster_id ?? '')"
+        />
       </span>
     </th>
 
