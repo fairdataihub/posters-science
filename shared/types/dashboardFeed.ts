@@ -41,7 +41,7 @@ export type DashboardInProgressFeedEntry =
 export type DashboardPosterFeedResponse = {
   posters: unknown[];
   bulkSubmissions: DashboardBulkSubmission[];
-  /** Bulk imports finished on Zenodo (all batch posters published). */
+  /** Bulk imports finished (all batch posters published on Zenodo or Figshare). */
   completedBulkSubmissions?: DashboardBulkSubmission[];
   /** Posters (non-published) and bulk imports interleaved, newest first. */
   inProgressFeed: DashboardInProgressFeedEntry[];

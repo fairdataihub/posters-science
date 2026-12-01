@@ -22,6 +22,19 @@ const completedLabel = computed(() => {
   return dayjs(at).format("MMMM D, YYYY");
 });
 
+// Names the repository the batch went to: Zenodo, Figshare or both.
+const publishedDescription = computed(() => {
+  const posters = data.value?.posters ?? [];
+  const repositories = [
+    posters.some((poster) => poster.zenodoUrl) && "Zenodo",
+    posters.some((poster) => poster.figshareUrl) && "Figshare",
+  ].filter(Boolean);
+  const where =
+    repositories.length === 1 ? `on ${repositories[0]}` : "in a repository";
+
+  return `Each poster in this batch is ${where} and listed on Posters.science Discover.`;
+});
+
 useSeoMeta({
   title: () =>
     data.value?.name
@@ -70,7 +83,7 @@ useSeoMeta({
           variant="soft"
           icon="i-lucide-circle-check"
           title="All posters published"
-          description="Each poster in this batch is on Zenodo and listed on Posters.science Discover."
+          :description="publishedDescription"
         />
 
         <div class="border-default overflow-hidden rounded-xl border">
@@ -122,6 +135,19 @@ useSeoMeta({
                     />
 
                     <UButton
+                      v-if="poster.figshareUrl"
+                      color="primary"
+                      variant="soft"
+                      size="sm"
+                      icon="i-simple-icons-figshare"
+                      label="View on Figshare"
+                      :href="poster.figshareUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      external
+                    />
+
+                    <UButton
                       v-if="poster.discoverUrl"
                       color="primary"
                       variant="outline"
@@ -133,7 +159,11 @@ useSeoMeta({
                     />
 
                     <p
-                      v-if="!poster.zenodoUrl && !poster.discoverUrl"
+                      v-if="
+                        !poster.zenodoUrl &&
+                        !poster.figshareUrl &&
+                        !poster.discoverUrl
+                      "
                       class="text-muted text-xs"
                     >
                       Links are not available yet.
