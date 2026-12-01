@@ -27,7 +27,8 @@ type WorksheetFormat = {
   note: string;
 };
 
-// Header lists follow sheet_mapper.TEMPLATES on the extraction API's main branch.
+// Shared platform requirements keep file detection and upload guidance consistent.
+// TODO: Load these formats and columns from the extraction API's formats endpoint.
 const EASYCHAIR_COLUMNS = [
   "#",
   "Title",

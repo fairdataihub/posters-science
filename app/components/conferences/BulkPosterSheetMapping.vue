@@ -544,6 +544,7 @@ async function mapSheet(recheck: boolean, request: number) {
       (warning) => warning.severity === "error",
     );
     const detected = worksheetPlatform(data.template.id);
+    // TODO: Use API template scores to identify close matches before platform selection.
     if (
       !data.ok ||
       problems.length ||
@@ -552,6 +553,7 @@ async function mapSheet(recheck: boolean, request: number) {
       if (recheck) return;
       result.value = data;
       state.value = "unrecognized";
+      // TODO: Offer a column-mapping editor for exports without a supported template.
       rejectionHint.value = problems[0]?.message ?? null;
       sendOffered.value = true;
       sectionOpen.value = true;
@@ -654,6 +656,7 @@ function addSheets(dropped: File[]): Promise<void> {
       initialLoad.then(() => clearStoredSheet()).then(() => undefined),
     );
   }
+  // TODO: Offer a worksheet picker when several unrelated spreadsheets are added.
   sheetFiles.value = files.every(isCsv) ? files : files.slice(-1);
   if (missingMainCsv.value) {
     state.value = "close";
