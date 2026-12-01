@@ -2847,7 +2847,7 @@ async function startImport() {
 
           <p
             v-if="worksheetEnabled"
-            class="flex min-w-0 flex-1 items-center gap-1.5 text-sm sm:justify-end"
+            class="order-first flex w-full min-w-0 items-start gap-1.5 text-sm sm:order-none sm:w-auto sm:flex-1 sm:items-center sm:justify-end"
             :class="
               uploadFooterSummary.tone === 'warning'
                 ? 'text-warning'
