@@ -25,8 +25,9 @@ function quoteIfSpaced(value: string): string {
 /**
  * Extracted affiliations are often "Department, Institution, City, ST, USA",
  * and several can be sent joined with ";". ORCID org names never match that
- * whole string, so split it into parts, drop address bits (postcodes, state or
- * country codes) and match any remaining part.
+ * whole string, so split it into parts, drop address bits (postcodes, street
+ * numbers, state or country codes) and match any remaining part. A digit alone
+ * doesn't make an address: "Calmi2" is an institute.
  */
 function affiliationTerms(raw: string): string[] {
   const terms = raw
@@ -35,7 +36,7 @@ function affiliationTerms(raw: string): string[] {
     .filter(
       (part) =>
         (part.match(/\p{L}/gu)?.length ?? 0) >= 3 &&
-        !/\d/.test(part) &&
+        !/\d{3,}/.test(part) &&
         !/^\p{Lu}{2,3}$/u.test(part),
     );
 
@@ -54,6 +55,11 @@ export default defineEventHandler(async (event) => {
 
   let q = `given-names:${quoteIfSpaced(givenName)} AND family-name:${quoteIfSpaced(familyName)}`;
   const terms = affiliationTerms(affiliation ?? "");
+  if (affiliation?.trim() && terms.length === 0) {
+    // Nothing searchable in the affiliation. Searching by name alone here would
+    // return everyone with that name as "matching" the affiliation.
+    return [];
+  }
   if (terms.length > 0) {
     q += ` AND affiliation-org-name:(${terms.map((term) => `"${term}"`).join(" OR ")})`;
   }
