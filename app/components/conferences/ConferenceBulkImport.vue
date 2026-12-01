@@ -23,6 +23,7 @@ import {
   BULK_IMPORT_UNTITLED_NAME,
   bulkImportEditableName,
   bulkImportNameSchema,
+  normalizeBulkImportWizardStep,
 } from "#shared/types/bulkImportWizard";
 import {
   StrictConferenceSchema,
@@ -37,15 +38,15 @@ import {
 } from "#shared/data/bulkImportAcceptableLicenses";
 import identifierTypes from "@/assets/data/identifier-types.json";
 import type { BulkImportWizardStep } from "#shared/types/bulkImportWizard";
-import { normalizeBulkImportWizardStep } from "#shared/types/bulkImportWizard";
+
 import type {
   BulkImportStagedPoster,
   BulkPosterSubmissionJob,
 } from "#shared/types/bulkPosterSubmissionJob";
-import {
-  type BulkImportBatchItem,
-  type BulkImportBatchItemStatus,
-  type BulkImportSubmissionRow,
+import type {
+  BulkImportBatchItem,
+  BulkImportBatchItemStatus,
+  BulkImportSubmissionRow,
 } from "#shared/types/conferenceBulkImport";
 import { buildSubmissionRowsFromSeparateUpload } from "~/utils/conferenceBulkImportSubmissions";
 import { buildSpreadsheetRowsForUniformLicense } from "~/utils/conferenceImportSpreadsheet";
@@ -79,6 +80,8 @@ import type { BulkImportStepBlock } from "~/composables/useBulkImportWizard";
 import BulkImportSpreadsheetStep from "~/components/conferences/BulkImportSpreadsheetStep.vue";
 import BulkImportPublishStep from "~/components/conferences/BulkImportPublishStep.vue";
 import BulkPosterSheetMapping from "~/components/conferences/BulkPosterSheetMapping.vue";
+import BulkSupportedWorksheets from "~/components/conferences/BulkSupportedWorksheets.vue";
+import { SHEET_ACCEPT, isPosterWorksheet } from "~/utils/sheetFormats";
 import type { FeatureFlags } from "#shared/utils/features";
 
 const router = useRouter();
@@ -98,6 +101,26 @@ async function currentFeatureFlags(): Promise<FeatureFlags | null> {
 const posterSheetRef = ref<InstanceType<typeof BulkPosterSheetMapping> | null>(
   null,
 );
+const worksheetEnabled = computed(
+  () => !!featureFlags.value?.poster_sheet_mapping,
+);
+const supportedWorksheetsOpen = ref(false);
+const queuedSheets = ref<File[]>([]);
+async function handOverSheets() {
+  await nextTick();
+  if (!posterSheetRef.value || !queuedSheets.value.length) return;
+  const sheets = queuedSheets.value;
+  queuedSheets.value = [];
+  void posterSheetRef.value.addSheets(sheets);
+}
+watch(posterSheetRef, () => {
+  void handOverSheets();
+});
+async function openWorksheetSendForm() {
+  if (!(await ensureJobForUploads())) return;
+  await nextTick();
+  posterSheetRef.value?.openSendForm();
+}
 const route = useRoute();
 
 function fetchErrorStatusCode(error: unknown): number | undefined {
@@ -114,6 +137,7 @@ function fetchErrorStatusCode(error: unknown): number | undefined {
   ) {
     return (error.data as { statusCode: number }).statusCode;
   }
+
   return undefined;
 }
 
@@ -121,11 +145,13 @@ function fetchErrorDescription(error: unknown): string | undefined {
   if (!error || typeof error !== "object") return undefined;
   if ("data" in error && error.data && typeof error.data === "object") {
     const data = error.data as { message?: string; statusMessage?: string };
+
     return data.message ?? data.statusMessage;
   }
   if ("statusMessage" in error && typeof error.statusMessage === "string") {
     return error.statusMessage;
   }
+
   return undefined;
 }
 
@@ -156,10 +182,12 @@ const validatePosterFile = (file: File) =>
   });
 
 function validatePosterUploadFile(file: File): string | null {
+  if (worksheetEnabled.value && isPosterWorksheet(file.name)) return null;
   if (isBulkPosterArchive(file.name)) {
     if (file.size === 0) {
       return "File is empty. Choose a different file.";
     }
+
     return null;
   }
 
@@ -339,6 +367,56 @@ const posterListRows = computed((): PosterListRow[] => {
   );
 });
 
+const postersOpen = ref(true);
+const posterAttention = computed(
+  () =>
+    posterUploadRunning.value ||
+    posterListRows.value.some((row) => row.status !== "stored"),
+);
+watch(
+  [worksheetEnabled, posterAttention, () => posterListRows.value.length],
+  ([enabled, attention, count]) => {
+    postersOpen.value = !enabled || attention || count === 0;
+  },
+);
+const posterSectionSummary = computed(() => {
+  const uploaded = posterListRows.value.filter(
+    (row) => row.status === "stored",
+  ).length;
+  const uploading = posterListRows.value.filter(
+    (row) => row.status === "uploading",
+  ).length;
+  const failed = posterListRows.value.filter(
+    (row) => row.status === "error",
+  ).length;
+
+  return [
+    `${uploaded} uploaded`,
+    uploading ? `${uploading} uploading` : "",
+    failed ? `${failed} failed and will be left out` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+});
+const uploadFooterSummary = computed(() => {
+  const uploading = posterListRows.value.filter(
+    (row) => row.status === "uploading",
+  ).length;
+  const ready = stagedPosters.value.length;
+  const worksheet = posterSheetRef.value?.summary;
+
+  return {
+    tone: worksheet?.tone ?? "neutral",
+    text: [
+      `${ready} ${ready === 1 ? "poster" : "posters"} ready`,
+      uploading ? `${uploading} uploading` : "",
+      worksheet?.text,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  };
+});
+
 function clearPosterRowStatus(fileName: string) {
   const { [fileName]: _removed, ...rest } = posterRowStatus.value;
   posterRowStatus.value = rest;
@@ -347,8 +425,11 @@ function clearPosterRowStatus(fileName: string) {
 async function onPosterFilesSelected(files: File[]) {
   if (files.length === 0) return;
 
+  const flags = await currentFeatureFlags();
+  if (flags) featureFlags.value = flags;
   if (!(await ensureJobForUploads())) {
     posterFileUploadRef.value?.clearFiles();
+
     return;
   }
 
@@ -360,7 +441,13 @@ async function onPosterFilesSelected(files: File[]) {
   let posterFiles: File[] = [];
 
   try {
-    const expanded = await expandBulkPosterUploadSelection(batch);
+    const expanded = await expandBulkPosterUploadSelection(batch, {
+      keepSheets: worksheetEnabled.value,
+    });
+    if (expanded.sheets.length) {
+      queuedSheets.value.push(...expanded.sheets);
+      await handOverSheets();
+    }
     notifySkippedBulkPosterUploads(expanded.skipped);
     posterFiles = expanded.files;
   } catch {
@@ -370,6 +457,7 @@ async function onPosterFilesSelected(files: File[]) {
         "Try again with individual poster files or a smaller archive.",
       color: "error",
     });
+
     return;
   } finally {
     posterSelectionExpanding.value = false;
@@ -423,6 +511,7 @@ async function onPosterFilesSelected(files: File[]) {
             "The existing files could not be removed from storage.",
           color: "error",
         });
+
         return;
       }
     }
@@ -492,6 +581,7 @@ const uploadStepComplete = computed(() => stagedPosters.value.length > 0);
 
 const canProceedFromReview = computed(() => {
   if (submissionRows.value.length === 0) return false;
+
   return submissionRows.value.every((row) => row.status === "ready");
 });
 
@@ -729,6 +819,7 @@ function shouldHydrateExtractionStatuses(
   const summary = job.submissionSummary as BulkImportSubmissionSummary | null;
   const created = summary?.createdPosters ?? [];
   if (created.length === 0) return false;
+
   return (
     job.status === "processing" ||
     job.status === "completed" ||
@@ -784,10 +875,12 @@ async function ensureResumeJobLoaded() {
         }>(`/api/bulk-poster-submissions/${job.id}/completion`);
         if (!completion.awaitingEmbargoRelease && completion.completedAt) {
           await navigateTo(shareBulkCompletionPath(job.id));
+
           return;
         }
       } catch {
         await navigateTo(shareBulkCompletionPath(job.id));
+
         return;
       }
     }
@@ -872,6 +965,7 @@ watch(
     if (!id) {
       resumeWizardHydrated.value = false;
       stagedPosters.value = [];
+
       return;
     }
     resumeWizardHydrated.value = false;
@@ -1007,6 +1101,7 @@ async function persistSetupJob(): Promise<string> {
   if (jobId.value) {
     try {
       const job = await updateBulkPosterSubmissionJob(jobId.value, { name });
+
       return job.id;
     } catch (error) {
       if (fetchErrorStatusCode(error) !== 404) {
@@ -1018,6 +1113,7 @@ async function persistSetupJob(): Promise<string> {
 
   const job = await createBulkPosterSubmissionJob({ name });
   jobId.value = job.id;
+
   return job.id;
 }
 
@@ -1084,6 +1180,7 @@ async function refreshSubmissionRows() {
         ),
         posterFileNames: stagedPosterFileNames.value,
       });
+
       return;
     }
 
@@ -1137,6 +1234,7 @@ async function uploadPosterFileImmediately(file: File) {
       description: `${file.name}: ${rejection}`,
       color: "error",
     });
+
     return;
   }
 
@@ -1305,6 +1403,7 @@ const batchProgress = computed(() => {
   const completed = batchItems.value.filter(
     (item) => item.status === "completed",
   ).length;
+
   return Math.round((completed / batchItems.value.length) * 100);
 });
 
@@ -1354,6 +1453,7 @@ function batchStatusFromExtractionJob(
   if (job.status === "pending-extraction") return "waitingInQueue";
   if (job.status === "pending-thumbnail") return "extracting";
   if (job.status === "processing") return "extracting";
+
   return "waitingInQueue";
 }
 
@@ -1514,6 +1614,7 @@ async function refreshBatchExtractionStatuses() {
   } catch {
     // Keep last known statuses if this poll fails; the next poll retries.
     batchExtractionStatusesFetched.value = true;
+
     return;
   }
 
@@ -1637,6 +1738,7 @@ const submitStepIntro = computed(() => {
     if (submissionLoading.value) {
       return "Preparing your batch for AI poster extraction…";
     }
+
     return "AI extraction fills in each poster's details. Once it finishes, you'll review and correct them on the next step, before anything is published.";
   }
   if (hasUnsubmittedStagedPosters.value) {
@@ -1651,6 +1753,7 @@ const submitStepIntro = computed(() => {
   if (batchFailedCount.value > 0) {
     return "Some posters could not be extracted. Retry failed items below, or choose Save and Continue when the rest are ready. You will be asked to remove any posters that could not be extracted from the pipeline.";
   }
+
   return "Extraction is complete. You can continue to the next step.";
 });
 
@@ -1742,6 +1845,7 @@ function isStagedPosterAlreadySubmitted(
 ) {
   if (!created?.length) return false;
   if (created.some((entry) => entry.filePath === staged.filePath)) return true;
+
   return created.some(
     (entry) => !entry.filePath && entry.fileName === staged.fileName,
   );
@@ -1844,6 +1948,7 @@ async function onEnterSubmitStep() {
 
   if (batchImportRunning.value) {
     batchExtractionStatusesLoading.value = false;
+
     return;
   }
 
@@ -1898,17 +2003,9 @@ async function saveUploadStep(): Promise<boolean> {
     return false;
   }
 
-  // Poster worksheet cards: one must be chosen; each card adds its own checks.
-  const worksheetProblem = posterSheetRef.value?.validate() ?? null;
-  if (worksheetProblem) {
-    toast.add({
-      title: "Poster worksheets",
-      description: worksheetProblem,
-      color: "warning",
-    });
-
-    return false;
-  }
+  await handOverSheets();
+  await posterSheetRef.value?.settle();
+  if (posterSheetRef.value?.holdMessage()) return false;
 
   // Save a renamed batch.
   try {
@@ -2230,6 +2327,7 @@ async function startImport() {
       description: "Add at least one poster file before submitting.",
       color: "warning",
     });
+
     return;
   }
 
@@ -2239,6 +2337,7 @@ async function startImport() {
       description: "Every staged file already has an extraction job.",
       color: "info",
     });
+
     return;
   }
 
@@ -2248,6 +2347,7 @@ async function startImport() {
       description: "Resolve license or file issues before submitting.",
       color: "warning",
     });
+
     return;
   }
 
@@ -2257,6 +2357,7 @@ async function startImport() {
       description: "Fix submission issues before submitting.",
       color: "warning",
     });
+
     return;
   }
 
@@ -2267,6 +2368,7 @@ async function startImport() {
         "Complete the name step so this import is saved before submitting.",
       color: "warning",
     });
+
     return;
   }
 
@@ -2286,6 +2388,7 @@ async function startImport() {
         description: "Every staged file already has an extraction job.",
         color: "info",
       });
+
       return;
     }
 
@@ -2381,6 +2484,7 @@ async function startImport() {
                     name="i-lucide-check"
                     class="size-4"
                   />
+
                   <span v-else>{{ index + 1 }}</span>
                 </span>
 
@@ -2434,8 +2538,13 @@ async function startImport() {
             <h3 class="text-base font-semibold">
               Step {{ currentStepNumber }}: Posters
             </h3>
+
             <p class="text-muted mt-1 text-sm">
-              {{ currentStepTask }}
+              {{
+                worksheetEnabled
+                  ? "Add every poster in this batch. Add your conference worksheet too if you have one, and we fill in titles, authors and abstracts from it."
+                  : currentStepTask
+              }}
             </p>
           </div>
 
@@ -2462,133 +2571,273 @@ async function startImport() {
           </UForm>
 
           <div
-            class="space-y-4 rounded-lg border border-gray-200 p-4 dark:border-gray-800"
+            :class="
+              worksheetEnabled
+                ? 'space-y-4'
+                : 'space-y-4 rounded-lg border border-gray-200 p-4 dark:border-gray-800'
+            "
           >
             <UiFileUpload
               ref="posterFileUploadRef"
               hide-file-list
               multiple
               enable-directory-picker
-              title="Upload all posters for this batch"
-              description="Drag and drop poster files, a folder, or an archive (ZIP, 7z, RAR, TAR) here, or click to browse."
-              :accept="BULK_POSTER_UPLOAD_ACCEPT"
+              :compact="worksheetEnabled"
+              :title="
+                worksheetEnabled
+                  ? 'Drop posters and your worksheet here'
+                  : 'Upload all posters for this batch'
+              "
+              :description="
+                worksheetEnabled
+                  ? `Posters: ${ALLOWED_POSTER_FILE_LABEL}, up to ${MAX_POSTER_FILE_SIZE_LABEL} each. Worksheet (optional): the spreadsheet export from your conference platform. Folders and archives are unpacked and sorted for you.`
+                  : 'Drag and drop poster files, a folder, or an archive (ZIP, 7z, RAR, TAR) here, or click to browse.'
+              "
+              :accept="
+                worksheetEnabled
+                  ? `${BULK_POSTER_UPLOAD_ACCEPT},${SHEET_ACCEPT}`
+                  : BULK_POSTER_UPLOAD_ACCEPT
+              "
               :validate-file="validatePosterUploadFile"
               :resolve-dropped-files="readBulkPosterUploadDataTransfer"
-              :hint="`${POSTER_ONLY_HINT}. Files upload as soon as you add them.`"
+              :hint="
+                worksheetEnabled
+                  ? 'Files upload as soon as you add them.'
+                  : `${POSTER_ONLY_HINT}. Files upload as soon as you add them.`
+              "
               @on-change="onPosterFilesSelected"
               @on-reject="onPosterFilesRejected"
             >
               <UiFileUploadGrid />
+
+              <template v-if="worksheetEnabled" #footer>
+                <div
+                  v-if="worksheetEnabled"
+                  class="border-default text-muted mt-3 flex flex-wrap items-center justify-center gap-2 border-t pt-3 text-xs"
+                  @click.stop
+                >
+                  <UIcon
+                    name="i-lucide-file-spreadsheet"
+                    class="size-4 shrink-0"
+                  />
+
+                  <span>We read worksheets from EasyChair and Curious.</span>
+
+                  <UButton
+                    variant="link"
+                    size="xs"
+                    class="whitespace-normal"
+                    label="See supported worksheets and what they need"
+                    @click="supportedWorksheetsOpen = true"
+                  />
+                </div>
+              </template>
             </UiFileUpload>
 
             <div
-              v-if="posterUploadProgressVisible"
-              class="space-y-1.5"
-              aria-live="polite"
-              aria-busy="true"
+              :class="
+                worksheetEnabled
+                  ? 'border-default divide-default divide-y overflow-hidden rounded-lg border'
+                  : ''
+              "
             >
-              <div class="flex items-center justify-between gap-2 text-sm">
-                <span class="text-muted">Uploading posters</span>
-                <span class="font-medium tabular-nums">
-                  {{ posterUploadProgressLabel }}
-                  ·
-                  {{ posterUploadOverallPercent }}%
-                </span>
-              </div>
-              <UProgress :model-value="posterUploadOverallPercent" size="sm" />
-            </div>
-
-            <div
-              v-if="posterStorageListLoading || posterListRows.length > 0"
-              class="space-y-2"
-            >
-              <div
-                v-if="posterStorageListLoading"
-                class="flex flex-col items-center justify-center gap-2 py-10"
-                aria-live="polite"
-                aria-busy="true"
+              <UCollapsible
+                v-model:open="postersOpen"
+                :disabled="!worksheetEnabled"
+                :unmount-on-hide="false"
               >
-                <UIcon
-                  name="i-lucide-loader-circle"
-                  class="text-primary size-8 animate-spin"
-                />
-                <p class="text-muted text-sm">Loading poster files…</p>
-              </div>
-
-              <template v-else>
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <p class="text-sm font-medium">
-                    {{ stagedPosters.length }} poster(s) added to this import
-                  </p>
-                  <UButton
-                    v-if="stagedPosters.length > 0"
-                    color="neutral"
-                    variant="outline"
-                    size="xs"
-                    icon="i-lucide-trash-2"
-                    label="Delete all"
-                    :disabled="
-                      !jobId ||
-                      posterUploadRunning ||
-                      stagedPosterDeletingPaths.size > 0 ||
-                      deleteAllPostersLoading
-                    "
-                    :loading="deleteAllPostersLoading"
-                    @click="deleteAllPostersModalOpen = true"
-                  />
-                </div>
-                <ul
-                  v-if="posterListRows.length > 0"
-                  class="border-default divide-default max-h-[320px] divide-y overflow-y-auto rounded-md border"
+                <button
+                  v-if="worksheetEnabled"
+                  type="button"
+                  class="flex w-full items-center gap-3 p-4 text-left sm:px-5"
                 >
-                  <li
-                    v-for="row in posterListRows"
-                    :key="row.id"
-                    class="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
-                  >
-                    <span class="min-w-0 truncate" :title="row.fileName">
-                      {{ row.fileName }}
-                    </span>
-                    <div class="flex shrink-0 items-center gap-1">
+                  <UIcon
+                    :name="
+                      posterAttention
+                        ? 'i-lucide-upload'
+                        : 'i-lucide-circle-check'
+                    "
+                    class="size-5 shrink-0"
+                    :class="posterAttention ? 'text-muted' : 'text-success'"
+                  />
+
+                  <span class="min-w-0 flex-1">
+                    <span class="flex items-center gap-2 text-sm font-semibold"
+                      >Posters
                       <UBadge
-                        v-if="row.status !== 'stored'"
-                        :color="row.status === 'uploading' ? 'info' : 'error'"
-                        variant="soft"
-                        size="md"
-                      >
-                        {{
-                          row.status === "uploading"
-                            ? "Uploading…"
-                            : (row.error ?? "Failed")
-                        }}
-                      </UBadge>
-                      <UButton
-                        v-if="row.filePath"
                         color="neutral"
-                        variant="ghost"
-                        size="xs"
-                        icon="i-lucide-trash-2"
-                        aria-label="Remove from storage"
-                        :disabled="
-                          !jobId ||
-                          posterUploadRunning ||
-                          deleteAllPostersLoading
-                        "
-                        @click="removeStagedPosterByPath(row.filePath)"
+                        variant="subtle"
+                        size="sm"
+                        :label="String(posterListRows.length)"
+                    /></span>
+
+                    <span class="text-muted mt-1 block text-sm">{{
+                      posterSectionSummary
+                    }}</span>
+                  </span>
+
+                  <span
+                    class="text-muted flex shrink-0 items-center gap-1 text-xs"
+                    >{{ postersOpen ? "Hide" : "Show"
+                    }}<UIcon
+                      :name="
+                        postersOpen
+                          ? 'i-lucide-chevron-up'
+                          : 'i-lucide-chevron-down'
+                      "
+                      class="size-4"
+                  /></span>
+                </button>
+
+                <template #content>
+                  <div
+                    :class="
+                      worksheetEnabled
+                        ? 'space-y-3 px-4 pb-5 sm:px-5'
+                        : 'space-y-4'
+                    "
+                  >
+                    <div
+                      v-if="posterUploadProgressVisible"
+                      class="space-y-1.5"
+                      aria-live="polite"
+                      aria-busy="true"
+                    >
+                      <div
+                        class="flex items-center justify-between gap-2 text-sm"
+                      >
+                        <span class="text-muted">Uploading posters</span>
+
+                        <span class="font-medium tabular-nums">
+                          {{ posterUploadProgressLabel }}
+                          ·
+                          {{ posterUploadOverallPercent }}%
+                        </span>
+                      </div>
+
+                      <UProgress
+                        :model-value="posterUploadOverallPercent"
+                        size="sm"
                       />
                     </div>
-                  </li>
-                </ul>
-              </template>
+
+                    <div
+                      v-if="
+                        posterStorageListLoading || posterListRows.length > 0
+                      "
+                      class="space-y-2"
+                    >
+                      <div
+                        v-if="posterStorageListLoading"
+                        class="flex flex-col items-center justify-center gap-2 py-10"
+                        aria-live="polite"
+                        aria-busy="true"
+                      >
+                        <UIcon
+                          name="i-lucide-loader-circle"
+                          class="text-primary size-8 animate-spin"
+                        />
+
+                        <p class="text-muted text-sm">Loading poster files…</p>
+                      </div>
+
+                      <template v-else>
+                        <div
+                          class="flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <p class="text-sm font-medium">
+                            {{ stagedPosters.length }} poster(s) added to this
+                            import
+                          </p>
+
+                          <UButton
+                            v-if="stagedPosters.length > 0"
+                            color="neutral"
+                            variant="outline"
+                            size="xs"
+                            icon="i-lucide-trash-2"
+                            label="Delete all"
+                            :disabled="
+                              !jobId ||
+                              posterUploadRunning ||
+                              stagedPosterDeletingPaths.size > 0 ||
+                              deleteAllPostersLoading
+                            "
+                            :loading="deleteAllPostersLoading"
+                            @click="deleteAllPostersModalOpen = true"
+                          />
+                        </div>
+
+                        <ul
+                          v-if="posterListRows.length > 0"
+                          class="border-default divide-default max-h-[320px] divide-y overflow-y-auto rounded-md border"
+                        >
+                          <li
+                            v-for="row in posterListRows"
+                            :key="row.id"
+                            class="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
+                          >
+                            <span
+                              class="min-w-0 truncate"
+                              :title="row.fileName"
+                            >
+                              {{ row.fileName }}
+                            </span>
+
+                            <div class="flex shrink-0 items-center gap-1">
+                              <UBadge
+                                v-if="row.status !== 'stored'"
+                                :color="
+                                  row.status === 'uploading' ? 'info' : 'error'
+                                "
+                                variant="soft"
+                                size="md"
+                              >
+                                {{
+                                  row.status === "uploading"
+                                    ? "Uploading…"
+                                    : (row.error ?? "Failed")
+                                }}
+                              </UBadge>
+
+                              <UButton
+                                v-if="row.filePath"
+                                color="neutral"
+                                variant="ghost"
+                                size="xs"
+                                icon="i-lucide-trash-2"
+                                aria-label="Remove from storage"
+                                :disabled="
+                                  !jobId ||
+                                  posterUploadRunning ||
+                                  deleteAllPostersLoading
+                                "
+                                @click="removeStagedPosterByPath(row.filePath)"
+                              />
+                            </div>
+                          </li>
+                        </ul>
+                      </template>
+                    </div>
+                  </div>
+                </template>
+              </UCollapsible>
+
+              <BulkPosterSheetMapping
+                v-if="featureFlags?.poster_sheet_mapping && jobId"
+                ref="posterSheetRef"
+                :bulk-job-id="jobId"
+                :poster-file-names="posterSheetFileNames"
+                :posters-uploading="posterUploadRunning"
+                @supported="supportedWorksheetsOpen = true"
+              />
             </div>
           </div>
 
-          <BulkPosterSheetMapping
-            v-if="featureFlags?.poster_sheet_mapping && jobId"
-            ref="posterSheetRef"
-            :bulk-job-id="jobId"
-            :poster-file-names="posterSheetFileNames"
-            :posters-uploading="posterUploadRunning"
+          <BulkSupportedWorksheets
+            v-if="worksheetEnabled"
+            v-model:open="supportedWorksheetsOpen"
+            @send="openWorksheetSendForm"
           />
         </div>
 
@@ -2602,6 +2851,25 @@ async function startImport() {
             label="Back"
             to="/dashboard"
           />
+
+          <p
+            v-if="worksheetEnabled"
+            class="order-first flex w-full min-w-0 items-start gap-1.5 text-sm sm:order-none sm:w-auto sm:flex-1 sm:items-center sm:justify-end"
+            :class="
+              uploadFooterSummary.tone === 'warning'
+                ? 'text-warning'
+                : 'text-muted'
+            "
+            aria-live="polite"
+          >
+            <UIcon
+              v-if="uploadFooterSummary.tone === 'warning'"
+              name="i-lucide-triangle-alert"
+              class="size-4 shrink-0"
+            />
+            {{ uploadFooterSummary.text }}
+          </p>
+
           <UButton
             color="primary"
             icon="i-lucide-arrow-right"
@@ -2621,6 +2889,7 @@ async function startImport() {
             <h3 class="text-base font-semibold">
               Step {{ currentStepNumber }}: Conference Information
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
             </p>
@@ -2771,6 +3040,7 @@ async function startImport() {
             label="Back"
             @click="backStep()"
           />
+
           <UButton
             color="primary"
             icon="i-lucide-arrow-right"
@@ -2788,9 +3058,11 @@ async function startImport() {
             <h3 class="text-base font-semibold">
               Step {{ currentStepNumber }}: License Information
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
             </p>
+
             <p class="text-muted mt-2 text-sm">
               Not sure which license to pick? Compare common licenses at
               <ULink
@@ -2860,6 +3132,7 @@ async function startImport() {
             label="Back"
             @click="backStep()"
           />
+
           <UButton
             color="primary"
             icon="i-lucide-arrow-right"
@@ -2877,6 +3150,7 @@ async function startImport() {
             <h3 class="text-base font-semibold">
               Step {{ currentStepNumber }}: AI Poster Extraction
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ submitStepIntro }}
             </p>
@@ -2926,6 +3200,7 @@ async function startImport() {
               name="i-lucide-loader-circle"
               class="text-primary size-10 animate-spin"
             />
+
             <p v-if="batchImportRunning" class="text-muted text-sm">
               Starting metadata extraction for your posters…
             </p>
@@ -2953,6 +3228,7 @@ async function startImport() {
 
               <span class="text-muted flex items-center gap-1 text-sm">
                 <UIcon name="i-lucide-chart-bar" class="size-4 shrink-0" />
+
                 <ULink
                   to="https://docs.posters.science/docs/extraction.html#accuracy"
                   target="_blank"
@@ -2974,8 +3250,10 @@ async function startImport() {
             <div v-if="batchItems.length > 0" class="space-y-2">
               <div class="flex items-center justify-between text-sm">
                 <span class="text-muted">Overall progress</span>
+
                 <span class="font-medium">{{ batchProgress }}%</span>
               </div>
+
               <UProgress :model-value="batchProgress" size="sm" />
             </div>
 
@@ -2986,6 +3264,7 @@ async function startImport() {
               <p class="text-muted text-sm">
                 You can pause extraction at any time and resume it later.
               </p>
+
               <UButton
                 size="sm"
                 color="neutral"
@@ -3008,6 +3287,7 @@ async function startImport() {
                     : `Extraction is paused for ${batchStoppedCount} posters.`
                 }}
               </p>
+
               <UButton
                 size="sm"
                 color="primary"
@@ -3029,6 +3309,7 @@ async function startImport() {
                 class="flex min-w-0 flex-1 flex-col gap-2"
               >
                 <h4 class="text-sm font-semibold">Extraction progress</h4>
+
                 <div
                   class="border-default max-h-[1000px] overflow-auto rounded-lg border"
                 >
@@ -3041,6 +3322,7 @@ async function startImport() {
                         class="flex w-full items-center justify-between gap-4 pe-1"
                       >
                         <span>Poster file</span>
+
                         <span class="text-muted font-medium">Progress</span>
                       </div>
                     </template>
@@ -3055,6 +3337,7 @@ async function startImport() {
                         >
                           {{ row.original.fileName }}
                         </span>
+
                         <UBadge
                           class="shrink-0"
                           :color="batchStatusColor(row.original.status)"
@@ -3078,6 +3361,7 @@ async function startImport() {
                   <h4 class="text-sm font-semibold">
                     Failed extractions ({{ batchFailedItems.length }})
                   </h4>
+
                   <UButton
                     size="sm"
                     color="neutral"
@@ -3219,6 +3503,7 @@ async function startImport() {
             >
               Step {{ currentStepNumber }}: Poster Previews
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
             </p>
@@ -3263,6 +3548,7 @@ async function startImport() {
             <h3 class="text-base font-semibold">
               Step {{ currentStepNumber }}: Submit
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
             </p>
@@ -3301,6 +3587,7 @@ async function startImport() {
           One poster could not be extracted. Continuing will permanently remove
           it from this batch, including its stored file and draft record.
         </template>
+
         <template v-else>
           {{ batchFailedCount }} posters could not be extracted. Continuing will
           permanently remove them from this batch, including their stored files
@@ -3313,6 +3600,7 @@ async function startImport() {
       >
         <li v-for="item in batchFailedItems" :key="item.id" class="px-3 py-2">
           <span class="font-medium">{{ item.fileName }}</span>
+
           <p
             v-if="item.error"
             class="text-muted mt-0.5 text-xs"
@@ -3336,6 +3624,7 @@ async function startImport() {
         :disabled="continueToReviewSaving"
         @click="discardFailedConfirmOpen = false"
       />
+
       <UButton
         color="warning"
         label="Remove and continue"
@@ -3359,6 +3648,7 @@ async function startImport() {
         :disabled="deleteAllPostersLoading"
         @click="deleteAllPostersModalOpen = false"
       />
+
       <UButton
         color="error"
         label="Delete all"
@@ -3384,6 +3674,7 @@ async function startImport() {
         Choose once for all of them. Other files in your selection will still
         upload.
       </p>
+
       <ul
         class="border-default divide-default mt-3 max-h-60 divide-y overflow-y-auto rounded-md border text-sm"
       >
@@ -3396,6 +3687,7 @@ async function startImport() {
           {{ name }}
         </li>
       </ul>
+
       <p class="text-muted mt-3 text-sm">
         Replace all removes the saved copies and uploads your new files. Keep
         existing skips uploading these names only.
@@ -3409,6 +3701,7 @@ async function startImport() {
         label="Cancel upload"
         @click="resolveDuplicateReplace('cancel')"
       />
+
       <UButton
         color="neutral"
         variant="soft"
@@ -3419,6 +3712,7 @@ async function startImport() {
         "
         @click="resolveDuplicateReplace('skip')"
       />
+
       <UButton
         color="primary"
         :label="duplicateReplaceNames.length === 1 ? 'Replace' : 'Replace all'"
@@ -3437,6 +3731,7 @@ async function startImport() {
         Every poster must have its required metadata before you can continue to
         submit. Open a poster below to fix its issues.
       </p>
+
       <p class="text-muted mt-3 mb-2 text-xs">
         {{
           previewValidationGroups.length || bulkMetadataValidation.invalidCount
@@ -3449,6 +3744,7 @@ async function startImport() {
         }}
         with issues
       </p>
+
       <div
         class="border-default max-h-[min(24rem,55vh)] overflow-y-auto overscroll-y-contain rounded-md border p-3"
         tabindex="0"
@@ -3463,6 +3759,7 @@ async function startImport() {
           <div class="mb-1.5 flex items-center justify-between gap-2">
             <h4 class="flex min-w-0 items-center gap-2 text-sm font-semibold">
               <span class="truncate">{{ group.fileName }}</span>
+
               <UBadge
                 color="error"
                 variant="subtle"
@@ -3470,6 +3767,7 @@ async function startImport() {
                 :label="String(group.issues.length)"
               />
             </h4>
+
             <UButton
               size="xs"
               color="primary"
@@ -3480,12 +3778,14 @@ async function startImport() {
               class="shrink-0"
             />
           </div>
+
           <ul class="list-disc space-y-1 pl-4 text-sm">
             <li v-for="(issue, index) in group.issues" :key="index">
               {{ issue }}
             </li>
           </ul>
         </section>
+
         <p v-if="previewValidationGroups.length === 0" class="text-sm">
           {{
             bulkMetadataValidation.invalidCount === 1
