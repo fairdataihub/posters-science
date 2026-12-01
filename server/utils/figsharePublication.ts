@@ -18,8 +18,8 @@ import {
   figshareClientFor,
   figshareDraftReason,
   getFigshareAccessToken,
-  type FigshareDraftReason,
 } from "./figshare";
+import type { FigshareDraftReason } from "#shared/types/figsharePublishForm";
 import { copyThumbnailToPublicZone, getOrCreateThumbnail } from "./zenodo";
 import {
   posterFamilyRootId,

@@ -10,6 +10,7 @@ import {
   isFigshareTokenEncryptionConfigured,
 } from "./figshareTokenCrypto";
 import type { FigshareSiteState } from "#shared/utils/maintenance";
+import type { FigshareDraftReason } from "#shared/types/figsharePublishForm";
 import { isUnderMaintenance } from "./maintenance";
 
 /**
@@ -101,8 +102,6 @@ export function isFigshareDraftOnly() {
   return isFigshareTestSite() && publishesToProductionFigshare();
 }
 
-export type FigshareDraftReason = "maintenance" | "site";
-
 /**
  * Why a publish run stops at a private draft, or null when it publishes.
  * maintenance: an admin set Figshare to drafts only (the figsharePublish
@@ -157,6 +156,13 @@ export function figshareWebEndpoint() {
 export function figshareApplicationsUrl() {
   return `${figshareConfig().endpoint}/account/applications`;
 }
+
+/**
+ * Sign in with Figshare returns to the poster named in its state, or to a
+ * bulk upload when the state names `bulk-<jobId>`.
+ */
+export const FIGSHARE_BULK_STATE_PREFIX = "bulk-";
+export const FIGSHARE_BULK_JOB_ID = /^[a-z0-9]{8,64}$/;
 
 export function figshareAuthorizeUrl(state: string) {
   const { endpoint, clientId, redirectUri } = figshareConfig();

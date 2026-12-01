@@ -10,33 +10,6 @@ const querySchema = z.object({
   posterId: z.string().regex(/^\d+$/),
 });
 
-// figshare.com accounts all see the same licenses and categories, and an
-// institution's accounts share theirs, so both are cached per institution.
-const OPTIONS_TTL_MS = 60 * 60 * 1000;
-const optionsCache = new Map<
-  number,
-  {
-    at: number;
-    licenses: FigshareLicense[];
-    categories: FigshareCategory[];
-  }
->();
-
-async function accountOptions(token: string, institutionId: number) {
-  const cached = optionsCache.get(institutionId);
-
-  if (cached && Date.now() - cached.at < OPTIONS_TTL_MS) return cached;
-
-  const client = figshareClientFor(token);
-  const licenses = await client.licenses();
-  const categories = await client.categories();
-  const entry = { at: Date.now(), licenses, categories };
-
-  optionsCache.set(institutionId, entry);
-
-  return entry;
-}
-
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
   const userId = session.user.id;
@@ -86,26 +59,9 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const paused = await isUnderMaintenance("figshare");
-  const draftReason = await figshareDraftReason();
-  const configured = isFigshareConfigured();
+  const site = await figshareSiteStatus();
   const base = {
-    configured,
-    paused,
-    oauthAvailable: configured && !paused && isFigshareOAuthConfigured(),
-    tokenSignIn: configured && !paused,
-    // Publishing stops at a private draft outside production, and while an
-    // admin has set Figshare to drafts only.
-    draftOnly: draftReason !== null,
-    draftReason,
-    // Local development that really publishes to figshare.com, so the form
-    // warns the developer. Staging shows nothing here; its admins are warned
-    // in the Maintenance tab instead.
-    localPublishesToFigshare:
-      draftReason === null &&
-      isFigshareLocalSite() &&
-      publishesToProductionFigshare(),
-    applicationsUrl: figshareApplicationsUrl(),
+    ...site,
     familyRepository,
     isVersion: !!poster.versionRootId,
     linked: poster.figshareDeposition
@@ -117,7 +73,7 @@ export default defineEventHandler(async (event) => {
       : null,
   };
 
-  if (!configured || paused) {
+  if (!site.configured || site.paused) {
     return { ...base, connected: false };
   }
 
@@ -132,7 +88,7 @@ export default defineEventHandler(async (event) => {
   let categories: FigshareCategory[] = [];
 
   try {
-    ({ licenses, categories } = await accountOptions(
+    ({ licenses, categories } = await figshareAccountOptions(
       token,
       rawAccount.institution_id ?? 0,
     ));
@@ -144,8 +100,7 @@ export default defineEventHandler(async (event) => {
     return {
       ...base,
       ...connection,
-      optionsError:
-        "We couldn't load your Figshare licenses and categories. Please try again in a few minutes.",
+      optionsError: FIGSHARE_OPTIONS_ERROR,
     };
   }
 
@@ -171,28 +126,12 @@ export default defineEventHandler(async (event) => {
     licenses,
   );
 
-  // What the poster's metadata still lacks for Figshare. The license and
-  // categories are chosen in the form, so they are filled in here.
-  const missing = poster.posterMetadata
-    ? buildFigshareArticle(poster, poster.posterMetadata, {
-        categoryIds: [0],
-        licenseId: 1,
-      }).missing
-    : ["The poster's metadata"];
-
   return {
     ...base,
     ...connection,
-    licenses: licenses.map(({ value, name, url }) => ({ value, name, url })),
-    categories: categories.map((category) => ({
-      id: category.id,
-      title: category.title,
-      parentId: category.parent_id ?? null,
-      path: category.path ?? null,
-      selectable: category.is_selectable !== false,
-    })),
+    ...figshareFormChoices(licenses, categories),
     suggestedLicenseId: suggestedLicense?.value ?? null,
     suggestedCategoryIds,
-    missing,
+    missing: figshareMissingDetails(poster),
   };
 });
