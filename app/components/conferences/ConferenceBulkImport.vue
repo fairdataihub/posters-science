@@ -1317,17 +1317,11 @@ const batchFailedCount = computed(
 );
 
 // The worker extracts a batch in upload order, so list it that way (top first).
-const batchInProgressItems = computed(() => {
-  const uploadedAt = new Map(
-    stagedPosters.value.map((poster) => [poster.filePath, poster.uploadedAt]),
-  );
-  const uploadTime = (item: BulkImportBatchItem) =>
-    uploadedAt.get(item.filePath ?? "") ?? "";
-
-  return batchItems.value
-    .filter((item) => item.status !== "failed")
-    .sort((a, b) => uploadTime(a).localeCompare(uploadTime(b)));
-});
+// Already in processing order: submit queues each batch's posters in this
+// order (see bulkImportSubmit), so no re-sort here.
+const batchInProgressItems = computed(() =>
+  batchItems.value.filter((item) => item.status !== "failed"),
+);
 
 const batchFailedItems = computed(() =>
   batchItems.value.filter((item) => item.status === "failed"),

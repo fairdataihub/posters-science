@@ -249,6 +249,14 @@ export async function submitBulkPosterSubmissionJob(
         }
       }
 
+      // The extraction worker takes a batch's posters oldest job first. A
+      // staged poster's job was created when its file finished uploading, and
+      // uploads run in parallel, so stamp each job in list order instead
+      // (1ms apart) to extract top to bottom.
+      const queuedAt = Date.now();
+      let queuePosition = 0;
+      const nextQueuedAt = () => new Date(queuedAt + queuePosition++);
+
       for (const stagedPoster of staged) {
         if (trackedPaths.has(stagedPoster.filePath)) continue;
 
@@ -264,6 +272,7 @@ export async function submitBulkPosterSubmissionJob(
                   queueClass: "bulk",
                   batch: { connect: { id: extractionBatch!.id } },
                   batchIndex: nextBatchIndex++,
+                  created: nextQueuedAt(),
                 },
               },
             },
@@ -309,6 +318,7 @@ export async function submitBulkPosterSubmissionJob(
                 queueClass: "bulk",
                 batch: { connect: { id: extractionBatch!.id } },
                 batchIndex: nextBatchIndex++,
+                created: nextQueuedAt(),
               },
             },
           },
