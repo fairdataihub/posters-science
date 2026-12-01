@@ -5,6 +5,7 @@ import type {
 } from "#shared/types/bulkReviewMetadataGrid";
 import { vAutoGrow } from "~/utils/autoGrowTextarea";
 import BulkImportMetadataGridListCell from "~/components/conferences/BulkImportMetadataGridListCell.vue";
+import BulkImportPosterNameCell from "~/components/conferences/BulkImportPosterNameCell.vue";
 
 /**
  * One editable row of the batch metadata grid. A separate component so typing
@@ -102,22 +103,11 @@ function onInput(fillKey: string, event: Event) {
       :rowspan="posterRowSpan"
       :class="posterNameClass"
     >
-      <!-- Stays in view below the sticky header while scrolling a long group. -->
-      <span
-        class="sticky top-12 block text-sm font-normal [overflow-wrap:anywhere]"
-      >
-        {{ posterName }}
-        <UButton
-          size="xs"
-          color="error"
-          variant="ghost"
-          icon="i-lucide-trash-2"
-          label="Remove poster"
-          class="mt-1 -ml-2 flex opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
-          :aria-label="`Remove ${posterName} from this batch`"
-          @click="emit('removePoster', row.poster_id ?? '')"
-        />
-      </span>
+      <BulkImportPosterNameCell
+        :poster-name="posterName"
+        sticky
+        @remove="emit('removePoster', row.poster_id ?? '')"
+      />
     </th>
 
     <!-- Row actions: own untitled column, sticky beside the poster name. -->

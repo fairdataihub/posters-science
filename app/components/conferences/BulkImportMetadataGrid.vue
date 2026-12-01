@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BulkImportMetadataGridRow from "~/components/conferences/BulkImportMetadataGridRow.vue";
+import BulkImportPosterNameCell from "~/components/conferences/BulkImportPosterNameCell.vue";
 import { strictIssueMessage } from "~/utils/strictIssueLabel";
 import { onKeyStroke, useElementSize } from "@vueuse/core";
 import type {
@@ -2096,11 +2097,10 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
                 class="group"
               >
                 <th scope="row" :class="posterNameColumnClass(group.shaded)">
-                  <span
-                    class="block text-sm font-normal [overflow-wrap:anywhere]"
-                  >
-                    {{ posterDisplayName(group.posterId) }}
-                  </span>
+                  <BulkImportPosterNameCell
+                    :poster-name="posterDisplayName(group.posterId)"
+                    @remove="requestRemovePoster(group.posterId)"
+                  />
                 </th>
                 <td
                   :colspan="tableBodyColumnCount - 1"
