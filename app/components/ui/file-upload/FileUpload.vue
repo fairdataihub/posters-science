@@ -7,6 +7,8 @@ import { ref } from "vue";
 interface FileUploadProps {
   class?: HTMLAttributes["class"];
   multiple?: boolean;
+  /** Compact upload row with explicit file and folder buttons. */
+  compact?: boolean;
   /**
    * Native file picker filter. Drag and drop ignores `accept`, so always pair it
    * with `validateFile` to actually keep unsupported files out.
@@ -39,6 +41,7 @@ interface FileUploadProps {
 
 const props = withDefaults(defineProps<FileUploadProps>(), {
   multiple: false,
+  compact: false,
   accept: undefined,
   validateFile: undefined,
   title: "Upload file",
@@ -109,6 +112,7 @@ function removeFile(index: number) {
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
@@ -123,6 +127,7 @@ function onFileChange(e: Event) {
 function handleClick() {
   if (props.disabled) {
     emit("onDisabledInteraction");
+
     return;
   }
   fileInputRef.value?.click();
@@ -132,6 +137,7 @@ function handleFolderClick(event: MouseEvent) {
   event.stopPropagation();
   if (props.disabled) {
     emit("onDisabledInteraction");
+
     return;
   }
   folderInputRef.value?.click();
@@ -148,6 +154,7 @@ function handleDrop(e: DragEvent) {
   isActive.value = false;
   if (props.disabled) {
     emit("onDisabledInteraction");
+
     return;
   }
   if (!e.dataTransfer) return;
@@ -187,8 +194,13 @@ defineExpose({ clearFiles });
       @mouseleave="handleLeave"
     >
       <div
-        class="group/file relative block w-full overflow-hidden rounded-lg p-10"
-        :class="disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'"
+        class="group/file relative block w-full overflow-hidden rounded-lg"
+        :class="[
+          compact
+            ? 'border-default bg-elevated/40 border border-dashed p-4 sm:p-5'
+            : 'p-10',
+          disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+        ]"
         :aria-disabled="disabled || undefined"
         @click="handleClick"
       >
@@ -213,56 +225,123 @@ defineExpose({ clearFiles });
 
         <!-- Grid pattern -->
         <div
+          v-if="!compact"
           class="pointer-events-none absolute inset-0 mask-[radial-gradient(ellipse_at_center,white,transparent)]"
         >
           <slot />
         </div>
 
         <!-- Content -->
-        <div class="flex flex-col items-center justify-center">
-          <p
-            class="relative z-20 font-sans text-base font-bold text-neutral-700 dark:text-neutral-300"
+        <div
+          :class="
+            compact
+              ? 'flex flex-col'
+              : 'flex flex-col items-center justify-center'
+          "
+        >
+          <div
+            v-if="compact"
+            class="relative z-20 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4"
           >
-            {{ title }}
-          </p>
+            <UIcon
+              name="i-lucide-upload"
+              class="text-muted hidden size-5 shrink-0 sm:block"
+            />
 
-          <p
-            class="relative z-20 mt-2 max-w-lg text-center font-sans text-base font-normal text-neutral-400 dark:text-neutral-400"
-          >
-            {{ disabled && disabledMessage ? disabledMessage : description }}
-          </p>
+            <div class="min-w-0 flex-1">
+              <p class="text-highlighted text-sm font-medium">{{ title }}</p>
 
-          <p
-            v-if="hint"
-            class="relative z-20 mt-1 font-sans text-sm font-normal text-neutral-400 dark:text-neutral-500"
-          >
-            {{ hint }}
-          </p>
+              <p class="text-muted mt-1 text-xs">
+                {{
+                  disabled && disabledMessage ? disabledMessage : description
+                }}
+              </p>
 
-          <p
-            v-if="enableDirectoryPicker && !disabled"
-            class="relative z-30 mt-3 font-sans text-sm text-neutral-500 dark:text-neutral-400"
-          >
-            <button
-              type="button"
-              class="text-primary font-medium underline-offset-2 hover:underline"
-              @click.stop="handleFolderClick"
+              <p
+                v-if="dropResolving"
+                class="text-muted mt-1 text-xs"
+                aria-live="polite"
+              >
+                Reading dropped files…
+              </p>
+            </div>
+
+            <div class="flex shrink-0 flex-wrap gap-2">
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                icon="i-lucide-file-plus"
+                label="Browse files"
+                :disabled="disabled"
+                @click.stop="handleClick"
+              />
+
+              <UButton
+                v-if="enableDirectoryPicker"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                icon="i-lucide-folder-open"
+                label="Select folder"
+                :disabled="disabled"
+                @click="handleFolderClick"
+              />
+            </div>
+          </div>
+
+          <template v-else>
+            <p
+              class="relative z-20 font-sans text-base font-bold text-neutral-700 dark:text-neutral-300"
             >
-              Select a folder
-            </button>
-            <span> or drop a folder or archive here.</span>
-          </p>
+              {{ title }}
+            </p>
 
-          <p
-            v-if="dropResolving"
-            class="relative z-20 mt-2 text-sm text-neutral-500 dark:text-neutral-400"
-          >
-            Reading dropped files…
-          </p>
+            <p
+              class="relative z-20 mt-2 max-w-lg text-center font-sans text-base font-normal text-neutral-400 dark:text-neutral-400"
+            >
+              {{ disabled && disabledMessage ? disabledMessage : description }}
+            </p>
+
+            <p
+              v-if="hint"
+              class="relative z-20 mt-1 font-sans text-sm font-normal text-neutral-400 dark:text-neutral-500"
+            >
+              {{ hint }}
+            </p>
+
+            <p
+              v-if="enableDirectoryPicker && !disabled"
+              class="relative z-30 mt-3 font-sans text-sm text-neutral-500 dark:text-neutral-400"
+            >
+              <button
+                type="button"
+                class="text-primary font-medium underline-offset-2 hover:underline"
+                @click.stop="handleFolderClick"
+              >
+                Select a folder
+              </button>
+
+              <span> or drop a folder or archive here.</span>
+            </p>
+
+            <p
+              v-if="dropResolving"
+              class="relative z-20 mt-2 text-sm text-neutral-500 dark:text-neutral-400"
+            >
+              Reading dropped files…
+            </p>
+          </template>
+
+          <div v-if="$slots.footer" class="relative z-30 w-full" @click.stop>
+            <slot name="footer" />
+          </div>
 
           <div
             class="relative mx-auto w-full max-w-xl space-y-4"
-            :class="hideFileList ? 'mt-4' : multiple ? 'mt-6' : 'mt-10'"
+            :class="
+              compact ? '' : hideFileList ? 'mt-4' : multiple ? 'mt-6' : 'mt-10'
+            "
           >
             <!-- Several files: one short row each, scrolling past a few -->
             <div
@@ -403,7 +482,7 @@ defineExpose({ clearFiles });
               </div>
             </div>
 
-            <template v-if="!files.length">
+            <template v-if="!files.length && !compact">
               <Motion
                 as="div"
                 class="relative z-40 mx-auto mt-4 flex h-32 w-full max-w-32 items-center justify-center rounded-md bg-white shadow-[0px_10px_50px_rgba(0,0,0,0.1)] group-hover/file:shadow-2xl dark:bg-neutral-900"
