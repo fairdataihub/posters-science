@@ -640,7 +640,13 @@ const allPublished = computed(
     ),
 );
 
-const zenodoEmbargoLocked = computed(() => publishedCount.value > 0);
+// Posters published on Figshare don't use the Zenodo embargo, so they
+// don't lock it.
+const zenodoEmbargoLocked = computed(() =>
+  rows.value.some(
+    (row) => row.status === "published" && row.repository === "zenodo",
+  ),
+);
 
 function rowIsPublished(row: PublishRow) {
   return Boolean(row.recordUrl);
