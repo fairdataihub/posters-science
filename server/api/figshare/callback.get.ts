@@ -24,13 +24,18 @@ export default defineEventHandler(async (event) => {
 
   deleteCookie(event, STATE_COOKIE, { path: "/api/figshare" });
 
-  const [nonce, posterId] =
-    typeof state === "string" ? state.split(".", 2) : [];
+  const [nonce, target] = typeof state === "string" ? state.split(".", 2) : [];
+  // A poster id, or bulk-<jobId> for a bulk upload.
+  const bulkJobId = target?.startsWith(FIGSHARE_BULK_STATE_PREFIX)
+    ? target.slice(FIGSHARE_BULK_STATE_PREFIX.length)
+    : null;
+  const validTarget = bulkJobId
+    ? FIGSHARE_BULK_JOB_ID.test(bulkJobId)
+    : !!target && /^\d+$/.test(target);
   const validState =
     !!nonce &&
     !!expectedNonce &&
-    !!posterId &&
-    /^\d+$/.test(posterId) &&
+    validTarget &&
     sameValue(nonce, expectedNonce);
 
   if (!validState) {
@@ -43,7 +48,13 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, "/dashboard");
   }
 
-  const publishPage = `/share/${posterId}/publish?repository=figshare`;
+  const publishPage = bulkJobId
+    ? `/share/new-bulk?${new URLSearchParams({
+        jobId: bulkJobId,
+        bulkWizardStep: "publish",
+        repository: "figshare",
+      }).toString()}`
+    : `/share/${target}/publish?repository=figshare`;
 
   // The user declined on Figshare, or Figshare reported an error. The error is
   // an OAuth code such as access_denied or invalid_request (RFC 6749 4.1.2.1),

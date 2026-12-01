@@ -9,6 +9,13 @@ import {
   zenodoPublicationUrlForPoster,
 } from "~/utils/zenodoPublicationUrl";
 import ZenodoAccountStatus from "~/components/share/ZenodoAccountStatus.vue";
+import FigshareDraftsBadge from "~/components/share/FigshareDraftsBadge.vue";
+import BulkImportFigshareSection from "~/components/conferences/BulkImportFigshareSection.vue";
+import type {
+  FigshareBulkRow,
+  FigshareBulkRowPatch,
+} from "#shared/types/figsharePublishForm";
+import { figsharePublishedUrl } from "#shared/utils/figshareRecordUrl";
 import ZenodoConnectPanel from "~/components/share/ZenodoConnectPanel.vue";
 import { useZenodoReleaseConnection } from "~/composables/useZenodoReleaseConnection";
 import {
@@ -156,8 +163,11 @@ watch(
 
 type Repository = "zenodo" | "figshare" | "download" | null;
 
-const { zenodo: zenodoMaintenance } = useMaintenance();
+// The same maintenance switches as the single poster publish panel.
+const { zenodo: zenodoMaintenance, figshareMode } = useMaintenance();
 const zenodoPaused = computed(() => zenodoMaintenance.value.off !== null);
+const figshareOff = computed(() => figshareMode.value === "off");
+const figshareDraftsOnly = computed(() => figshareMode.value === "draftsOnly");
 
 const queryRepo = route.query.repository;
 const requestedRepository: Repository =
@@ -166,7 +176,8 @@ const requestedRepository: Repository =
     : null;
 
 const selectedRepository = ref<Repository>(
-  requestedRepository === "zenodo" && zenodoPaused.value
+  (requestedRepository === "zenodo" && zenodoPaused.value) ||
+    (requestedRepository === "figshare" && figshareOff.value)
     ? null
     : requestedRepository,
 );
@@ -184,9 +195,9 @@ const repositories = computed(() => [
     id: "figshare" as const,
     name: "Figshare",
     icon: "i-simple-icons-figshare",
-    description: "Research data repository",
-    enabled: false,
-    unavailable: false,
+    description: "Research repository for posters, figures and data",
+    enabled: !figshareOff.value,
+    unavailable: figshareOff.value,
   },
   {
     id: "download" as const,
@@ -200,6 +211,12 @@ const repositories = computed(() => [
 
 watch(zenodoPaused, (paused) => {
   if (paused && selectedRepository.value === "zenodo") {
+    selectedRepository.value = null;
+  }
+});
+
+watch(figshareOff, (off) => {
+  if (off && selectedRepository.value === "figshare") {
     selectedRepository.value = null;
   }
 });
@@ -355,6 +372,7 @@ async function downloadAllLocally() {
 const actionColumnLabel = computed(() => {
   if (selectedRepository.value === "download") return "Download";
   if (selectedRepository.value === "zenodo") return "Zenodo";
+  if (selectedRepository.value === "figshare") return "Figshare";
   return "Action";
 });
 
@@ -373,6 +391,12 @@ type PosterWithZenodo = PosterResponse & {
     lastPublishedZenodoDoi?: string | null;
     filesEmbargoUntil?: string | null;
   } | null;
+  figshareDeposition?: {
+    articleId: number;
+    status: string;
+    publicUrl: string | null;
+    lastPublishedDoi: string | null;
+  } | null;
 };
 
 type PublishRow = {
@@ -382,8 +406,14 @@ type PublishRow = {
   error?: string;
   recordUrl?: string;
   doi?: string;
+  /** Where the poster is published, once it is. */
+  repository?: "zenodo" | "figshare";
   /** Zenodo file embargo end for an already-published poster (from the poster record). */
   filesEmbargoUntil?: string | null;
+  /** A private Figshare draft from a draft-only run (test site or maintenance). */
+  figshareDraftUrl?: string;
+  /** Submitted to the user's institution on Figshare and waiting for review. */
+  figshareUnderReview?: boolean;
 };
 
 const completedItems = computed(() =>
@@ -451,7 +481,10 @@ const awaitingEmbargoRelease = computed(() => {
   if (until) {
     return isZenodoFileEmbargoActive(until, new Date(embargoClockNow.value));
   }
-  return publishedCount.value > 0;
+  // Only Zenodo records have a file embargo, not posters sent to Figshare.
+  return rows.value.some(
+    (row) => row.status === "published" && row.repository === "zenodo",
+  );
 });
 
 const fileEmbargoEarlyReleaseReady = computed(
@@ -609,8 +642,40 @@ const allPublished = computed(
 
 const zenodoEmbargoLocked = computed(() => publishedCount.value > 0);
 
-function rowIsOnZenodo(row: PublishRow) {
+function rowIsPublished(row: PublishRow) {
   return Boolean(row.recordUrl);
+}
+
+function rowRepositoryName(row: PublishRow) {
+  return row.repository === "figshare" ? "Figshare" : "Zenodo";
+}
+
+const figshareRows = computed<FigshareBulkRow[]>(() =>
+  rows.value
+    .filter((row) => row.item.posterId != null)
+    .map((row) => ({
+      itemId: row.item.id,
+      posterId: row.item.posterId!,
+      title: row.title,
+      status: row.status,
+    })),
+);
+
+function patchRowFromFigshare(itemId: string, patch: FigshareBulkRowPatch) {
+  patchRow(itemId, patch);
+}
+
+async function afterFigsharePublishAll() {
+  if (allPublished.value) {
+    afterBatchPublished();
+    toast.add({
+      title: "Batch published",
+      description: "All posters in this batch are published.",
+      color: "success",
+    });
+  }
+
+  await syncBatchCompletionIfReady();
 }
 
 watch(
@@ -646,16 +711,25 @@ async function hydrateRowTitleAndStatus(row: PublishRow, posterId: number) {
       | { title?: string }
       | undefined;
     const title = metaTitle?.title?.trim() || poster.title?.trim() || row.title;
-    const recordUrl = zenodoPublicationUrlForPoster(poster);
-    const doi = zenodoPublicationDoiForPoster(poster);
-    const alreadyOnZenodo = poster.status === "published" && Boolean(recordUrl);
+    const zenodoUrl = zenodoPublicationUrlForPoster(poster);
+    const figshareUrl = figsharePublishedUrl(poster.figshareDeposition);
+    const repository = zenodoUrl ? "zenodo" : figshareUrl ? "figshare" : null;
+    const recordUrl = zenodoUrl ?? figshareUrl ?? undefined;
+    const doi =
+      repository === "figshare"
+        ? poster.figshareDeposition?.lastPublishedDoi?.trim() || undefined
+        : zenodoPublicationDoiForPoster(poster);
+    const alreadyPublished =
+      poster.status === "published" && Boolean(recordUrl);
 
     patchRow(row.item.id, {
       title,
       ...(recordUrl && { recordUrl }),
       ...(doi && { doi }),
-      status: alreadyOnZenodo ? "skipped" : row.status,
+      ...(repository && { repository }),
+      status: alreadyPublished ? "skipped" : row.status,
       filesEmbargoUntil: poster.zenodoDepositions?.filesEmbargoUntil ?? null,
+      figshareUnderReview: poster.figshareDeposition?.status === "review",
     });
   } catch {
     // Keep file-based title and ready status.
@@ -721,6 +795,7 @@ async function publishRow(row: PublishRow) {
 
     patchRow(itemId, {
       status: "published",
+      repository: "zenodo",
       ...(recordUrl && { recordUrl }),
       ...(doi && { doi }),
       error: undefined,
@@ -896,6 +971,8 @@ watch(
     <template v-else>
       <MaintenanceNotice maintenance-key="zenodo" />
 
+      <MaintenanceNotice maintenance-key="figshare" />
+
       <UAlert
         v-if="!licenseForPublish"
         color="warning"
@@ -940,6 +1017,10 @@ watch(
             <UBadge v-if="repo.unavailable" color="warning" variant="subtle">
               Temporarily Unavailable
             </UBadge>
+
+            <FigshareDraftsBadge
+              v-else-if="repo.id === 'figshare' && figshareDraftsOnly"
+            />
 
             <UBadge v-else-if="!repo.enabled" color="neutral" variant="subtle">
               Coming Soon
@@ -1140,6 +1221,16 @@ watch(
         </UAlert>
       </div>
 
+      <BulkImportFigshareSection
+        v-if="selectedRepository === 'figshare' && bulkJobId"
+        :job-id="bulkJobId"
+        :rows="figshareRows"
+        :all-published="allPublished"
+        :checking="rowsHydrating > 0 || batchCompletionSyncing"
+        @patch="patchRowFromFigshare"
+        @finished="afterFigsharePublishAll"
+      />
+
       <div
         v-if="selectedRepository === 'download'"
         class="border-default flex flex-col gap-6 rounded-xl border p-6"
@@ -1212,14 +1303,14 @@ watch(
                   />
                 </template>
 
-                <template v-else-if="selectedRepository === 'zenodo'">
-                  <div v-if="rowIsOnZenodo(row)" class="flex flex-col gap-1">
+                <template v-else>
+                  <div v-if="rowIsPublished(row)" class="flex flex-col gap-1">
                     <UButton
                       color="primary"
                       variant="soft"
                       size="sm"
                       icon="i-lucide-external-link"
-                      label="View on Zenodo"
+                      :label="`View on ${rowRepositoryName(row)}`"
                       :href="row.recordUrl"
                       target="_blank"
                       rel="noopener noreferrer"
@@ -1255,6 +1346,35 @@ watch(
                     <p v-if="row.error" class="text-error max-w-md text-xs">
                       {{ row.error }}
                     </p>
+                  </div>
+
+                  <div
+                    v-else-if="
+                      selectedRepository === 'figshare' &&
+                      (row.figshareUnderReview || row.figshareDraftUrl)
+                    "
+                    class="flex flex-col items-start gap-1"
+                  >
+                    <UBadge
+                      v-if="row.figshareUnderReview"
+                      color="info"
+                      variant="subtle"
+                      icon="i-lucide-hourglass"
+                      label="Waiting for your institution's review"
+                    />
+
+                    <UButton
+                      v-else-if="row.figshareDraftUrl"
+                      color="neutral"
+                      variant="outline"
+                      size="sm"
+                      icon="i-lucide-external-link"
+                      label="Open private draft"
+                      :href="row.figshareDraftUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      external
+                    />
                   </div>
 
                   <p v-else class="text-muted text-sm">Not published yet</p>
