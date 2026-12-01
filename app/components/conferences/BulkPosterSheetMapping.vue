@@ -285,23 +285,21 @@ const contactReady = computed(
 );
 
 const otherPlatformName = ref("");
+const REQUEST_DETAIL_MAX_LENGTH = 250;
+const worksheetDetails = ref("");
+const supportReason = ref("");
+const requestDetailsReady = computed(
+  () =>
+    !!worksheetDetails.value.trim() &&
+    worksheetDetails.value.trim().length <= REQUEST_DETAIL_MAX_LENGTH &&
+    !!supportReason.value.trim() &&
+    supportReason.value.trim().length <= REQUEST_DETAIL_MAX_LENGTH,
+);
 const otherFiles = ref<File[]>([]);
 const otherUploadRef = ref<{ clearFiles: () => void } | null>(null);
 const tooManyOtherFiles = computed(
   () => otherFiles.value.length > MAX_CONFERENCE_WORKSHEET_FILES,
 );
-
-function sendToTeam() {
-  return sendWorksheets({
-    platform: otherPlatformName.value.trim() || platformLabel.value,
-    files: otherFiles.value,
-    // The team sees the file name even when it was the only one. A wrong
-    // platform has no list: the hint is the reason.
-    problems: rejectionIssues.value.length
-      ? rejectionIssuesForTeam()
-      : [rejectionHint.value ?? ""].filter(Boolean),
-  });
-}
 
 function rejectionIssuesForTeam() {
   return rejectionIssues.value.map((issue) =>
@@ -311,15 +309,42 @@ function rejectionIssuesForTeam() {
   );
 }
 
-function sendOtherPlatform() {
-  if (!otherPlatformName.value.trim() || tooManyOtherFiles.value) return;
-  if (platform.value && state.value === "unrecognized") return sendToTeam();
+function addRequestFiles(files: File[]) {
+  if (!files.length) return;
+  const incomingNames = new Set(files.map((file) => file.name.toLowerCase()));
+  otherFiles.value = [
+    ...otherFiles.value.filter(
+      (file) => !incomingNames.has(file.name.toLowerCase()),
+    ),
+    ...files,
+  ];
+  otherUploadRef.value?.clearFiles();
+}
+
+function sendWorksheetForReview() {
+  if (
+    !otherPlatformName.value.trim() ||
+    tooManyOtherFiles.value ||
+    !requestDetailsReady.value
+  )
+    return;
+  // Keep each labelled answer within the existing request's 300-character line limit.
+  const context = [
+    `Worksheet details: ${worksheetDetails.value.trim()}`,
+    `Reason for support: ${supportReason.value.trim()}`,
+  ];
+  const problems = rejectionIssues.value.length
+    ? rejectionIssuesForTeam()
+    : [rejectionHint.value ?? ""].filter(Boolean);
 
   return sendWorksheets({
     platform: otherPlatformName.value.trim(),
     files: otherFiles.value,
-    problems: [],
-    source: "other_platform",
+    problems: [...context, ...problems].slice(0, 10),
+    source:
+      platform.value && state.value === "unrecognized"
+        ? undefined
+        : "other_platform",
   });
 }
 
@@ -336,6 +361,7 @@ async function sendWorksheetRequest(request: {
   if (
     !props.bulkJobId ||
     !request.files.length ||
+    !requestDetailsReady.value ||
     !contactReady.value ||
     sendingToTeam.value
   )
@@ -616,6 +642,8 @@ async function mapSheet(recheck: boolean, request: number) {
 
 function addSheets(dropped: File[]): Promise<void> {
   if (!dropped.length || heldAt.value) return Promise.resolve();
+  worksheetDetails.value = "";
+  supportReason.value = "";
   uploadRef.value?.clearFiles();
   cancelRecheck();
   mapRequest++;
@@ -699,6 +727,8 @@ function removeSheet() {
   rejectionIssues.value = [];
   rejectionHint.value = null;
   sendPanelOpen.value = false;
+  worksheetDetails.value = "";
+  supportReason.value = "";
   choosePlatformOpen.value = false;
   excelInstead.value = false;
   uploadRef.value?.clearFiles();
@@ -1019,9 +1049,10 @@ defineExpose({ addSheets, settle, holdMessage, summary, openSendForm });
               <template #actions
                 ><UButton
                   color="neutral"
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   label="Remove"
+                  icon="i-lucide-trash-2"
                   @click="removeSheet"
               /></template>
             </UAlert>
@@ -1112,8 +1143,9 @@ defineExpose({ addSheets, settle, holdMessage, summary, openSendForm });
                 <h5 class="text-sm font-semibold">Send it to us</h5>
 
                 <p class="text-muted flex-1 text-xs">
-                  We look at it and reply within 7 days. This batch waits until
-                  then, as it does today.
+                  Send us the export, a few details and why you need it
+                  supported. We reply within 7 days, and this batch waits until
+                  then.
                 </p>
 
                 <UButton
@@ -1298,7 +1330,7 @@ defineExpose({ addSheets, settle, holdMessage, summary, openSendForm });
           <form
             v-if="sendPanelOpen"
             class="border-default space-y-3 rounded-lg border p-4 text-sm"
-            @submit.prevent="sendOtherPlatform"
+            @submit.prevent="sendWorksheetForReview"
           >
             <h4 class="font-semibold">Send it to us</h4>
 
@@ -1314,6 +1346,38 @@ defineExpose({ addSheets, settle, holdMessage, summary, openSendForm });
                 required
                 class="w-full"
             /></UFormField>
+
+            <UFormField
+              label="Worksheet details"
+              required
+              description="Tell us where the export comes from, what it contains and any special columns."
+              :hint="`${worksheetDetails.length}/${REQUEST_DETAIL_MAX_LENGTH} characters`"
+            >
+              <UTextarea
+                v-model="worksheetDetails"
+                placeholder="e.g. Our conference platform exports one row per poster, with author details on a separate sheet."
+                :maxlength="REQUEST_DETAIL_MAX_LENGTH"
+                :rows="3"
+                required
+                class="w-full"
+              />
+            </UFormField>
+
+            <UFormField
+              label="Why should we support this format?"
+              required
+              description="Explain how support would help your conference or other organizers."
+              :hint="`${supportReason.length}/${REQUEST_DETAIL_MAX_LENGTH} characters`"
+            >
+              <UTextarea
+                v-model="supportReason"
+                placeholder="e.g. Our annual conference uses this platform for 200 posters, and support would avoid retyping their details."
+                :maxlength="REQUEST_DETAIL_MAX_LENGTH"
+                :rows="3"
+                required
+                class="w-full"
+              />
+            </UFormField>
 
             <UFormField
               label="Worksheet files"
@@ -1355,7 +1419,7 @@ defineExpose({ addSheets, settle, holdMessage, summary, openSendForm });
                 hint="Spreadsheet, CSV, TSV, JSON or XML, up to 10 MB each."
                 :accept="CONFERENCE_WORKSHEET_ACCEPT"
                 :validate-file="conferenceWorksheetRejection"
-                @on-change="otherFiles = $event"
+                @on-change="addRequestFiles"
               />
             </UFormField>
 
@@ -1374,6 +1438,7 @@ defineExpose({ addSheets, settle, holdMessage, summary, openSendForm });
                 !otherPlatformName.trim() ||
                 !otherFiles.length ||
                 tooManyOtherFiles ||
+                !requestDetailsReady ||
                 !contactReady
               "
             />

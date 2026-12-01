@@ -129,9 +129,9 @@ function send() {
             <h3 class="text-sm font-semibold">Another platform</h3>
 
             <p class="text-muted mt-1 text-xs">
-              Send us its export and we look into supporting it. We reply within
-              7 days and this batch waits until then. Or continue without a
-              worksheet.
+              Send us its export, a few details and why you need it supported.
+              We reply within 7 days and this batch waits until then. Or
+              continue without a worksheet.
             </p>
           </div>
 
