@@ -24,6 +24,14 @@ export default defineEventHandler(async (event) => {
     include: {
       posterMetadata: true,
       zenodoDepositions: true,
+      figshareDeposition: {
+        select: {
+          articleId: true,
+          status: true,
+          publicUrl: true,
+          lastPublishedDoi: true,
+        },
+      },
       extractionJob: {
         select: {
           completed: true,

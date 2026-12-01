@@ -7,6 +7,8 @@ export type BulkSubmissionCompletionPoster = {
   fileName: string;
   doi: string | null;
   zenodoUrl: string | null;
+  /** Set when the poster was published on Figshare. */
+  figshareUrl: string | null;
   discoverUrl: string | null;
   filesEmbargoUntil: string | null;
   filesEmbargoActive: boolean;

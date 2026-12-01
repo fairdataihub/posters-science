@@ -153,9 +153,7 @@ const description = computed(() => {
   const staged = count === 1 ? "1 poster staged" : `${count} posters staged`;
 
   if (props.bulk.status === "completed") {
-    return count === 1
-      ? "1 poster published on Zenodo"
-      : `${count} posters published on Zenodo`;
+    return count === 1 ? "1 poster published" : `${count} posters published`;
   }
 
   return staged;

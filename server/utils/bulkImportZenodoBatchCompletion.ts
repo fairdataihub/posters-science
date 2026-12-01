@@ -1,4 +1,5 @@
 import { isZenodoFileEmbargoActive } from "#shared/utils/zenodoFileEmbargoAccess";
+import { figsharePublishedUrl } from "#shared/utils/figshareRecordUrl";
 import type { BulkImportSubmissionSummary } from "#shared/types/bulkImportLicenses";
 import { collectionPath } from "#shared/utils/collection";
 import { posterFamilyRootId } from "~~/server/utils/posterVersions";
@@ -200,6 +201,7 @@ export type BulkSubmissionCompletionPosterRow = {
   fileName: string;
   doi: string | null;
   zenodoUrl: string | null;
+  figshareUrl: string | null;
   discoverUrl: string | null;
   filesEmbargoUntil: string | null;
   filesEmbargoActive: boolean;
@@ -263,6 +265,9 @@ export async function buildBulkSubmissionCompletion(
           filesEmbargoUntil: true,
         },
       },
+      figshareDeposition: {
+        select: { status: true, lastPublishedDoi: true, publicUrl: true },
+      },
     },
   });
 
@@ -286,6 +291,7 @@ export async function buildBulkSubmissionCompletion(
       const zenodoUrl = poster
         ? (zenodoRecordUrlForPoster(poster, zenodoBase) ?? null)
         : null;
+      const figshareUrl = figsharePublishedUrl(poster?.figshareDeposition);
       const discoverUrl =
         poster?.status === "published"
           ? postersScienceDiscoverUrl(rootPosterId, siteEnv)
@@ -293,6 +299,7 @@ export async function buildBulkSubmissionCompletion(
       const doi =
         poster?.posterMetadata?.doi?.trim() ||
         poster?.zenodoDepositions?.lastPublishedZenodoDoi?.trim() ||
+        poster?.figshareDeposition?.lastPublishedDoi?.trim() ||
         null;
 
       const filesEmbargoUntil = poster
@@ -306,6 +313,7 @@ export async function buildBulkSubmissionCompletion(
         fileName: entry.fileName,
         doi,
         zenodoUrl,
+        figshareUrl,
         discoverUrl,
         filesEmbargoUntil,
         filesEmbargoActive: isZenodoFileEmbargoActive(filesEmbargoUntil),
