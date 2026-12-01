@@ -107,7 +107,6 @@ useSeoMeta({
   <DashboardPage
     title="Share Posters in bulk"
     :breadcrumb="[{ label: 'Share Posters', to: '/share' }]"
-    description="Import multiple poster files with license metadata."
   >
     <div class="mx-auto w-full max-w-screen-xl">
       <ConferenceBulkImport

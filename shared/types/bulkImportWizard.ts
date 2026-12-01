@@ -21,7 +21,7 @@ export const BULK_IMPORT_WIZARD_STEPS: BulkImportWizardStepDefinition[] = [
   {
     id: "upload",
     label: "Posters",
-    task: "Name your batch, then drag and drop or import all of your posters. The name appears in your dashboard so you can return to the batch later.",
+    task: "Name your batch, then drag and drop or import all of your posters. If you have a worksheet from your conference platform, you can add it after uploading your posters.",
   },
   {
     id: "conference",

@@ -1095,12 +1095,10 @@ onBeforeUnmount(cancelRecheck);
           </span>
 
           <span class="text-muted mt-1 block">
-            Choose your platform to fill in poster details from its worksheets.
-            If your platform isn't listed but you have worksheets with details
-            about your posters, such as titles, authors or abstracts, choose
-            Other platform to send them to us and we'll help you use them. You
-            can also skip this step, and we'll use the details from your
-            posters.
+            If you have a worksheet from a conference platform, choose the
+            platform to fill in your poster details from it. If yours isn't
+            listed, choose Other platform and we'll help. No worksheet? Skip
+            this step.
           </span>
         </legend>
 

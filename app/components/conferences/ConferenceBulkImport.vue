@@ -2448,6 +2448,7 @@ async function startImport() {
             <UFormField
               label="Batch name"
               name="importName"
+              description="Give your bulk posters upload a name that you will recognize on your dashboard."
               required
               :hint="`${BULK_IMPORT_NAME_MIN_LENGTH}–${BULK_IMPORT_NAME_MAX_LENGTH} characters`"
             >
