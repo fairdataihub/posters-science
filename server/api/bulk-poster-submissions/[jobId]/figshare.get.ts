@@ -43,15 +43,30 @@ export default defineEventHandler(async (event) => {
           status: true,
           publicUrl: true,
           lastPublishedDoi: true,
+          updated: true,
         },
       },
       zenodoDepositions: { select: { status: true } },
     },
   });
 
-  // One license for the whole batch, chosen in the license step.
+  // One license for the whole batch, chosen in the license step. A run saves
+  // the license it used on each poster it finishes, and a failed new item
+  // leaves no deposition behind. So once a run has finished some posters,
+  // their license wins, and a retry after a reload keeps the batch on it.
+  const [licenseUsedOnFigshare] = posters
+    .flatMap((poster) => {
+      const license = poster.posterMetadata?.license?.trim();
+      const deposition = poster.figshareDeposition;
+
+      return license && deposition
+        ? [{ license, updated: deposition.updated }]
+        : [];
+    })
+    .sort((a, b) => b.updated.getTime() - a.updated.getTime());
   const summary = (job.submissionSummary ?? {}) as BulkImportSubmissionSummary;
   const batchLicense =
+    licenseUsedOnFigshare?.license ||
     summary.uniformLicense?.trim() ||
     posters.find((poster) => poster.posterMetadata?.license?.trim())
       ?.posterMetadata?.license ||
