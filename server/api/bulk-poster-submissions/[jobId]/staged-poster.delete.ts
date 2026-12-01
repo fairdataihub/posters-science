@@ -4,6 +4,7 @@ import {
   removePostersFromBulkImportJob,
 } from "~~/server/utils/bulkImportRemovePoster";
 import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPosterSubmissionJobs";
+import prisma from "~~/server/utils/prisma";
 
 /**
  * Remove one poster from a batch: a staged file by filePath, or a draft
@@ -37,8 +38,20 @@ export default defineEventHandler(async (event) => {
     const created =
       (job?.submissionSummary as BulkImportSubmissionSummary | null)
         ?.createdPosters ?? [];
+    if (!job) {
+      throw createError({
+        statusCode: 404,
+        statusMessage: "Bulk import not found",
+      });
+    }
     // Only a draft this batch created; never another of the user's drafts.
-    if (!job || !created.some((entry) => entry.posterId === posterId)) {
+    if (!created.some((entry) => entry.posterId === posterId)) {
+      // Already gone (a retry after a lost response): removal is done.
+      const owned = await prisma.poster.findFirst({
+        where: { id: posterId, userId: session.user.id },
+        select: { id: true },
+      });
+      if (!owned) return { job, alreadyRemoved: true };
       throw createError({
         statusCode: 404,
         statusMessage: "Poster not found in this import",

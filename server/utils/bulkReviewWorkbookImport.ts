@@ -33,6 +33,10 @@ import {
 } from "~~/app/utils/poster_schema";
 import { conferenceYearFromStartDate } from "#shared/types/bulkImportConference";
 import prisma from "~~/server/utils/prisma";
+import {
+  MAX_SUBMISSION_ABSTRACT_CHARS,
+  submissionAbstractTooLongMessage,
+} from "#shared/utils/submissionAbstract";
 import { posterIdsFromBulkSubmissionSummary } from "~~/server/utils/bulkImportDashboard";
 
 type RowValues = Record<string, string>;
@@ -100,6 +104,29 @@ function findWorksheet(
 
 function cellText(value: ExcelJS.CellValue | null | undefined): string {
   return bulkReviewWorkbookCellText(value);
+}
+
+/**
+ * The strict form caps the submission abstract, so an over-limit one is
+ * rejected here instead of saved (the grid checks too, but callers can skip it).
+ */
+function checkSubmissionAbstractLength(
+  sheetName: string,
+  values: RowValues,
+  posterId: number,
+  rowNumber: number,
+  issues: BulkImportValidationIssue[],
+) {
+  if (sheetName !== BULK_REVIEW_WORKBOOK_SHEET_ADDITIONAL) return;
+  const length = (values.submission_abstract ?? "").trim().length;
+  if (length <= MAX_SUBMISSION_ABSTRACT_CHARS) return;
+  issues.push({
+    code: "submission_abstract_too_long",
+    message: `Poster ${posterId}: ${submissionAbstractTooLongMessage(length)}`,
+    severity: "error",
+    rowNumber,
+    field: "submission_abstract",
+  });
 }
 
 function parsePosterId(raw: string, issues: BulkImportValidationIssue[], rowNumber: number) {
@@ -436,6 +463,13 @@ function parseWorkbookSheets(
 
       const patch = patchFor(posterId);
 
+      checkSubmissionAbstractLength(
+        sheetDef.name,
+        values,
+        posterId,
+        rowNumber,
+        issues,
+      );
       ingestSheetRow(sheetDef.name, values, patch);
     }
   }
@@ -1100,7 +1134,7 @@ async function applyPatchToPoster(
   posterId: number,
   patch: PosterImportPatch,
   prefetched?: PosterWithMetadata | null,
-): Promise<void> {
+): Promise<boolean> {
   const poster =
     prefetched !== undefined
       ? prefetched
@@ -1109,7 +1143,7 @@ async function applyPatchToPoster(
           include: { posterMetadata: true },
         });
 
-  if (!poster?.posterMetadata) return;
+  if (!poster?.posterMetadata) return false;
 
   const meta = poster.posterMetadata;
   const data: Prisma.PosterMetadataUpdateInput = {};
@@ -1285,18 +1319,26 @@ async function applyPatchToPoster(
   }
 
   if (Object.keys(data).length === 0 && Object.keys(posterUpdate).length === 0) {
-    return;
+    return true;
   }
 
-  await prisma.poster.update({
-    where: { id: posterId },
-    data: {
-      ...posterUpdate,
-      ...(Object.keys(data).length > 0 && {
-        posterMetadata: { update: data },
-      }),
-    },
-  });
+  try {
+    await prisma.poster.update({
+      where: { id: posterId },
+      data: {
+        ...posterUpdate,
+        ...(Object.keys(data).length > 0 && {
+          posterMetadata: { update: data },
+        }),
+      },
+    });
+  } catch (error) {
+    // Removed from the batch while this save ran: nothing left to update.
+    if ((error as { code?: string })?.code === "P2025") return false;
+    throw error;
+  }
+
+  return true;
 }
 
 async function applyBulkReviewPatches(
@@ -1340,12 +1382,17 @@ async function applyBulkReviewPatches(
   const SAVE_CONCURRENCY = 8;
   for (let i = 0; i < work.length; i += SAVE_CONCURRENCY) {
     const chunk = work.slice(i, i + SAVE_CONCURRENCY);
-    await Promise.all(
+    const applied = await Promise.all(
       chunk.map(({ posterId, patch }) =>
         applyPatchToPoster(userId, posterId, patch, posterById.get(posterId) ?? null),
       ),
     );
-    updatedPosterIds.push(...chunk.map((item) => item.posterId));
+    // A poster removed before or during the save is skipped, not failed.
+    updatedPosterIds.push(
+      ...chunk
+        .filter((_, index) => applied[index])
+        .map((item) => item.posterId),
+    );
   }
 
   if (updatedPosterIds.length === 0 && !issues.some((i) => i.severity === "error")) {
@@ -1471,6 +1518,13 @@ export async function importBulkReviewGridRows(
         });
         return;
       }
+      checkSubmissionAbstractLength(
+        sheetDef.name,
+        values,
+        posterId,
+        rowNumber,
+        issues,
+      );
       ingestSheetRow(sheetDef.name, values, patchFor(posterId));
     });
   }

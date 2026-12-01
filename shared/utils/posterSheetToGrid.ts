@@ -51,11 +51,13 @@ function norm(value: string | undefined): string {
     .trim();
 }
 
+/**
+ * Given and family name as one string of words. Word breaks are kept, so a
+ * different split of the same words matches but run-together names don't
+ * ("Ann Marie | Lee" is not "Anna | Rie Lee").
+ */
 function fullName(row: BulkReviewGridRow): string {
-  return norm(`${row.given_name ?? ""} ${row.family_name ?? ""}`).replace(
-    / /g,
-    "",
-  );
+  return norm(`${row.given_name ?? ""} ${row.family_name ?? ""}`);
 }
 
 function samePerson(a: BulkReviewGridRow, b: BulkReviewGridRow): boolean {
