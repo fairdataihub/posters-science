@@ -32,6 +32,12 @@ const emit = defineEmits<{
 
 const toast = useToast();
 
+const { user: sessionUser } = useUserSession();
+// The run's last request emails this address (once per batch).
+const completionEmailAddress = computed(
+  () => sessionUser.value?.emailAddress || "",
+);
+
 const {
   data: status,
   pending: statusPending,
@@ -406,6 +412,23 @@ async function publishAll() {
                 : "Publish all to Figshare"
             }}
           </UButton>
+
+          <p
+            v-if="
+              publishing && completionEmailAddress && !status.publishEmailSent
+            "
+            class="text-muted mt-2 flex items-start gap-1.5 text-sm"
+          >
+            <UIcon name="i-lucide-mail" class="mt-0.5 size-4 shrink-0" />
+
+            <span>
+              We'll email you at
+              <span class="text-highlighted font-medium">{{
+                completionEmailAddress
+              }}</span>
+              once publishing to Figshare is complete.
+            </span>
+          </p>
         </div>
 
         <UAlert
