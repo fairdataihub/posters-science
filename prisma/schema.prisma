@@ -658,6 +658,11 @@ model BulkSubmission {
   // The email the organizer confirmed we should use about the worksheets.
   worksheetHoldEmail    String?
 
+  // Set once the organizer was emailed that a bulk Figshare publish run
+  // finished (its last poster, or a poster that stopped it). Null means no
+  // email has been sent, so each batch is emailed at most once.
+  figsharePublishEmailSentAt DateTime?
+
   error String?
 
   managedConferenceId String?
