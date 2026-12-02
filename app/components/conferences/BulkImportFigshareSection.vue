@@ -138,7 +138,10 @@ async function publishAll() {
 
   window.umami?.track("figshare_bulk_publish_started", trackingData.value);
 
-  for (const row of unpublishedRows.value) {
+  // A copy, since patching a row to published drops it from unpublishedRows.
+  const runRows = [...unpublishedRows.value];
+
+  for (const [index, row] of runRows.entries()) {
     emit("patch", row.itemId, { status: "publishing", error: undefined });
 
     const result = await publishPosterViaFigshareStream({
@@ -146,6 +149,7 @@ async function publishAll() {
       licenseId,
       categoryIds: selectedCategoryIds.value,
       draftReason,
+      bulkRun: { jobId: props.jobId, remaining: runRows.length - index - 1 },
     });
 
     if (!result.success) {

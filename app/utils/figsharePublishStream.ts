@@ -18,6 +18,12 @@ export type FigsharePublishRequest = {
    * even if an admin picked Live after the form loaded.
    */
   draftReason: FigshareDraftReason | null;
+  /**
+   * Set by the bulk upload's Publish all: the batch, and how many posters the
+   * run still has after this one. The server emails the organizer when the
+   * run's last request ends.
+   */
+  bulkRun?: { jobId: string; remaining: number };
 };
 
 export type FigsharePublishData = {
@@ -51,6 +57,8 @@ export async function publishPosterViaFigshareStream(
         licenseId: body.licenseId,
         categoryIds: body.categoryIds,
         draftReason: body.draftReason,
+        bulkJobId: body.bulkRun?.jobId,
+        bulkRunRemaining: body.bulkRun?.remaining,
       }),
     });
   } catch (error) {
