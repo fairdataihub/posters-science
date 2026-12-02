@@ -664,6 +664,7 @@ const figshareRows = computed<FigshareBulkRow[]>(() =>
       posterId: row.item.posterId!,
       title: row.title,
       status: row.status,
+      figshareDraftUrl: row.figshareDraftUrl,
     })),
 );
 

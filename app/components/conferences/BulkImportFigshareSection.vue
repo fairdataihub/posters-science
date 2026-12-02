@@ -115,6 +115,30 @@ const publishing = ref(false);
 const stoppedEarly = ref(false);
 const draftsCreated = ref(0);
 
+// A draft-only run's link to each private draft comes back with the run. After
+// a reload, take it from the stored Figshare item instead. The server only
+// sends it while the site makes private drafts.
+watch(
+  [postersById, () => props.rows],
+  () => {
+    if (publishing.value) return;
+
+    for (const row of props.rows) {
+      const privateUrl = postersById.value.get(row.posterId)?.figshare
+        ?.privateUrl;
+
+      if (
+        privateUrl &&
+        row.status === "ready" &&
+        row.figshareDraftUrl !== privateUrl
+      ) {
+        emit("patch", row.itemId, { figshareDraftUrl: privateUrl });
+      }
+    }
+  },
+  { immediate: true },
+);
+
 const readyToPublish = computed(
   () =>
     !!status.value?.connected &&

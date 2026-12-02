@@ -70,6 +70,11 @@ export type FigshareBulkPosterState = {
     status: string;
     url: string | null;
     doi: string | null;
+    /**
+     * The item's private page while it is a draft and the site only makes
+     * private drafts, so the row can link to it after a reload. Null otherwise.
+     */
+    privateUrl: string | null;
   } | null;
   /** What the poster's metadata still lacks for Figshare. */
   missing: string[];
@@ -93,6 +98,8 @@ export type FigshareBulkRow = {
   posterId: number;
   title: string;
   status: "ready" | "publishing" | "published" | "failed" | "skipped";
+  /** The private draft a draft-only run left, if any. */
+  figshareDraftUrl?: string;
 };
 
 /** What the bulk Figshare section changes on a row while publishing. */

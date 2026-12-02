@@ -8,6 +8,12 @@ import type {
 } from "~~/server/utils/figshareClient";
 import { posterIdsFromBulkSubmissionSummary } from "~~/server/utils/bulkImportDashboard";
 
+// draft-new: a new item not published yet. draft: an existing item being
+// updated. Either way only the owner can open it, on its private page.
+function isFigshareDraftStatus(status: string) {
+  return status === "draft-new" || status === "draft";
+}
+
 export default defineEventHandler(async (event) => {
   const session = await requireDbUserSession(event);
   const userId = session.user.id;
@@ -87,6 +93,14 @@ export default defineEventHandler(async (event) => {
             status: poster.figshareDeposition.status,
             url: poster.figshareDeposition.publicUrl,
             doi: poster.figshareDeposition.lastPublishedDoi,
+            // Only while runs make private drafts (any site but production,
+            // or Figshare set to drafts only), so live publishing is
+            // unchanged.
+            privateUrl:
+              site.draftOnly &&
+              isFigshareDraftStatus(poster.figshareDeposition.status)
+                ? `${figshareWebEndpoint()}/account/articles/${poster.figshareDeposition.articleId}`
+                : null,
           }
         : null,
       missing: figshareMissingDetails(poster),
