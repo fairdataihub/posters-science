@@ -144,6 +144,9 @@ const holdNote = computed(() => {
   if (hold.kind === "unsupported_platform") {
     return `We'll email you about ${hold.platform || "your platform"} within 7 days`;
   }
+  if (hold.kind === "data_review") {
+    return "We're reviewing your poster data and will email you within 7 days";
+  }
 
   return "We're looking into issues with your worksheet";
 });
@@ -202,7 +205,7 @@ function continueImport() {
          whose one-line titles would otherwise widen it past a phone's
          screen. -->
     <div
-      class="flex h-37.5 gap-8 max-md:h-auto max-md:flex-col max-md:gap-0 md:items-stretch"
+      class="flex min-h-37.5 gap-8 max-md:min-h-0 max-md:flex-col max-md:gap-0 md:items-stretch"
     >
       <div
         class="max-md:border-default h-full w-[150px] shrink-0 overflow-hidden max-md:h-44 max-md:w-full max-md:border-b"
@@ -276,11 +279,12 @@ function continueImport() {
 
             <p
               v-if="holdNote"
-              class="flex min-w-0 items-center gap-1.5 text-sm text-amber-700 dark:text-amber-300"
+              class="flex min-w-0 items-start gap-1.5 text-sm text-amber-700 dark:text-amber-300"
             >
-              <UIcon name="i-lucide-lock" class="size-3.5 shrink-0" />
+              <UIcon name="i-lucide-lock" class="mt-0.5 size-3.5 shrink-0" />
 
-              <span class="truncate" :title="holdNote">{{ holdNote }}</span>
+              <!-- Wraps: the platform name in it is the organizer's own text. -->
+              <span class="min-w-0 [overflow-wrap:anywhere]">{{ holdNote }}</span>
             </p>
           </div>
         </div>

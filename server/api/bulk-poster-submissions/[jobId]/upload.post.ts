@@ -12,6 +12,7 @@ import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPoster
 import { posterTitleFromFileName } from "~~/server/utils/bulkImportSubmit";
 import { deleteUserDraftPoster } from "~~/server/utils/deleteUserDraftPoster";
 import prisma from "~~/server/utils/prisma";
+import { assertPosterDataUnlocked } from "~~/server/utils/bulkWorksheetHold";
 
 async function putOnBunny(input: {
   bunnyPrivateStorage: string;
@@ -106,6 +107,8 @@ export default defineEventHandler(async (event) => {
       statusMessage: "Bulk import not found",
     });
   }
+  // New posters couldn't start extraction while held, so refuse them here.
+  await assertPosterDataUnlocked(jobId);
 
   const folderExtension = bulkImportFolderExtension(siteEnv);
   const uploadedAt = new Date().toISOString();

@@ -1,4 +1,5 @@
 import { readMultipartFormData } from "h3";
+import { assertPosterDataUnlocked } from "~~/server/utils/bulkWorksheetHold";
 import { importBulkReviewWorkbookFromBuffer } from "~~/server/utils/bulkReviewWorkbookImport";
 import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPosterSubmissionJobs";
 
@@ -24,6 +25,7 @@ export default defineEventHandler(async (event) => {
       statusMessage: "Bulk import not found",
     });
   }
+  await assertPosterDataUnlocked(jobId);
 
   const formData = await readMultipartFormData(event);
   const filePart = formData?.find(

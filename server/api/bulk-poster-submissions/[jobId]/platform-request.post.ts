@@ -8,6 +8,7 @@ import {
 } from "~~/server/utils/bulkImportBunnyPaths";
 import prisma from "~~/server/utils/prisma";
 import { requirePosterSheetJob } from "~~/server/utils/bulkPosterSheetPending";
+import { assertNotHeld } from "~~/server/utils/bulkWorksheetHold";
 import { postToSlack, slackText } from "~~/server/utils/slackText";
 
 /**
@@ -19,16 +20,7 @@ import { postToSlack, slackText } from "~~/server/utils/slackText";
 export default defineEventHandler(
   async (event): Promise<{ heldAt: string }> => {
     const job = await requirePosterSheetJob(event);
-    const current = await prisma.bulkSubmission.findUnique({
-      where: { id: job.id },
-      select: { worksheetHeldAt: true },
-    });
-    if (current?.worksheetHeldAt) {
-      throw createError({
-        statusCode: 409,
-        statusMessage: "We already have your worksheet for this batch",
-      });
-    }
+    await assertNotHeld(job.id);
     const { user } = await requireUserSession(event);
     const parts = (await readMultipartFormData(event)) ?? [];
 
@@ -146,7 +138,7 @@ export default defineEventHandler(
       .toISOString()
       .slice(0, 10);
     const name = `${user.givenName ?? ""} ${user.familyName ?? ""}`.trim();
-    // Short on purpose: the files and details are in Admin > Worksheet holds.
+    // Short on purpose: the files and details are in Admin > Submission holds.
     const text = [
       `*${fromOtherPlatform ? "Worksheet from another platform" : "Worksheet refused"}* · reply by ${due}`,
       `${fromOtherPlatform ? "Platform" : "Format"}: ${slackText(platform || "Not given")}`,
@@ -158,7 +150,7 @@ export default defineEventHandler(
       .join("\n");
 
     // Ping the team. A failed post is logged, not shown: the hold is still
-    // saved and listed in Admin > Worksheet holds.
+    // saved and listed in Admin > Submission holds.
     const posted = await postToSlack(config.slackWebhookUrl, text);
 
     const heldAt = new Date();

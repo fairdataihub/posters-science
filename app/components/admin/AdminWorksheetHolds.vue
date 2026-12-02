@@ -5,8 +5,10 @@ import { parseApiError } from "~/utils/apiError";
 import type { WorksheetHoldReason } from "#shared/types/bulkWorksheetHold";
 
 /**
- * Batches waiting on us: an unsupported platform or a refused worksheet
- * holds the whole batch on step 1.
+ * Batches waiting on us. An unsupported platform or a refused worksheet holds
+ * the whole batch on step 1; a poster data review (the organizer contacted us
+ * from the Review Posters spreadsheet) holds it on step 5 with its poster data
+ * locked. Releasing a hold unlocks the batch.
  */
 type HoldKind = WorksheetHoldReason;
 
@@ -50,6 +52,12 @@ const KINDS: Record<
     icon: "i-lucide-file-warning",
     todo: "Fix the worksheet (or the reader), then release. Whole batch waits on step 1.",
   },
+  data_review: {
+    label: "Poster data review",
+    color: "warning",
+    icon: "i-lucide-message-circle-question",
+    todo: "Review what they said is missing, fix their draft, then release. Batch waits on Review Posters (step 5) with its poster data locked.",
+  },
 };
 
 const toast = useToast();
@@ -80,6 +88,15 @@ function dueDate(heldAt: string) {
   ).toLocaleDateString();
 }
 
+/** A poster data review's message, read in full. */
+const messageTarget = ref<WorksheetHold | null>(null);
+const messageOpen = computed({
+  get: () => messageTarget.value !== null,
+  set: (open) => {
+    if (!open) messageTarget.value = null;
+  },
+});
+
 const releaseTarget = ref<WorksheetHold | null>(null);
 const releaseOpen = computed({
   get: () => releaseTarget.value !== null,
@@ -106,7 +123,9 @@ async function confirmRelease() {
       description:
         hold.kind === "unsupported_platform"
           ? `${hold.name} can continue. Email ${hold.contactEmail} whether their platform is supported now.`
-          : `${hold.name} can continue. Email ${hold.contactEmail} what's ready.`,
+          : hold.kind === "data_review"
+            ? `${hold.name} is unlocked. Email ${hold.contactEmail} what you changed.`
+            : `${hold.name} can continue. Email ${hold.contactEmail} what's ready.`,
       color: "success",
       icon: "i-heroicons-check-circle",
     });
@@ -143,8 +162,9 @@ async function confirmRelease() {
     </div>
 
     <p class="text-muted text-sm">
-      Batches waiting on us, oldest first. Download the files, look into it,
-      email the organizer, then release the hold.
+      Batches waiting on us, oldest first. Look into each one (download the
+      worksheet files, or read the organizer's message), email the organizer,
+      then release the hold.
     </p>
 
     <UiSpinner :loading="status === 'pending'" overlay subtle>
@@ -165,7 +185,7 @@ async function confirmRelease() {
 
           <template #batch-cell="{ row }">
             <span
-              class="mx-auto line-clamp-3 block max-w-60 text-sm font-medium [overflow-wrap:anywhere]"
+              class="mx-auto block max-w-60 text-sm font-medium [overflow-wrap:anywhere]"
               :title="row.original.name"
             >
               {{ row.original.name }}
@@ -202,7 +222,7 @@ async function confirmRelease() {
               v-if="
                 row.original.contactEmail !== row.original.user.emailAddress
               "
-              class="mx-auto block max-w-56 truncate text-xs"
+              class="mx-auto block max-w-56 text-xs [overflow-wrap:anywhere]"
               :title="`Reach at ${row.original.contactEmail}`"
             >
               Reach at {{ row.original.contactEmail }}
@@ -236,9 +256,30 @@ async function confirmRelease() {
               :title="KINDS[row.original.kind].todo"
             />
 
+            <template
+              v-if="
+                row.original.kind === 'data_review' && row.original.problems[0]
+              "
+            >
+              <p
+                class="text-muted mx-auto mt-1 line-clamp-4 max-w-64 text-left text-xs [overflow-wrap:anywhere] whitespace-pre-line"
+              >
+                “{{ row.original.problems[0] }}”
+              </p>
+
+              <UButton
+                size="xs"
+                variant="link"
+                color="neutral"
+                label="Read full message"
+                class="px-0"
+                @click="messageTarget = row.original"
+              />
+            </template>
+
             <span
               v-if="row.original.platform"
-              class="text-muted mx-auto mt-1 line-clamp-2 block max-w-48 text-xs [overflow-wrap:anywhere]"
+              class="text-muted mx-auto mt-1 block max-w-48 text-xs [overflow-wrap:anywhere]"
               :title="row.original.platform"
             >
               {{
@@ -278,13 +319,32 @@ async function confirmRelease() {
     </UiSpinner>
 
     <UModal
+      v-model:open="messageOpen"
+      title="Poster data review"
+      :description="
+        messageTarget
+          ? `From ${messageTarget.contactEmail} about ${messageTarget.name}`
+          : ''
+      "
+      :ui="{ description: '[overflow-wrap:anywhere]' }"
+    >
+      <template #body>
+        <p class="text-sm [overflow-wrap:anywhere] whitespace-pre-line">
+          {{ messageTarget?.problems[0] }}
+        </p>
+      </template>
+    </UModal>
+
+    <UModal
       v-model:open="releaseOpen"
       title="Release hold"
       :ui="{ description: '[overflow-wrap:anywhere]' }"
       :description="
-        releaseTarget
-          ? `${releaseTarget.name} can leave the first step again, and its worksheet can be added again. The app doesn't email the organizer.`
-          : ''
+        !releaseTarget
+          ? ''
+          : releaseTarget.kind === 'data_review'
+            ? `${releaseTarget.name}'s poster data unlocks, and it can continue past Review Posters. The app doesn't email the organizer.`
+            : `${releaseTarget.name} can leave the first step again, and its worksheet can be added again. The app doesn't email the organizer.`
       "
     >
       <template #body>
@@ -300,11 +360,25 @@ async function confirmRelease() {
             not, that they can continue without a worksheet.
           </template>
 
+          <template v-else-if="releaseTarget?.kind === 'data_review'">
+            what you changed in their poster data, and that they can check it
+            and continue.
+          </template>
+
           <template v-else>
             that their worksheet is fixed: send the fixed file, or say what to
             change, and they add it again.
           </template>
         </p>
+
+        <blockquote
+          v-if="
+            releaseTarget?.kind === 'data_review' && releaseTarget.problems[0]
+          "
+          class="border-default text-muted mt-3 max-h-48 overflow-y-auto border-l-2 pl-3 text-sm [overflow-wrap:anywhere] whitespace-pre-line"
+        >
+          {{ releaseTarget.problems[0] }}
+        </blockquote>
       </template>
 
       <template #footer="{ close }">

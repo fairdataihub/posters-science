@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertPosterDataUnlocked } from "~~/server/utils/bulkWorksheetHold";
 import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPosterSubmissionJobs";
 import { importBulkReviewGridRows } from "~~/server/utils/bulkReviewWorkbookImport";
 import { updateStoredPosterSheet } from "~~/server/utils/bulkPosterSheetPending";
@@ -36,6 +37,7 @@ export default defineEventHandler(async (event) => {
       statusMessage: "Bulk import not found",
     });
   }
+  await assertPosterDataUnlocked(jobId);
 
   const parsed = await readValidatedBody(event, (b) => bodySchema.safeParse(b));
   if (!parsed.success) {

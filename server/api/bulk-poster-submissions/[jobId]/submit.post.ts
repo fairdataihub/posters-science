@@ -1,5 +1,5 @@
 import { submitBulkPosterSubmissionJob } from "~~/server/utils/bulkImportSubmit";
-import { assertWorksheetNotHeld } from "~~/server/utils/bulkWorksheetHold";
+import { assertNotHeld } from "~~/server/utils/bulkWorksheetHold";
 
 export default defineEventHandler(async (event) => {
   const session = await requireDbUserSession(event);
@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // A held batch can't start extraction until its worksheet is released.
-  await assertWorksheetNotHeld(jobId);
+  await assertNotHeld(jobId);
 
   return await submitBulkPosterSubmissionJob(session.user.id, jobId);
 });

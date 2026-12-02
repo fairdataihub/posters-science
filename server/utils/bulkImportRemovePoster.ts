@@ -8,6 +8,7 @@ import {
 } from "~~/server/utils/bulkImportBunnyPaths";
 import { deleteBunnyPosterObjectFolder } from "~~/server/utils/bulkImportBunnyDelete";
 import { deleteUserDraftPoster } from "~~/server/utils/deleteUserDraftPoster";
+import { assertPosterDataUnlocked } from "~~/server/utils/bulkWorksheetHold";
 import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPosterSubmissionJobs";
 import prisma from "~~/server/utils/prisma";
 
@@ -170,6 +171,8 @@ export async function removePostersFromBulkImportJob(
   if (specs.length === 0) {
     return { job, removedCount: 0, removedFileNames: [] };
   }
+  // Every removal path (one poster, all of them, failed extractions).
+  await assertPosterDataUnlocked(jobId);
 
   const summary = (job.submissionSummary ?? {}) as BulkImportSubmissionSummary;
   const created = summary.createdPosters ?? [];

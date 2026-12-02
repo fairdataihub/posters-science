@@ -11,6 +11,12 @@ export const MAX_PENDING_SHEET_BYTES = 25 * 1024 * 1024;
 /** Owner check shared by the pending sheet routes. */
 export async function requirePosterSheetJob(event: H3Event) {
   requireFeature("poster_sheet_mapping", event);
+
+  return requireOwnedBulkJob(event);
+}
+
+/** The signed-in user's batch from the route's jobId, or 404. */
+export async function requireOwnedBulkJob(event: H3Event) {
   const session = await requireDbUserSession(event);
   const jobId = getRouterParam(event, "jobId");
   if (!jobId) {

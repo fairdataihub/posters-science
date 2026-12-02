@@ -1,4 +1,5 @@
 import { readBody } from "h3";
+import { assertPosterDataUnlocked } from "~~/server/utils/bulkWorksheetHold";
 import { applyBulkSubmissionMetadataToPosters } from "~~/server/utils/bulkImportPosterMetadata";
 
 type ApplyBulkMetadataBody = {
@@ -15,6 +16,8 @@ export default defineEventHandler(async (event) => {
       statusMessage: "Job id is required",
     });
   }
+
+  await assertPosterDataUnlocked(jobId);
 
   const body = await readBody<ApplyBulkMetadataBody>(event);
   const posterId =

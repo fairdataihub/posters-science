@@ -19,6 +19,7 @@ import {
   writePendingPosterSheet,
 } from "~/utils/posterSheetPending";
 import WorksheetContactEmail from "~/components/conferences/WorksheetContactEmail.vue";
+import SubmissionHoldNotice from "~/components/conferences/SubmissionHoldNotice.vue";
 
 /**
  * Optional second drop zone on the posters step: the organizer's poster
@@ -263,8 +264,11 @@ onBeforeUnmount(() => {
 const { user: sessionUser } = useUserSession();
 const contactEmail = ref(sessionUser.value?.emailAddress ?? "");
 const contactConfirmed = ref(false);
+/** They read that sending locks the batch (SubmissionHoldNotice). */
+const holdAcknowledged = ref(false);
 const contactReady = computed(
   () =>
+    holdAcknowledged.value &&
     contactConfirmed.value &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.value.trim()),
 );
@@ -580,6 +584,7 @@ function rejectSheet(
   rejectedFiles.value = files;
   sendError.value = null;
   sendPanelOpen.value = false;
+  holdAcknowledged.value = false;
   showAllIssues.value = false;
   sheetFiles.value = before.files;
   result.value = before.result;
@@ -1172,8 +1177,6 @@ onBeforeUnmount(cancelRecheck);
         v-if="choice === 'other' && !confirmedName"
         class="border-default bg-elevated/40 space-y-3 rounded-lg border p-3 text-sm"
       >
-        <p>Your batch stays on this step until we reply.</p>
-
         <form class="space-y-2" @submit.prevent="sendOtherPlatform">
           <UFormField label="Conference platform" required>
             <UInput
@@ -1212,6 +1215,11 @@ onBeforeUnmount(cancelRecheck);
             v-model:email="contactEmail"
             v-model:confirmed="contactConfirmed"
             help="We'll get back to you here within 7 days."
+          />
+
+          <SubmissionHoldNotice
+            v-model:acknowledged="holdAcknowledged"
+            description="Sending your worksheets locks this batch on this step until we've looked into your platform and emailed you, within 7 days."
           />
 
           <UButton
@@ -1563,6 +1571,13 @@ onBeforeUnmount(cancelRecheck);
             v-model:email="contactEmail"
             v-model:confirmed="contactConfirmed"
             help=""
+            class="mt-3"
+          />
+
+          <SubmissionHoldNotice
+            v-if="sendPanelOpen"
+            v-model:acknowledged="holdAcknowledged"
+            description="Sending your worksheet locks this batch on this step until we've looked into it and emailed you, within 7 days."
             class="mt-3"
           />
         </template>

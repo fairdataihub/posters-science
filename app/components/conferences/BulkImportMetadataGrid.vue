@@ -11,6 +11,7 @@ import type {
 } from "#shared/types/bulkReviewMetadataGrid";
 import type { BulkImportValidationIssue } from "#shared/types/bulkImportValidation";
 import type { BulkPosterSubmissionJob } from "#shared/types/bulkPosterSubmissionJob";
+import type { WorksheetHoldStatus } from "#shared/types/bulkWorksheetHold";
 import {
   getBulkReviewMetadataGrid,
   saveBulkReviewMetadataGrid,
@@ -27,6 +28,7 @@ import {
 import { schemeUriForScheme } from "~/utils/poster_schema";
 import IdentifierOrcidSearch from "~/components/identifier/IdentifierOrcidSearch.vue";
 import IdentifierRorSearch from "~/components/identifier/IdentifierRorSearch.vue";
+import BulkImportReviewRequestModal from "~/components/conferences/BulkImportReviewRequestModal.vue";
 import { mergePosterSheetIntoGrid } from "#shared/utils/posterSheetToGrid";
 import {
   MAX_SUBMISSION_ABSTRACT_CHARS,
@@ -1272,7 +1274,7 @@ function posterNameColumnClass(shaded: boolean, merged = false) {
 
 /** Whether a repeatable tab shows the "Add …" row under each poster's rows. */
 const showAddRowUnderPoster = computed(
-  () => Boolean(currentSheet.value?.repeatable) && !props.disabled && !saving.value,
+  () => Boolean(currentSheet.value?.repeatable) && !readOnly.value && !saving.value,
 );
 
 /** The first row of a poster spans its rows plus the "Add …" row below them. */
@@ -1738,8 +1740,99 @@ async function save(): Promise<boolean> {
   }
 }
 
+/* ---------- Contact us about the poster data ---------- */
+
+const reviewRequestOpen = ref(false);
+
+/**
+ * A poster data review hold: the organizer contacted us from this step, so
+ * the batch waits here with its poster data locked until an admin releases it
+ * (Admin > Submission holds). Checked on load and every minute while held,
+ * so a release unlocks the spreadsheet without a reload.
+ */
+const reviewHeldAt = ref<string | null>(null);
+const readOnly = computed(() => props.disabled || reviewHeldAt.value !== null);
+
+async function loadReviewHold() {
+  const jobId = props.bulkJobId;
+  if (!jobId) return;
+  try {
+    const { heldAt } = await $fetch<WorksheetHoldStatus>(
+      `/api/bulk-poster-submissions/${jobId}/review-request`,
+    );
+    if (props.bulkJobId !== jobId) return;
+    const released = reviewHeldAt.value !== null && !heldAt;
+    reviewHeldAt.value = heldAt;
+    if (released) {
+      toast.add({
+        title: "Your poster data is unlocked",
+        description: "We've finished reviewing it. You can edit and continue.",
+        color: "success",
+      });
+      // We may have changed the draft while it was locked.
+      await load({ refresh: true });
+    }
+  } catch {
+    // Not loaded: keep what we have; the server still enforces the hold.
+  }
+}
+
+/** Shown in the spreadsheet and on the step while held. We reply within 7 days. */
+const reviewHoldMessage = computed(() => {
+  if (!reviewHeldAt.value) return "";
+  const replyBy = new Date(
+    new Date(reviewHeldAt.value).getTime() + 7 * 86_400_000,
+  ).toLocaleDateString(undefined, { month: "long", day: "numeric" });
+
+  return `Thanks for telling us what's missing. Your poster data is locked while we review it, and we'll email you by ${replyBy}. You can edit it and continue once we have.`;
+});
+
+watch(() => props.bulkJobId, () => void loadReviewHold(), { immediate: true });
+let reviewHoldTimer: ReturnType<typeof setInterval> | null = null;
+onMounted(() => {
+  reviewHoldTimer = setInterval(() => {
+    if (reviewHeldAt.value) void loadReviewHold();
+  }, 60_000);
+});
+onBeforeUnmount(() => {
+  if (reviewHoldTimer) clearInterval(reviewHoldTimer);
+});
+
+/**
+ * Before moving on to poster previews: ask once whether anything is missing,
+ * which is when organizers find worksheet details that didn't come through.
+ */
+const checkInOpen = ref(false);
+let checkedInJobId: string | null | undefined;
+let checkInResolver: ((proceed: boolean) => void) | null = null;
+
+function askBeforeContinuing(): Promise<boolean> {
+  if (checkedInJobId === props.bulkJobId) return Promise.resolve(true);
+  checkInOpen.value = true;
+
+  return new Promise((resolve) => {
+    checkInResolver = resolve;
+  });
+}
+
+function closeCheckIn(choice: "continue" | "contact" | "dismiss") {
+  checkInOpen.value = false;
+  if (choice === "continue") checkedInJobId = props.bulkJobId;
+  if (choice === "contact") reviewRequestOpen.value = true;
+  checkInResolver?.(choice === "continue");
+  checkInResolver = null;
+}
+
 /** Save pending edits, validate, and optionally let the user continue to poster previews anyway. */
 async function prepareStepTransition(): Promise<boolean> {
+  if (reviewHeldAt.value) {
+    toast.add({
+      title: "We're reviewing your poster data",
+      description: "You can edit and continue once we've emailed you.",
+      color: "warning",
+    });
+    return false;
+  }
   if (!props.bulkJobId || saving.value || !grid.value) return true;
   // A removal is finishing: let it, then try again.
   if (removingPoster.value) return false;
@@ -1780,7 +1873,7 @@ async function prepareStepTransition(): Promise<boolean> {
         });
         emit("saved", savedPosterIds);
       }
-      return true;
+      return await askBeforeContinuing();
     }
 
     if (saveAttempted && savedPosterIds.length > 0) {
@@ -1789,7 +1882,7 @@ async function prepareStepTransition(): Promise<boolean> {
 
     saveIssues.value = issues;
     const choice = await openValidationModal(issues, "continue");
-    return choice === "continue";
+    return choice === "continue" && (await askBeforeContinuing());
   } finally {
     saving.value = false;
   }
@@ -1845,6 +1938,15 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       v-else-if="grid && !fullScreen"
       class="border-default space-y-5 rounded-xl border p-5 sm:p-6"
     >
+      <UAlert
+        v-if="reviewHeldAt"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-lock"
+        title="We're reviewing your poster data"
+        :description="reviewHoldMessage"
+      />
+
       <div class="flex items-start gap-3">
         <span
           class="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl"
@@ -1887,7 +1989,9 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
           color="primary"
           size="lg"
           icon="i-lucide-table-2"
-          label="Open poster spreadsheet"
+          :label="
+            reviewHeldAt ? 'View poster spreadsheet' : 'Open poster spreadsheet'
+          "
           @click="fullScreen = true"
         />
       </div>
@@ -1901,6 +2005,16 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
           save a draft or continue to poster previews.
         </p>
       </div>
+
+      <UAlert
+        v-if="reviewHeldAt"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-lock"
+        title="We're reviewing your poster data"
+        :description="reviewHoldMessage"
+        class="shrink-0"
+      />
 
       <!-- Toolbar -->
       <div class="flex shrink-0 flex-wrap items-center gap-3">
@@ -1916,6 +2030,14 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
         />
 
         <div class="ml-auto flex flex-wrap items-center gap-2">
+          <UButton
+            v-if="bulkJobId && !reviewHeldAt"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-message-circle-question"
+            label="Contact us"
+            @click="reviewRequestOpen = true"
+          />
           <UButton
             color="neutral"
             variant="outline"
@@ -1937,7 +2059,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
             icon="i-lucide-save"
             label="Save draft"
             :loading="saving"
-            :disabled="!dirty || disabled || removingPoster"
+            :disabled="!dirty || readOnly || removingPoster"
             @click="save()"
           />
         </div>
@@ -1993,7 +2115,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
                 variant="outline"
                 icon="i-lucide-plus"
                 :label="`Add ${addRowNoun}`"
-                :disabled="disabled"
+                :disabled="readOnly"
                 @click="addRow(posterFilter)"
               />
               <UDropdownMenu
@@ -2009,16 +2131,22 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
                   icon="i-lucide-plus"
                   trailing-icon="i-lucide-chevron-down"
                   :label="`Add ${addRowNoun} to poster`"
-                  :disabled="disabled"
+                  :disabled="readOnly"
                 />
               </UDropdownMenu>
             </template>
           </div>
         </div>
 
-        <div
+        <fieldset
           class="border-default flex min-h-48 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border"
-          :class="{ 'pointer-events-none opacity-60': disabled || saving }"
+          :class="{
+            'pointer-events-none opacity-60': disabled || saving,
+            // Locked for review: buttons look disabled, cells show they can't be edited.
+            '[&_button]:opacity-40! [&_button,&_select,&_textarea]:cursor-not-allowed':
+              reviewHeldAt,
+          }"
+          :disabled="!!reviewHeldAt"
         >
           <div
             v-show="gridOverflowsX"
@@ -2196,7 +2324,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
             </tbody>
           </table>
           </div>
-        </div>
+        </fieldset>
       </div>
 
       <UAlert
@@ -2431,13 +2559,46 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
               color="primary"
               label="Save draft"
               :loading="saving"
-              :disabled="disabled"
+              :disabled="readOnly"
               @click="saveDraftAndCloseSpreadsheet"
             />
           </div>
         </div>
       </template>
     </UModal>
+
+    <UModal
+      :open="checkInOpen"
+      title="Is anything missing from your poster data?"
+      description="Check the spreadsheet before moving on. If details from your worksheet didn't come through or look wrong, let us know and we'll review your posters."
+      class="max-w-md"
+      @update:open="(open) => !open && closeCheckIn('dismiss')"
+    >
+      <template #footer>
+        <div class="flex w-full flex-wrap justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-message-circle-question"
+            label="Something's missing"
+            @click="closeCheckIn('contact')"
+          />
+          <UButton
+            icon="i-lucide-arrow-right"
+            trailing
+            label="Looks good, continue"
+            @click="closeCheckIn('continue')"
+          />
+        </div>
+      </template>
+    </UModal>
+
+    <BulkImportReviewRequestModal
+      v-if="bulkJobId"
+      v-model:open="reviewRequestOpen"
+      :bulk-job-id="bulkJobId"
+      @sent="reviewHeldAt = $event"
+    />
 
     <UModal
       :open="removePosterTarget !== null"

@@ -104,9 +104,11 @@ export default defineEventHandler(async (event) => {
       : null,
     job.worksheetHeldAt
       ? `Held since ${job.worksheetHeldAt.toISOString()}: ${
-          holdReason(job.worksheetHoldReason) === "unsupported_platform"
-            ? "unsupported platform"
-            : "worksheet problem"
+          {
+            unsupported_platform: "unsupported platform",
+            worksheet_error: "worksheet problem",
+            data_review: "poster data review",
+          }[holdReason(job.worksheetHoldReason)]
         }${job.worksheetHoldPlatform ? ` (${job.worksheetHoldPlatform})` : ""}`
       : null,
     job.worksheetHoldProblems.length && job.worksheetHeldAt

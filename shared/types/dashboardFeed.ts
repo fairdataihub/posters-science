@@ -21,7 +21,7 @@ export type DashboardBulkSubmission = {
   collection?: BulkSubmissionCollectionLink | null;
   /** Set while the batch is on a worksheet hold. */
   hold?: {
-    kind: "unsupported_platform" | "worksheet_error";
+    kind: "unsupported_platform" | "worksheet_error" | "data_review";
     platform: string | null;
   } | null;
 };

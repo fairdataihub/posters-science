@@ -1,6 +1,6 @@
 /**
- * Releases a batch's worksheet hold. The organizer isn't emailed by the
- * app; we email them ourselves.
+ * Releases a batch's submission hold (worksheet or poster data review). The
+ * organizer isn't emailed by the app; we email them ourselves.
  */
 export default defineEventHandler(async (event) => {
   const session = await requireAdminSession(event);

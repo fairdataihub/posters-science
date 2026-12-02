@@ -1,6 +1,6 @@
 import { holdReason } from "~~/server/utils/bulkWorksheetHold";
 
-/** Batches with a worksheet hold, oldest first. */
+/** Batches with a submission hold (worksheet or poster data review), oldest first. */
 export default defineEventHandler(async (event) => {
   await requireAdminSession(event);
   setResponseHeader(event, "Cache-Control", "no-store");

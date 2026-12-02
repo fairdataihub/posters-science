@@ -44,7 +44,7 @@ const tabs = [
     value: "maintenance",
   },
   {
-    label: "Worksheet holds",
+    label: "Submission holds",
     icon: "material-symbols:pending-actions",
     value: "worksheet-holds",
   },
