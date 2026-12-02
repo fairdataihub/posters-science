@@ -1,6 +1,7 @@
 // Publishes a poster to the user's Figshare account, streaming each step to
 // the browser as server-sent events (same shape as /api/release/zenodo).
 import { z } from "zod";
+import { notifyBulkFigsharePublishRunFinished } from "~~/server/utils/bulkFigsharePublishEmail";
 
 const payloadSchema = z.object({
   posterId: z.coerce.number().int().positive(),
@@ -9,6 +10,10 @@ const payloadSchema = z.object({
   // Set when the form showed a private draft run. It can only keep a run a
   // draft, never make it publish.
   draftReason: z.enum(["maintenance", "site"]).nullish(),
+  // Sent by the bulk upload's Publish all: the batch and how many posters the
+  // run still has after this one. The run's last request emails the organizer.
+  bulkJobId: z.string().min(1).max(64).nullish(),
+  bulkRunRemaining: z.number().int().min(0).nullish(),
 });
 
 // One publication per poster at a time, so two tabs cannot both create an
@@ -30,7 +35,14 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const { posterId, licenseId, categoryIds, draftReason } = parsed.data;
+  const {
+    posterId,
+    licenseId,
+    categoryIds,
+    draftReason,
+    bulkJobId,
+    bulkRunRemaining,
+  } = parsed.data;
 
   if (inFlight.has(posterId)) {
     throw createError({
@@ -60,6 +72,8 @@ export default defineEventHandler(async (event) => {
     }
   };
 
+  let succeeded = false;
+
   try {
     const result = await beginFigsharePublication({
       posterId,
@@ -71,6 +85,7 @@ export default defineEventHandler(async (event) => {
     });
 
     if (result.success) {
+      succeeded = true;
       const { draftOnly, draftReason, underReview } = result.data;
 
       logwatch.info({
@@ -125,4 +140,26 @@ export default defineEventHandler(async (event) => {
   }
 
   if (!res.writableEnded) res.end();
+
+  // The browser stops a bulk run at the first failure, so a failure or the
+  // run's last poster ends it. This runs after the response has ended, so the
+  // email still goes out if the tab closed while this poster was publishing.
+  if (bulkJobId && (!succeeded || bulkRunRemaining === 0)) {
+    try {
+      await notifyBulkFigsharePublishRunFinished({
+        userId,
+        jobId: bulkJobId,
+        posterId,
+        failed: !succeeded,
+      });
+    } catch (error) {
+      logwatch.error({
+        action: "bulk.figshare.email",
+        message: `Could not email the organizer about the Figshare run: ${error instanceof Error ? error.message : String(error)}`,
+        userId,
+        jobId: bulkJobId,
+        posterId,
+      });
+    }
+  }
 });
