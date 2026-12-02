@@ -80,6 +80,11 @@ export type FigshareBulkFormStatus = FigshareFormStatus & {
   /** The SPDX license the whole batch uses, from the license step. */
   batchLicense: string | null;
   posters: FigshareBulkPosterState[];
+  /**
+   * The organizer was already emailed about a finished Publish all run. Each
+   * batch is emailed once, so later runs send nothing.
+   */
+  publishEmailSent: boolean;
 };
 
 /** The parts of a bulk publish step row the Figshare section reads. */

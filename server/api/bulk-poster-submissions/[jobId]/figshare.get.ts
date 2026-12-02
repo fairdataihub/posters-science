@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
 
   const job = await prisma.bulkSubmission.findFirst({
     where: { id: jobId, userId },
-    select: { submissionSummary: true },
+    select: { submissionSummary: true, figsharePublishEmailSentAt: true },
   });
 
   if (!job) {
@@ -76,6 +76,7 @@ export default defineEventHandler(async (event) => {
   const base = {
     ...site,
     batchLicense,
+    publishEmailSent: !!job.figsharePublishEmailSentAt,
     posters: posters.map((poster) => ({
       posterId: poster.id,
       published: poster.status === "published",
