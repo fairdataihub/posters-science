@@ -30,6 +30,8 @@ const props = defineProps<{
   deletedCount: number;
   /** Names batch cards and their poster contents separately. */
   resultSummary: string;
+  /** The feed is still loading: the summary shows a placeholder. */
+  loading?: boolean;
   searching?: boolean;
 }>();
 
@@ -200,7 +202,9 @@ const activeBadges = computed(() => {
       </template>
 
       <div class="flex grow items-center justify-between gap-3">
-        <p class="text-muted text-sm" aria-live="polite">
+        <USkeleton v-if="loading" class="h-5 w-48" />
+
+        <p v-else class="text-muted text-sm" aria-live="polite">
           {{ resultLabel }}
         </p>
 

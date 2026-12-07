@@ -144,6 +144,16 @@ const activeBulkManagedPosterIds = ref<number[]>([]);
 const activeBulkManagedPosterIdSet = computed(
   () => new Set(activeBulkManagedPosterIds.value),
 );
+
+// Lazy in the browser, so the page and its skeleton show at once on
+// navigation instead of waiting for the feed. The server waits for it, so
+// the first page load arrives filled in.
+const dashboardFeed = useFetch<DashboardPosterFeedResponse>("/api/poster", {
+  lazy: true,
+});
+if (import.meta.server) await dashboardFeed;
+const { data, error, refresh } = dashboardFeed;
+const feedLoading = computed(() => !data.value && !error.value);
 // The view shown when the URL names none: Published when nothing is in
 // progress. Set once the feed loads, below.
 const defaultDashboardView = ref<DashboardView>("in-progress");
@@ -247,8 +257,10 @@ const inProgressFilterOptions = computed((): InProgressFilterOption[] => {
     },
   ];
 
+  // While the feed loads, keep every kind so the dropdown shows at once.
   return options.filter(
     (option) =>
+      feedLoading.value ||
       option.value === "all" ||
       option.count > 0 ||
       (activeDashboardTab.value === "in-progress" &&
@@ -389,25 +401,29 @@ const publishedFilterOptions = computed((): PublishedFilterOption[] => {
   ];
 
   // Availability depends on the account's content, never the current search.
-  return options
-    .map((option) => ({
-      ...option,
-      count: posters.value.filter(
-        (poster) =>
-          poster.status === "published" &&
-          poster.isLatestPublished &&
-          publishedFilterTests[option.value](poster),
-      ).length,
-    }))
-    .filter(
-      (option) =>
-        option.value === "all" ||
-        option.count > 0 ||
-        (option.value === "bulk" &&
-          completedBulkSubmissions.value.length > 0) ||
-        (activeDashboardTab.value === "published" &&
-          option.value === publishedFilter.value),
-    );
+  return (
+    options
+      .map((option) => ({
+        ...option,
+        count: posters.value.filter(
+          (poster) =>
+            poster.status === "published" &&
+            poster.isLatestPublished &&
+            publishedFilterTests[option.value](poster),
+        ).length,
+      }))
+      // While the feed loads, keep every kind so the dropdown shows at once.
+      .filter(
+        (option) =>
+          feedLoading.value ||
+          option.value === "all" ||
+          option.count > 0 ||
+          (option.value === "bulk" &&
+            completedBulkSubmissions.value.length > 0) ||
+          (activeDashboardTab.value === "published" &&
+            option.value === publishedFilter.value),
+      )
+  );
 });
 
 const kindPublishedPosters = computed(() =>
@@ -992,16 +1008,6 @@ function showMorePublishedVersions(poster: Poster) {
       shownPublishedVersions(poster).length + PUBLISHED_VERSION_ROWS_MORE,
   };
 }
-
-// Lazy in the browser, so the page and its skeleton show at once on
-// navigation instead of waiting for the feed. The server waits for it, so
-// the first page load arrives filled in.
-const dashboardFeed = useFetch<DashboardPosterFeedResponse>("/api/poster", {
-  lazy: true,
-});
-if (import.meta.server) await dashboardFeed;
-const { data, error, refresh } = dashboardFeed;
-const feedLoading = computed(() => !data.value && !error.value);
 
 // How many cards each view showed last time, so the loading skeleton draws
 // the same number. Kept in this browser only; 4 until a view has loaded once.
@@ -2712,7 +2718,8 @@ function posterMenuItems(poster: Poster) {
       <DashboardInProgressToolbar
         v-if="
           activeDashboardTab === 'in-progress' &&
-          (inProgressDashboardItems.length > 0 ||
+          ((feedLoading && skeletonCount > 0) ||
+            inProgressDashboardItems.length > 0 ||
             inProgressSearch ||
             batchStatuses.length ||
             inProgressFilter !== 'all')
@@ -2723,10 +2730,16 @@ function posterMenuItems(poster: Poster) {
         :kinds="inProgressFilterOptions"
         :result-summary="activeResultSummary"
         :has-batches="bulkSubmissions.length > 0"
+        :loading="feedLoading"
       />
 
       <DashboardPublishedToolbar
-        v-if="showPublishedToolbar"
+        v-if="
+          showPublishedToolbar ||
+          (feedLoading &&
+            activeDashboardTab === 'published' &&
+            skeletonCount > 0)
+        "
         v-model:search="publishedSearch"
         v-model:kind="publishedFilter"
         v-model:sort="publishedSort"
@@ -2741,6 +2754,7 @@ function posterMenuItems(poster: Poster) {
         :deleted-count="tombstonedPosterCount"
         :result-summary="activeResultSummary"
         :searching="publishedSearchPending"
+        :loading="feedLoading"
       />
     </template>
 
@@ -2759,16 +2773,15 @@ function posterMenuItems(poster: Poster) {
 
     <div
       v-else-if="feedLoading"
-      class="space-y-3"
+      class="flex flex-col max-md:gap-4"
       aria-busy="true"
       aria-label="Loading your posters"
     >
-      <USkeleton class="h-4 w-48" />
-
+      <!-- Same size and spacing as the cards, so nothing moves when they load. -->
       <div
         v-for="n in skeletonCount"
         :key="n"
-        class="border-default flex min-h-37.5 gap-8 border-t border-b py-4 max-md:min-h-0 max-md:flex-col max-md:gap-3"
+        class="border-default flex min-h-37.5 gap-8 border-t border-b p-4 max-md:min-h-0 max-md:flex-col max-md:gap-3 sm:p-6"
       >
         <USkeleton
           class="h-[150px] w-[150px] shrink-0 max-md:h-44 max-md:w-full"
