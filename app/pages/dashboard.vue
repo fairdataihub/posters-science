@@ -993,8 +993,57 @@ function showMorePublishedVersions(poster: Poster) {
   };
 }
 
-const { data, error, refresh } =
-  await useFetch<DashboardPosterFeedResponse>("/api/poster");
+// Lazy in the browser, so the page and its skeleton show at once on
+// navigation instead of waiting for the feed. The server waits for it, so
+// the first page load arrives filled in.
+const dashboardFeed = useFetch<DashboardPosterFeedResponse>("/api/poster", {
+  lazy: true,
+});
+if (import.meta.server) await dashboardFeed;
+const { data, error, refresh } = dashboardFeed;
+const feedLoading = computed(() => !data.value && !error.value);
+
+// How many cards each view showed last time, so the loading skeleton draws
+// the same number. Kept in this browser only; 4 until a view has loaded once.
+const SKELETON_COUNTS_KEY = "dashboard-skeleton-counts";
+const SKELETON_COUNT_MAX = 8;
+
+function readSkeletonCounts(): Record<string, number> {
+  if (!import.meta.client) return {};
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem(SKELETON_COUNTS_KEY) ?? "{}",
+    );
+
+    return stored && typeof stored === "object" ? stored : {};
+  } catch {
+    return {};
+  }
+}
+
+const skeletonCount = computed(() => {
+  const count = readSkeletonCounts()[activeDashboardTab.value];
+
+  return typeof count === "number" && Number.isInteger(count)
+    ? Math.min(Math.max(count, 0), SKELETON_COUNT_MAX)
+    : 4;
+});
+
+watch(
+  [() => activeTabListItems.value.length, activeDashboardTab, feedLoading],
+  ([count, view, loading]) => {
+    if (!import.meta.client || loading || view === "suggested") return;
+    try {
+      localStorage.setItem(
+        SKELETON_COUNTS_KEY,
+        JSON.stringify({ ...readSkeletonCounts(), [view]: count }),
+      );
+    } catch {
+      // Storage full or blocked: the skeleton keeps its default.
+    }
+  },
+  { immediate: true },
+);
 
 function applyDashboardFeed(feed: DashboardPosterFeedResponse | Poster[]) {
   if (Array.isArray(feed)) {
@@ -1014,8 +1063,8 @@ function applyDashboardFeed(feed: DashboardPosterFeedResponse | Poster[]) {
   activeBulkManagedPosterIds.value = feed.activeBulkManagedPosterIds ?? [];
 }
 
-if (data.value) {
-  applyDashboardFeed(data.value);
+function applyFirstDashboardFeed(feed: DashboardPosterFeedResponse) {
+  applyDashboardFeed(feed);
   if (
     inProgressDashboardItems.value.length === 0 &&
     publishedPosters.value.length
@@ -1024,10 +1073,21 @@ if (data.value) {
   }
 }
 
+if (data.value) {
+  applyFirstDashboardFeed(data.value);
+} else {
+  const stop = watch(data, (feed) => {
+    if (!feed) return;
+    stop();
+    applyFirstDashboardFeed(feed);
+  });
+}
+
 // Someone with no posters of their own yet, but some that list their iD,
 // lands on the suggestions.
-watch(orcidSuggestionCount, (count) => {
+watch([orcidSuggestionCount, feedLoading], ([count, loading]) => {
   if (
+    !loading &&
     count > 0 &&
     inProgressDashboardItems.value.length === 0 &&
     publishedPosters.value.length === 0
@@ -1066,9 +1126,13 @@ watch(data, (feed) => {
   if (publishedSearch.value) void refreshPublishedSearch();
 });
 
-if (error.value) {
-  console.error(error.value);
-}
+watch(
+  error,
+  (feedError) => {
+    if (feedError) console.error(feedError);
+  },
+  { immediate: true },
+);
 
 // Publication info modal state
 const modalOpen = ref(false);
@@ -2058,14 +2122,26 @@ onMounted(() => {
   }, 60_000);
 
   // Resume reporting on whichever draft is still preparing, whether it is
-  // waiting on extraction or only on its preview image.
-  const preparingDraft = posters.value.find((poster) =>
-    shouldPollVersionDraft(poster.activeVersionDraft),
-  )?.activeVersionDraft;
-  const preparingJob = preparingDraft?.extractionJob?.id;
+  // waiting on extraction or only on its preview image. On navigation the
+  // feed may still be loading, so wait for it.
+  const resumePreparingDraft = () => {
+    const preparingDraft = posters.value.find((poster) =>
+      shouldPollVersionDraft(poster.activeVersionDraft),
+    )?.activeVersionDraft;
+    const preparingJob = preparingDraft?.extractionJob?.id;
 
-  if (preparingJob) {
-    startVersionPolling(preparingJob, preparingDraft.id);
+    if (preparingJob) {
+      startVersionPolling(preparingJob, preparingDraft.id);
+    }
+  };
+  if (!feedLoading.value) {
+    resumePreparingDraft();
+  } else {
+    const stop = watch(feedLoading, (loading) => {
+      if (loading) return;
+      stop();
+      resumePreparingDraft();
+    });
   }
 });
 
@@ -2680,6 +2756,35 @@ function posterMenuItems(poster: Poster) {
       @changed="refreshOrcidSuggestions"
       @claimed="onOrcidSuggestionsClaimed"
     />
+
+    <div
+      v-else-if="feedLoading"
+      class="space-y-3"
+      aria-busy="true"
+      aria-label="Loading your posters"
+    >
+      <USkeleton class="h-4 w-48" />
+
+      <div
+        v-for="n in skeletonCount"
+        :key="n"
+        class="border-default flex min-h-37.5 gap-8 border-t border-b py-4 max-md:min-h-0 max-md:flex-col max-md:gap-3"
+      >
+        <USkeleton
+          class="h-[150px] w-[150px] shrink-0 max-md:h-44 max-md:w-full"
+        />
+
+        <div class="flex flex-1 flex-col gap-3 py-1">
+          <USkeleton class="h-5 w-32" />
+
+          <USkeleton class="h-6 w-3/4" />
+
+          <USkeleton class="h-4 w-full" />
+
+          <USkeleton class="h-4 w-1/2" />
+        </div>
+      </div>
+    </div>
 
     <DashboardPublishedKindEmpty
       v-else-if="publishedKindEmpty && publishedFilter !== 'all'"

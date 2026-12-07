@@ -105,30 +105,53 @@ export default defineEventHandler(async (event) => {
   let { bulkSubmissionRows, completedBulkSubmissionRows } =
     await loadBulkDashboardRows(userId);
 
-  let bulkCompletionChanged = false;
-  for (const bulk of bulkSubmissionRows) {
-    if (bulk.status !== "processing") continue;
-    const { markedComplete } = await tryCompleteBulkBatchIfReady(
-      userId,
-      bulk.id,
-    );
-    if (markedComplete) bulkCompletionChanged = true;
-  }
-  if (bulkCompletionChanged) {
+  // Each batch's check is independent, so they run together rather than one
+  // after another.
+  const completionChecks = await Promise.all(
+    bulkSubmissionRows
+      .filter((bulk) => bulk.status === "processing")
+      .map((bulk) => tryCompleteBulkBatchIfReady(userId, bulk.id)),
+  );
+  if (completionChecks.some((check) => check.markedComplete)) {
     ({ bulkSubmissionRows, completedBulkSubmissionRows } =
       await loadBulkDashboardRows(userId));
   }
 
-  const posterRows = await prisma.poster.findMany({
-    include: posterInclude,
-    where: {
+  const bulkPosterIds = [
+    ...new Set(
+      bulkSubmissionRows.flatMap((bulk) =>
+        posterIdsFromBulkSubmissionSummary(bulk.submissionSummary),
+      ),
+    ),
+  ];
+
+  // None of these depend on each other, so they are fetched together.
+  const [
+    posterRows,
+    embargoDays,
+    claimed,
+    activeExtractionPosterIds,
+    bulkHiddenPosterIds,
+  ] = await Promise.all([
+    prisma.poster.findMany({
+      include: posterInclude,
+      where: {
+        userId,
+        NOT: { extractionJob: { is: { status: "staged" } } },
+      },
+      orderBy: {
+        updated: "desc",
+      },
+    }),
+    loadBulkZenodoFileEmbargoDays(userId),
+    loadClaimedPosters(userId),
+    posterIdsWithActiveExtractionJob(bulkPosterIds),
+    posterIdsHiddenFromBulkDashboard(
       userId,
-      NOT: { extractionJob: { is: { status: "staged" } } },
-    },
-    orderBy: {
-      updated: "desc",
-    },
-  });
+      bulkSubmissionRows,
+      completedBulkSubmissionRows,
+    ),
+  ]);
 
   const families = new Map<number, typeof posterRows>();
 
@@ -183,7 +206,6 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const embargoDays = await loadBulkZenodoFileEmbargoDays(userId);
   const zenodoFilesEmbargoUntilByPosterId = new Map(
     posterRows.map((poster) => [
       poster.id,
@@ -231,8 +253,6 @@ export default defineEventHandler(async (event) => {
     };
   });
 
-  const claimed = await loadClaimedPosters(userId);
-
   // Claimed posters sit among the user's own published posters, placed by
   // when they were claimed rather than when the record was last imported.
   const activity = (poster: { claimedAt: Date | null; updated: Date }) =>
@@ -241,16 +261,6 @@ export default defineEventHandler(async (event) => {
   const posters = [...owned, ...claimed].sort(
     (a, b) => activity(b) - activity(a),
   );
-
-  const bulkPosterIds = [
-    ...new Set(
-      bulkSubmissionRows.flatMap((bulk) =>
-        posterIdsFromBulkSubmissionSummary(bulk.submissionSummary),
-      ),
-    ),
-  ];
-  const activeExtractionPosterIds =
-    await posterIdsWithActiveExtractionJob(bulkPosterIds);
 
   const mapBulkSubmissionRow = (
     bulk: (typeof bulkSubmissionRows)[number] & { completedAt?: Date | null },
@@ -283,12 +293,6 @@ export default defineEventHandler(async (event) => {
 
   const completedBulkSubmissions =
     completedBulkSubmissionRows.map(mapBulkSubmissionRow);
-
-  const bulkHiddenPosterIds = await posterIdsHiddenFromBulkDashboard(
-    userId,
-    bulkSubmissionRows,
-    completedBulkSubmissionRows,
-  );
 
   const activeBulkManagedPosterIds = [
     ...posterIdsHiddenByInProgressBulkBatches(bulkSubmissionRows),
