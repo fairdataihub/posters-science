@@ -81,10 +81,20 @@ function bulkBatchAllPostersPublished(
  */
 export async function splitBulkSubmissionsForDashboard<
   T extends BulkRowWithSummary,
->(userId: string, rows: T[]): Promise<{ inProgress: T[]; completed: T[] }> {
+>(
+  userId: string,
+  rows: T[],
+): Promise<{
+  inProgress: T[];
+  completed: T[];
+  /** Every batch poster's status, so callers need not load it again. */
+  statusByPosterId: Map<number, string>;
+}> {
   const allPosterIds = new Set<number>();
   for (const bulk of rows) {
-    for (const id of posterIdsFromBulkSubmissionSummary(bulk.submissionSummary)) {
+    for (const id of posterIdsFromBulkSubmissionSummary(
+      bulk.submissionSummary,
+    )) {
       allPosterIds.add(id);
     }
   }
@@ -104,7 +114,9 @@ export async function splitBulkSubmissionsForDashboard<
   const completed: T[] = [];
 
   for (const bulk of rows) {
-    const posterIds = posterIdsFromBulkSubmissionSummary(bulk.submissionSummary);
+    const posterIds = posterIdsFromBulkSubmissionSummary(
+      bulk.submissionSummary,
+    );
     const zenodoComplete =
       bulk.status === "completed" &&
       bulkBatchAllPostersPublished(posterIds, statusByPosterId);
@@ -116,17 +128,27 @@ export async function splitBulkSubmissionsForDashboard<
     }
   }
 
-  return { inProgress, completed };
+  return { inProgress, completed, statusByPosterId };
 }
 
-/** Reset local-download status so batch posters stay drafts until Zenodo publish. */
+/**
+ * Reset local-download status so batch posters stay drafts until Zenodo
+ * publish. With the batch posters' statuses already loaded, it writes only
+ * when one of them is actually marked downloaded.
+ */
 export async function repairDownloadedPostersInActiveBulkBatches(
   userId: string,
   inProgressBulkRows: BulkRowWithSummary[],
+  statusByPosterId?: Map<number, string>,
 ): Promise<void> {
   const posterIds = new Set<number>();
   for (const bulk of inProgressBulkRows) {
-    for (const id of posterIdsFromBulkSubmissionSummary(bulk.submissionSummary)) {
+    for (const id of posterIdsFromBulkSubmissionSummary(
+      bulk.submissionSummary,
+    )) {
+      if (statusByPosterId && statusByPosterId.get(id) !== "downloaded") {
+        continue;
+      }
       posterIds.add(id);
     }
   }
@@ -167,7 +189,9 @@ export async function posterManagedByUnfinishedBulkBatch(
       where: { userId, id: { in: posterIds } },
       select: { id: true, status: true },
     });
-    const statusByPosterId = new Map(posters.map((row) => [row.id, row.status]));
+    const statusByPosterId = new Map(
+      posters.map((row) => [row.id, row.status]),
+    );
     if (!bulkBatchAllPostersPublished(posterIds, statusByPosterId)) {
       return true;
     }
@@ -186,7 +210,9 @@ export function posterIdsHiddenByInProgressBulkBatches(
   const hidden = new Set<number>();
 
   for (const bulk of inProgressBulkRows) {
-    for (const id of posterIdsFromBulkSubmissionSummary(bulk.submissionSummary)) {
+    for (const id of posterIdsFromBulkSubmissionSummary(
+      bulk.submissionSummary,
+    )) {
       hidden.add(id);
     }
   }
@@ -210,7 +236,9 @@ export async function posterIdsHiddenByCompletedBulkEmbargo(
   for (const bulk of completedBulkRows) {
     if (bulk.status !== "completed") continue;
 
-    const posterIds = posterIdsFromBulkSubmissionSummary(bulk.submissionSummary);
+    const posterIds = posterIdsFromBulkSubmissionSummary(
+      bulk.submissionSummary,
+    );
     if (posterIds.length === 0) continue;
 
     const posters = await prisma.poster.findMany({

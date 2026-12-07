@@ -329,11 +329,9 @@ const footerItems: NavigationMenuItem[] = [
         'relative min-h-0 flex-1': route.meta.appShell,
       }"
     >
-      <DashboardShell v-if="route.meta.appShell">
+      <DashboardShell :enabled="!!route.meta.appShell">
         <slot />
       </DashboardShell>
-
-      <slot v-else />
     </UMain>
 
     <UFooter v-if="!route.meta.appShell">

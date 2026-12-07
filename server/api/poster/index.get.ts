@@ -8,6 +8,7 @@ import {
   repairDownloadedPostersInActiveBulkBatches,
   splitBulkSubmissionsForDashboard,
 } from "~~/server/utils/bulkImportDashboard";
+import { orderedBulkImportPosterEntries } from "~~/server/utils/bulkImportOrderedPosters";
 import { tryCompleteBulkBatchIfReady } from "~~/server/utils/bulkImportZenodoBatchCompletion";
 import { loadBulkZenodoFileEmbargoDays } from "~~/server/utils/bulkImportZenodoEmbargo";
 import {
@@ -83,16 +84,19 @@ async function loadBulkDashboardRows(userId: string) {
     select: bulkDashboardSelect,
   });
 
-  const { inProgress, completed } = await splitBulkSubmissionsForDashboard(
-    userId,
-    allRows,
-  );
+  const { inProgress, completed, statusByPosterId } =
+    await splitBulkSubmissionsForDashboard(userId, allRows);
 
-  await repairDownloadedPostersInActiveBulkBatches(userId, inProgress);
+  await repairDownloadedPostersInActiveBulkBatches(
+    userId,
+    inProgress,
+    statusByPosterId,
+  );
 
   return {
     bulkSubmissionRows: inProgress,
     completedBulkSubmissionRows: completed,
+    statusByPosterId,
   };
 }
 
@@ -102,14 +106,26 @@ export default defineEventHandler(async (event) => {
   const { user } = session;
   const userId = user.id;
 
-  let { bulkSubmissionRows, completedBulkSubmissionRows } =
-    await loadBulkDashboardRows(userId);
+  const loaded = await loadBulkDashboardRows(userId);
+  let { bulkSubmissionRows, completedBulkSubmissionRows } = loaded;
+  const { statusByPosterId } = loaded;
 
-  // Each batch's check is independent, so they run together rather than one
-  // after another.
+  // A batch can complete only once every poster is published, so only those
+  // batches get the full check (it also waits out file embargoes, which end
+  // with no event of their own). The checks are independent and run together.
   const completionChecks = await Promise.all(
     bulkSubmissionRows
-      .filter((bulk) => bulk.status === "processing")
+      .filter((bulk) => {
+        if (bulk.status !== "processing") return false;
+        const entries = orderedBulkImportPosterEntries(bulk.submissionSummary);
+
+        return (
+          entries.length > 0 &&
+          entries.every(
+            (entry) => statusByPosterId.get(entry.posterId) === "published",
+          )
+        );
+      })
       .map((bulk) => tryCompleteBulkBatchIfReady(userId, bulk.id)),
   );
   if (completionChecks.some((check) => check.markedComplete)) {
