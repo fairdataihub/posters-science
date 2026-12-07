@@ -159,9 +159,13 @@ const mapPosters = (apiPosters: Poster[]) => {
   }));
 };
 
-const { data: facetData } = await useFetch<FacetsResponse>(
-  "/api/discover/facets",
-);
+// Both fetches are lazy in the browser, so the page and its skeleton show at
+// once on navigation. The server waits for them (below), so the first page
+// load arrives filled in.
+const facetsFetch = useFetch<FacetsResponse>("/api/discover/facets", {
+  lazy: true,
+});
+const { data: facetData } = facetsFetch;
 
 const facetOptions = computed<FacetsResponse>(
   () =>
@@ -174,7 +178,8 @@ const facetOptions = computed<FacetsResponse>(
     },
 );
 
-const { data, error, status } = await useFetch("/api/discover", {
+const resultsFetch = useFetch("/api/discover", {
+  lazy: true,
   query: {
     search: committedSearch,
     page,
@@ -188,6 +193,11 @@ const { data, error, status } = await useFetch("/api/discover", {
     funder: funderParam,
   },
 });
+if (import.meta.server) await Promise.all([facetsFetch, resultsFetch]);
+const { data, error, status } = resultsFetch;
+// The first results haven't arrived yet. Later searches keep the old results
+// on screen under the spinner instead.
+const resultsLoading = computed(() => !data.value && !error.value);
 
 function triggerSearch() {
   committedSearch.value = searchQuery.value.trim();
@@ -350,9 +360,13 @@ watch(
   { immediate: true },
 );
 
-if (error.value) {
-  console.error(error.value);
-}
+watch(
+  error,
+  (fetchError) => {
+    if (fetchError) console.error(fetchError);
+  },
+  { immediate: true },
+);
 
 const totalFiltered = computed(() => total.value);
 
@@ -666,7 +680,9 @@ function clearAllFilters() {
 
         <div class="flex items-center justify-between pb-4">
           <div>
-            <p class="text-sm">
+            <USkeleton v-if="resultsLoading" class="h-5 w-32" />
+
+            <p v-else class="text-sm">
               {{ totalFiltered }} poster{{ totalFiltered !== 1 ? "s" : "" }}
               found
             </p>
@@ -721,7 +737,50 @@ function clearAllFilters() {
           :active="hasActiveBadges"
         />
 
-        <UiSpinner :loading="status === 'pending'" overlay>
+        <!-- Shaped like the poster cards, so nothing moves when they load. -->
+        <UPageGrid
+          v-if="resultsLoading"
+          aria-busy="true"
+          aria-label="Loading posters"
+        >
+          <UCard v-for="n in PAGE_SIZE" :key="n" class="shadow-sm ring-0">
+            <USkeleton class="h-48 w-full" />
+
+            <div class="flex flex-col gap-2 p-2">
+              <div class="flex flex-col gap-4">
+                <div class="flex flex-col gap-1 py-0.5">
+                  <USkeleton class="h-7 w-full" />
+
+                  <USkeleton class="h-7 w-2/3" />
+                </div>
+
+                <div class="flex flex-col gap-2 py-1">
+                  <USkeleton class="h-5 w-full" />
+
+                  <USkeleton class="h-5 w-full" />
+
+                  <USkeleton class="h-5 w-4/5" />
+                </div>
+
+                <div class="flex gap-1">
+                  <USkeleton class="h-6 w-20" />
+
+                  <USkeleton class="h-6 w-16" />
+                </div>
+              </div>
+
+              <div
+                class="flex items-center justify-between border-t border-gray-100 pt-2"
+              >
+                <USkeleton class="h-5 w-10" />
+
+                <USkeleton class="h-5 w-28" />
+              </div>
+            </div>
+          </UCard>
+        </UPageGrid>
+
+        <UiSpinner v-else :loading="status === 'pending'" overlay>
           <UPageGrid v-if="posters.length > 0">
             <div
               v-for="poster in posters"
