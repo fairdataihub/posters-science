@@ -40,7 +40,8 @@ export async function requireOwnedBulkJob(event: H3Event) {
  * Change the stored sheet with the batch row locked. `change` gets the stored
  * sheet (or null) and returns the sheet to save, or the same object or null
  * to leave it as is. savedPosterIds from the stored sheet are always kept, so
- * a write from the browser can't unlock posters saved in the grid.
+ * a write from the browser can't unlock posters saved in the grid; only
+ * unlockPosterSheetPosters removes them.
  */
 export async function updateStoredPosterSheet(
   jobId: string,
@@ -70,4 +71,50 @@ export async function updateStoredPosterSheet(
 
     return toSave;
   });
+}
+
+/**
+ * Let the worksheet fill these posters again. Called when a poster's
+ * extraction is queued to run again (a retry, or a stopped batch resumed):
+ * the worker rewrites every metadata field, so worksheet values saved in the
+ * grid would be lost. Unlocked, the next grid load puts the worksheet values
+ * back over the new extraction. Pass the batch id when known; otherwise the
+ * batches holding these posters are found from their staged posters.
+ */
+export async function unlockPosterSheetPosters(
+  posterIds: number[],
+  jobId?: string,
+): Promise<void> {
+  const ids = new Set(posterIds);
+  if (!ids.size) return;
+
+  const batches = jobId
+    ? [{ id: jobId }]
+    : await prisma.bulkSubmission.findMany({
+        where: {
+          OR: [...ids].map((posterId) => ({
+            stagedPosters: { array_contains: [{ posterId }] },
+          })),
+        },
+        select: { id: true },
+      });
+
+  for (const batch of batches) {
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "BulkSubmission" WHERE id = ${batch.id} FOR UPDATE`;
+      const record = await tx.bulkSubmission.findUnique({
+        where: { id: batch.id },
+        select: { posterSheet: true },
+      });
+      if (!isPendingPosterSheet(record?.posterSheet)) return;
+      const stored = record.posterSheet;
+      const saved = stored.savedPosterIds ?? [];
+      const kept = saved.filter((id) => !ids.has(id));
+      if (kept.length === saved.length) return;
+      await tx.bulkSubmission.update({
+        where: { id: batch.id },
+        data: { posterSheet: { ...stored, savedPosterIds: kept } as never },
+      });
+    });
+  }
 }

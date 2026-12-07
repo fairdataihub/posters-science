@@ -2,7 +2,6 @@ import type { BulkReviewMetadataGrid } from "#shared/types/bulkReviewMetadataGri
 import type {
   PendingPosterSheet,
   PosterSheetMatchResult,
-  PosterSheetRow,
   PosterSheetTitleMatch,
 } from "#shared/types/posterSheetMapping";
 import {
@@ -142,33 +141,26 @@ export function clearPendingPosterSheet(jobId: string): Promise<unknown> {
 }
 
 /**
- * After a grid save: drop rows for posters whose sheet values were saved, and
- * mark the saved posters so the sheet never fills them again (the server
- * records them too). The sheet is kept even with no rows left, so its saved
- * posters stay marked.
+ * After a grid save: mark the saved posters so the sheet doesn't fill them
+ * again (the server records them too). The sheet's rows stay as the source of
+ * truth: if a poster's extraction runs again (a retry, or a stopped batch
+ * resumed), the server unlocks it and the next grid load puts the sheet
+ * values back over the new extraction. The rows also keep their files
+ * linked, so title matching never pairs another row with them.
  */
 export function forgetSavedPosterSheetRows(
   jobId: string | null,
-  fileNames: string[],
+  _fileNames: string[],
   savedPosterIds: number[] = [],
 ): Promise<unknown> {
-  if (!jobId || (!fileNames.length && !savedPosterIds.length)) {
-    return Promise.resolve();
-  }
+  if (!jobId || !savedPosterIds.length) return Promise.resolve();
   const pending = readPendingPosterSheet(jobId);
   if (!pending) return Promise.resolve();
-  const saved = new Set(fileNames.map((name) => name.toLowerCase()));
-  const sheets: Record<string, PosterSheetRow[]> = {};
-  for (const [name, rows] of Object.entries(pending.sheets)) {
-    const left = rows.filter((row) => !saved.has(row.file_name.toLowerCase()));
-    if (left.length) sheets[name] = left;
-  }
+  const saved = new Set(pending.savedPosterIds ?? []);
+  if (savedPosterIds.every((id) => saved.has(id))) return Promise.resolve();
   const next: PendingPosterSheet = {
     ...pending,
-    sheets,
-    savedPosterIds: [
-      ...new Set([...(pending.savedPosterIds ?? []), ...savedPosterIds]),
-    ],
+    savedPosterIds: [...new Set([...saved, ...savedPosterIds])],
   };
 
   return writePendingPosterSheet(jobId, next);
@@ -189,19 +181,40 @@ export async function matchPendingPosterSheetByTitle(
   if (!jobId || !pending) return [];
   const input = titleMatchInput(pending, grid);
   if (!input.rows.length || !input.posters.length) return [];
+  // The same rows against the same posters give the same answer: skip the
+  // request until a poster finishes extracting or its title or authors change.
+  const checked = titleMatchFingerprint(input);
+  if (pending.titleMatchChecked === checked) return [];
   try {
     const result = await $fetch<PosterSheetMatchResult>(
       `/api/bulk-poster-submissions/${jobId}/poster-sheet-match`,
       { method: "POST", body: input },
     );
     const matched = applyTitleMatches(pending, result.matches ?? []);
-    if (matched.applied.length) {
-      await writePendingPosterSheet(jobId, matched.pending);
-    }
+    await writePendingPosterSheet(jobId, {
+      ...matched.pending,
+      // After new matches the input shrinks, so record what the next load
+      // would send: it holds nothing new to match.
+      titleMatchChecked: matched.applied.length
+        ? titleMatchFingerprint(titleMatchInput(matched.pending, grid))
+        : checked,
+    });
 
     return matched.applied;
   } catch {
     // Matching is a helper: the grid still loads, and rows wait for the next try.
     return [];
   }
+}
+
+/** Short stable key for a title-match request (FNV-1a over its JSON). */
+function titleMatchFingerprint(input: unknown): string {
+  const text = JSON.stringify(input);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+
+  return `${text.length}:${hash.toString(36)}`;
 }

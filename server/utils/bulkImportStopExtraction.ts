@@ -2,6 +2,7 @@ import type { BulkImportSubmissionSummary } from "#shared/types/bulkImportLicens
 import { BULK_EXTRACTION_STOPPED_ERROR } from "#shared/bulkImportStopExtraction";
 import { triggerPosterExtractionWorker } from "~~/server/utils/bulkImportSubmit";
 import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPosterSubmissionJobs";
+import { unlockPosterSheetPosters } from "~~/server/utils/bulkPosterSheetPending";
 import prisma from "~~/server/utils/prisma";
 
 export type StopBulkExtractionsResult = {
@@ -40,15 +41,29 @@ export async function resumeStoppedBulkExtractions(
   const posterIds = await bulkImportPosterIds(userId, jobId);
   if (posterIds.length === 0) return { resumedCount: 0 };
 
+  const stoppedWhere = {
+    posterId: { in: posterIds },
+    poster: { userId, status: { not: "published" as const } },
+    completed: false,
+    status: "failed",
+    error: BULK_EXTRACTION_STOPPED_ERROR,
+  };
+
+  // A stopped poster can still take worksheet values in the grid. The run
+  // about to start rewrites every metadata field, so let the worksheet fill
+  // these posters again once they finish.
+  const stopped = await prisma.extractionJob.findMany({
+    where: stoppedWhere,
+    select: { posterId: true },
+  });
+  await unlockPosterSheetPosters(
+    stopped.map((row) => row.posterId).filter((id): id is number => id != null),
+    jobId,
+  );
+
   // Stopped jobs never started, so they go back exactly where they were.
   const { count } = await prisma.extractionJob.updateMany({
-    where: {
-      posterId: { in: posterIds },
-      poster: { userId, status: { not: "published" } },
-      completed: false,
-      status: "failed",
-      error: BULK_EXTRACTION_STOPPED_ERROR,
-    },
+    where: stoppedWhere,
     data: {
       status: "pending-extraction",
       error: null,

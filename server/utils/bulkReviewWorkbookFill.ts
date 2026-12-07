@@ -36,7 +36,10 @@ import {
 
 type PosterRow = Poster & {
   posterMetadata: PosterMetadata | null;
-  extractionJob: Pick<ExtractionJob, "fileName"> | null;
+  extractionJob:
+    | (Pick<ExtractionJob, "fileName"> &
+        Partial<Pick<ExtractionJob, "completed" | "status">>)
+    | null;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {

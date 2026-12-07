@@ -338,13 +338,16 @@ async function load(options: { refresh?: boolean } = {}) {
   loadError.value = null;
   saveIssues.value = [];
   try {
-    const data = await getBulkReviewMetadataGrid(props.bulkJobId, options);
+    // The pending sheet doesn't depend on the grid, so fetch both at once.
+    const [data] = await Promise.all([
+      getBulkReviewMetadataGrid(props.bulkJobId, options),
+      loadPendingPosterSheet(props.bulkJobId),
+    ]);
     grid.value = data;
     const rows: Record<string, EditableRow[]> = {};
     for (const sheet of data.sheets) {
       rows[sheet.name] = sheet.rows.map(withKey);
     }
-    await loadPendingPosterSheet(props.bulkJobId);
     await matchPendingPosterSheetByTitle(props.bulkJobId, data);
     // Snapshot the saved rows first, so cells filled from the poster sheet
     // count as unsaved changes and the changed-only save sends them.
@@ -1459,13 +1462,27 @@ function resetChanges() {
 
 /** File names merged from the poster sheet and not saved yet. */
 const posterSheetUnsaved = ref<string[]>([]);
-function posterIdForFile(fileName: string): string | null {
-  const key = fileName.trim().toLowerCase();
-  const poster = grid.value?.posters.find(
-    (p) => p.fileName.trim().toLowerCase() === key,
-  );
+/** Poster id by lowercased file name; the first poster with a name wins. */
+const posterIdByFileName = computed(() => {
+  const ids = new Map<string, string>();
+  for (const poster of grid.value?.posters ?? []) {
+    const key = poster.fileName.trim().toLowerCase();
+    if (!ids.has(key)) ids.set(key, String(poster.id));
+  }
 
-  return poster ? String(poster.id) : null;
+  return ids;
+});
+
+function posterIdForFile(fileName: string): string | null {
+  return posterIdByFileName.value.get(fileName.trim().toLowerCase()) ?? null;
+}
+
+function extractingPosterIds(data = grid.value): Set<string> {
+  return new Set(
+    (data?.posters ?? [])
+      .filter((poster) => poster.extracting)
+      .map((poster) => String(poster.id)),
+  );
 }
 
 /**
@@ -1479,13 +1496,11 @@ function applyPendingPosterSheet(
 ): { rows: Record<string, EditableRow[]>; changed: boolean } {
   const pending = readPendingPosterSheet(props.bulkJobId);
   if (!pending || !props.bulkJobId) return { rows, changed: false };
-  // Posters already saved in the grid keep what was saved.
-  const merged = mergePosterSheetIntoGrid(
-    data,
-    rows,
-    pending.sheets,
-    new Set((pending.savedPosterIds ?? []).map(String)),
-  );
+  // Posters already saved in the grid keep what was saved. Posters still
+  // extracting wait: extraction would rewrite the sheet values when it ends.
+  const skip = new Set((pending.savedPosterIds ?? []).map(String));
+  for (const id of extractingPosterIds(data)) skip.add(id);
+  const merged = mergePosterSheetIntoGrid(data, rows, pending.sheets, skip);
   const keyed: Record<string, EditableRow[]> = {};
   for (const [name, list] of Object.entries(merged.rows)) {
     keyed[name] = list.map((row) => (row._key ? row : withKey(row)));
@@ -1672,6 +1687,10 @@ async function lookupSheetCreatorOrcids() {
  * refresh right after saving can't load the old sheet and refill the grid.
  */
 async function onGridSaved(savedPosterIds: number[]) {
+  // A poster still extracting is not locked: its sheet values go back on
+  // after extraction rewrites it (the server makes the same choice).
+  const extracting = extractingPosterIds();
+  savedPosterIds = savedPosterIds.filter((id) => !extracting.has(String(id)));
   if (!savedPosterIds.length) return;
   const saved = new Set(savedPosterIds.map(String));
   const savedFiles = posterSheetUnsaved.value.filter((name) => {

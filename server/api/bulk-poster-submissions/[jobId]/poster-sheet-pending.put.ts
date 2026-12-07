@@ -44,7 +44,13 @@ export default defineEventHandler(
       body,
       (job.stagedPosters ?? []).map((poster) => poster.fileName),
     );
-    const saved = await updateStoredPosterSheet(job.id, () => pending);
+    // Which posters are locked is the server's to say: the grid save route
+    // adds them and a re-extraction unlocks them. A browser copy that missed
+    // an unlock must not lock the poster again.
+    const saved = await updateStoredPosterSheet(job.id, (stored) => ({
+      ...pending,
+      savedPosterIds: stored?.savedPosterIds ?? [],
+    }));
 
     return { pending: saved ?? pending };
   },

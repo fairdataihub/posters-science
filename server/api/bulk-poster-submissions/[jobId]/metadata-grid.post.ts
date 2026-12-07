@@ -55,7 +55,9 @@ export default defineEventHandler(async (event) => {
   );
 
   if (!result.updatedPosterIds.length) {
-    const firstError = result.issues.find((issue) => issue.severity === "error");
+    const firstError = result.issues.find(
+      (issue) => issue.severity === "error",
+    );
     throw createError({
       statusCode: 400,
       statusMessage: firstError?.message ?? "Could not save metadata",
@@ -63,20 +65,33 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // The poster worksheet is never applied to these posters again, so it can't
+  // The poster worksheet is not applied to these posters again, so it can't
   // overwrite what was just saved. Done here rather than by the browser so it
-  // can't be lost to a failed follow-up request.
-  await updateStoredPosterSheet(job.id, (stored) =>
-    stored
-      ? {
-          ...stored,
-          savedPosterIds: [
-            ...(stored.savedPosterIds ?? []),
-            ...result.updatedPosterIds,
-          ],
-        }
-      : null,
-  );
+  // can't be lost to a failed follow-up request. A poster whose extraction is
+  // still queued or running stays open: extraction will rewrite it, and the
+  // worksheet must fill it again afterwards.
+  const running = await prisma.extractionJob.findMany({
+    where: {
+      posterId: { in: result.updatedPosterIds },
+      completed: false,
+      status: { in: ["pending-extraction", "processing"] },
+    },
+    select: { posterId: true },
+  });
+  const runningIds = new Set(running.map((row) => row.posterId));
+  const lockIds = result.updatedPosterIds.filter((id) => !runningIds.has(id));
+  if (lockIds.length) {
+    await updateStoredPosterSheet(job.id, (stored) =>
+      stored
+        ? {
+            ...stored,
+            savedPosterIds: [
+              ...new Set([...(stored.savedPosterIds ?? []), ...lockIds]),
+            ],
+          }
+        : null,
+    );
+  }
 
   return result;
 });

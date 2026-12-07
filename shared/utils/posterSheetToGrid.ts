@@ -143,8 +143,13 @@ export function mergePosterSheetIntoGrid<Row extends BulkReviewGridRow>(
   skipPosterIds: ReadonlySet<string> = new Set(),
 ): PosterSheetMergeResult<Row> {
   const posterIdByFile = new Map<string, string>();
+  const fileNameByPosterId = new Map<string, string>();
   for (const poster of grid.posters) {
     posterIdByFile.set(fileKey(poster.fileName), String(poster.id));
+    // When two posters share an id, the first one wins.
+    if (!fileNameByPosterId.has(String(poster.id))) {
+      fileNameByPosterId.set(String(poster.id), poster.fileName);
+    }
   }
 
   const rows: Record<string, Row[]> = {};
@@ -177,22 +182,34 @@ export function mergePosterSheetIntoGrid<Row extends BulkReviewGridRow>(
       const posterId = posterIdByFile.get(fileKey(sheetRow.file_name));
       if (!posterId || skipPosterIds.has(posterId)) continue;
       applied.add(sheetRow.file_name);
-      byPoster.set(posterId, [...(byPoster.get(posterId) ?? []), sheetRow]);
+      const group = byPoster.get(posterId);
+      if (group) group.push(sheetRow);
+      else byPoster.set(posterId, [sheetRow]);
+    }
+    if (!byPoster.size) {
+      rows[sheet.name] = list;
+      continue;
     }
 
-    for (const [posterId, posterRows] of byPoster) {
-      const fileName =
-        grid.posters.find((poster) => String(poster.id) === posterId)
-          ?.fileName ?? "";
-
-      if (!sheet.repeatable) {
-        let target = list.find((row) => row.poster_id === posterId);
-        if (!target) {
-          target = blankRow(posterId, fileName) as Row;
-          list.push(target);
+    if (!sheet.repeatable) {
+      // Where each poster's first row sits in the list.
+      const firstAt = new Map<string, number>();
+      list.forEach((row, index) => {
+        if (row.poster_id && !firstAt.has(row.poster_id)) {
+          firstAt.set(row.poster_id, index);
+        }
+      });
+      for (const [posterId, posterRows] of byPoster) {
+        let at = firstAt.get(posterId);
+        if (at === undefined) {
+          at = list.length;
+          list.push(
+            blankRow(posterId, fileNameByPosterId.get(posterId) ?? "") as Row,
+          );
+          firstAt.set(posterId, at);
           changed.add(posterId);
         }
-        const updated = { ...target } as Row;
+        const updated = { ...list[at]! } as Row;
         for (const sheetRow of posterRows) {
           for (const [key, value] of Object.entries(sheetRow)) {
             if (key === "file_name" || !columns.has(key) || !value) continue;
@@ -213,24 +230,34 @@ export function mergePosterSheetIntoGrid<Row extends BulkReviewGridRow>(
             }
           }
         }
-        list.splice(list.indexOf(target), 1, updated);
-        continue;
+        list[at] = updated;
       }
+      rows[sheet.name] = list;
+      continue;
+    }
 
-      const toRow = (sheetRow: PosterSheetRow): BulkReviewGridRow => {
+    // The sheet's list replaces the extracted list for each poster it reaches.
+    // A poster's new rows take the place of its first extracted row;
+    // posters with no extracted rows go at the end.
+    const extractedByPoster = new Map<string, Row[]>();
+    for (const row of list) {
+      if (!row.poster_id || !byPoster.has(row.poster_id)) continue;
+      const group = extractedByPoster.get(row.poster_id);
+      if (group) group.push(row);
+      else extractedByPoster.set(row.poster_id, [row]);
+    }
+
+    const replacementFor = (posterId: string): Row[] => {
+      const fileName = fileNameByPosterId.get(posterId) ?? "";
+      const extracted = extractedByPoster.get(posterId) ?? [];
+      changed.add(posterId);
+
+      return byPoster.get(posterId)!.map((sheetRow) => {
         const row = blankRow(posterId, fileName);
         for (const [key, value] of Object.entries(sheetRow)) {
           if (key !== "file_name" && columns.has(key) && value)
             row[key] = value;
         }
-
-        return row;
-      };
-
-      // The sheet's list replaces the extracted list for this poster.
-      const extracted = list.filter((row) => row.poster_id === posterId);
-      const next = posterRows.map((sheetRow) => {
-        const row = toRow(sheetRow);
         if (sheet.name === CREATORS_SHEET) {
           // A lone name is a family name (Zenodo needs one for a person).
           if (!row.family_name && row.given_name) {
@@ -242,14 +269,28 @@ export function mergePosterSheetIntoGrid<Row extends BulkReviewGridRow>(
 
         return row as Row;
       });
-      const at = extracted.length ? list.indexOf(extracted[0]!) : list.length;
-      const without = list.filter((row) => row.poster_id !== posterId);
-      without.splice(Math.min(at, without.length), 0, ...next);
-      list.splice(0, list.length, ...without);
-      changed.add(posterId);
+    };
+
+    const next: Row[] = [];
+    const placed = new Set<string>();
+    for (const row of list) {
+      const posterId = row.poster_id;
+      if (!posterId || !byPoster.has(posterId)) {
+        next.push(row);
+        continue;
+      }
+      if (placed.has(posterId)) continue;
+      placed.add(posterId);
+      for (const replacement of replacementFor(posterId))
+        next.push(replacement);
+    }
+    for (const posterId of byPoster.keys()) {
+      if (placed.has(posterId)) continue;
+      for (const replacement of replacementFor(posterId))
+        next.push(replacement);
     }
 
-    rows[sheet.name] = list;
+    rows[sheet.name] = next;
   }
 
   return {

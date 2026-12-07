@@ -220,9 +220,14 @@ export type PendingPosterSheet = {
   /** Poster file names the browser had when the sheet was mapped (some may still be uploading) */
   browserFileNames?: string[];
   /**
-   * Posters saved in the metadata grid. The sheet is never applied to them
+   * Posters saved in the metadata grid. The sheet is not applied to them
    * again, so it can't overwrite what the organizer saved. Recorded by the
-   * grid save route and kept by every write of the stored sheet.
+   * grid save route (only for posters whose extraction is done) and kept by
+   * every write of the stored sheet. A poster leaves this list only when a
+   * full extraction is queued for it again (retry or resume), so the sheet
+   * fills it once more over the new extraction.
    */
   savedPosterIds?: number[];
+  /** Key of the last title-match request, so an unchanged one is not sent. */
+  titleMatchChecked?: string;
 };

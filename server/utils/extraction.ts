@@ -1,3 +1,5 @@
+import { unlockPosterSheetPosters } from "~~/server/utils/bulkPosterSheetPending";
+
 // Shared helpers for putting an ExtractionJob back on the queue. The external
 // worker polls the database for pending jobs, so re-queuing is a status write
 // plus an optional nudge to skip the wait until its next poll.
@@ -93,6 +95,18 @@ export async function requeueExtractionJob(
   }
 
   const status = resolveRequeueExtractionStatus(job);
+
+  // A full extraction rewrites every metadata field. Let a bulk worksheet
+  // fill this poster again first, so its values come back over the new run.
+  if (status === "pending-extraction") {
+    const target = await prisma.extractionJob.findUnique({
+      where: { id: jobId },
+      select: { posterId: true },
+    });
+    if (target?.posterId != null) {
+      await unlockPosterSheetPosters([target.posterId]);
+    }
+  }
 
   const pending = await prisma.extractionJob.update({
     where: { id: jobId },

@@ -5,6 +5,8 @@ import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPoster
 import type { BulkReviewPosterRow } from "~~/server/utils/bulkReviewWorkbookFill";
 import type { BulkImportSubmissionSummary } from "#shared/types/bulkImportLicenses";
 
+const PREPARE_CONCURRENCY = 6;
+
 /**
  * Loads a bulk job and its posters (in batch order) for metadata review.
  * Shared by the in-app metadata grid and the legacy xlsx workbook endpoint.
@@ -54,12 +56,19 @@ export async function loadBulkReviewJobPosters(
       },
       select: { posterId: true },
     });
-    for (const row of completedJobs) {
-      if (row.posterId != null) {
-        await ensurePostersScienceDiscoverRelatedIdentifier(row.posterId, {
-          siteEnv,
-        });
-      }
+    // Each poster is independent. A few at a time keeps a large batch's
+    // first open fast without flooding the connection pool.
+    const ids = completedJobs
+      .map((row) => row.posterId)
+      .filter((id): id is number => id != null);
+    for (let at = 0; at < ids.length; at += PREPARE_CONCURRENCY) {
+      await Promise.all(
+        ids
+          .slice(at, at + PREPARE_CONCURRENCY)
+          .map((id) =>
+            ensurePostersScienceDiscoverRelatedIdentifier(id, { siteEnv }),
+          ),
+      );
     }
   }
 
@@ -70,7 +79,9 @@ export async function loadBulkReviewJobPosters(
     },
     include: {
       posterMetadata: true,
-      extractionJob: { select: { fileName: true } },
+      extractionJob: {
+        select: { fileName: true, completed: true, status: true },
+      },
     },
   });
 
@@ -91,4 +102,21 @@ export async function loadBulkReviewJobPosters(
     batchConference,
     orderedPosters,
   };
+}
+
+/**
+ * A full extraction is queued or running for this poster. When it finishes
+ * it rewrites every metadata field, so worksheet values must wait for it.
+ */
+export function isExtractionRunning(
+  job:
+    | { completed?: boolean | null; status?: string | null }
+    | null
+    | undefined,
+): boolean {
+  return (
+    !!job &&
+    !job.completed &&
+    (job.status === "pending-extraction" || job.status === "processing")
+  );
 }

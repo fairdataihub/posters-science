@@ -36,6 +36,11 @@ export type BulkReviewGridPoster = {
   id: number;
   fileName: string;
   title: string;
+  /**
+   * Extraction is queued or running. It will rewrite every metadata field
+   * when it finishes, so worksheet values are not put on this poster yet.
+   */
+  extracting?: boolean;
 };
 
 export type BulkReviewMetadataGrid = {

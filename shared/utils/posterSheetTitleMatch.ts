@@ -73,17 +73,22 @@ export function titleMatchInput(
   for (const row of creators?.rows ?? []) {
     const name = [row.given_name, row.family_name].filter(Boolean).join(" ");
     if (!row.poster_id || !name) continue;
-    authorsByPoster.set(row.poster_id, [
-      ...(authorsByPoster.get(row.poster_id) ?? []),
-      name,
-    ]);
+    const names = authorsByPoster.get(row.poster_id);
+    if (names) names.push(name);
+    else authorsByPoster.set(row.poster_id, [name]);
   }
 
   // Files already linked (file name column, number, or an earlier title
   // match) are kept out of title matching.
   const linked = linkedFileNames(pending);
   const posters = grid.posters
-    .filter((poster) => poster.title && !linked.has(lower(poster.fileName)))
+    // A poster still extracting may get a new title when it finishes.
+    .filter(
+      (poster) =>
+        poster.title &&
+        !poster.extracting &&
+        !linked.has(lower(poster.fileName)),
+    )
     .map((poster) => ({
       file_name: poster.fileName,
       title: poster.title,
