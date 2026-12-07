@@ -964,7 +964,7 @@ const posterCountNote = computed(() => {
   const inSheet = sheetRowCount.value;
   if (!uploaded || !inSheet || uploaded === inSheet) return null;
 
-  return `Your worksheet has ${inSheet} ${inSheet === 1 ? "row" : "rows"} for ${posters(uploaded)}. We'll match them by title once the posters are read, and any poster without a row keeps the details read from it.`;
+  return `Your worksheet has ${inSheet} ${inSheet === 1 ? "row" : "rows"} for ${posters(uploaded)}. Once the posters are read, we'll match rows to posters by title. Posters without a row use details extracted from the poster, and rows without a poster won't be used.`;
 });
 
 function removeSheet() {
