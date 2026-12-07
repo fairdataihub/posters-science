@@ -21,9 +21,9 @@ export type FigsharePublishRequest = {
   /**
    * Set by the bulk upload's Publish all: the batch, and how many posters the
    * run still has after this one. The server emails the organizer when the
-   * run's last request ends.
+   * run's last request ends; the first request starts the run's email afresh.
    */
-  bulkRun?: { jobId: string; remaining: number };
+  bulkRun?: { jobId: string; remaining: number; first: boolean };
 };
 
 export type FigsharePublishData = {
@@ -59,6 +59,7 @@ export async function publishPosterViaFigshareStream(
         draftReason: body.draftReason,
         bulkJobId: body.bulkRun?.jobId,
         bulkRunRemaining: body.bulkRun?.remaining,
+        bulkRunFirst: body.bulkRun?.first,
       }),
     });
   } catch (error) {

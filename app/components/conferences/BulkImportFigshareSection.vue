@@ -8,6 +8,7 @@ import type {
 } from "#shared/types/figsharePublishForm";
 import FigshareAccountConnect from "~/components/share/FigshareAccountConnect.vue";
 import FigshareItemChoices from "~/components/share/FigshareItemChoices.vue";
+import CompletionEmailNotice from "~/components/share/CompletionEmailNotice.vue";
 import { parseApiError } from "~/utils/apiError";
 import { publishPosterViaFigshareStream } from "~/utils/figsharePublishStream";
 import { sharePosterEditPath } from "~/utils/sharePaths";
@@ -31,12 +32,6 @@ const emit = defineEmits<{
 }>();
 
 const toast = useToast();
-
-const { user: sessionUser } = useUserSession();
-// The run's last request emails this address (once per batch).
-const completionEmailAddress = computed(
-  () => sessionUser.value?.emailAddress || "",
-);
 
 const {
   data: status,
@@ -179,7 +174,11 @@ async function publishAll() {
       licenseId,
       categoryIds: selectedCategoryIds.value,
       draftReason,
-      bulkRun: { jobId: props.jobId, remaining: runRows.length - index - 1 },
+      bulkRun: {
+        jobId: props.jobId,
+        remaining: runRows.length - index - 1,
+        first: index === 0,
+      },
     });
 
     if (!result.success) {
@@ -437,22 +436,11 @@ async function publishAll() {
             }}
           </UButton>
 
-          <p
-            v-if="
-              publishing && completionEmailAddress && !status.publishEmailSent
-            "
-            class="text-muted mt-2 flex items-start gap-1.5 text-sm"
-          >
-            <UIcon name="i-lucide-mail" class="mt-0.5 size-4 shrink-0" />
-
-            <span>
-              We'll email you at
-              <span class="text-highlighted font-medium">{{
-                completionEmailAddress
-              }}</span>
-              once publishing to Figshare is complete.
-            </span>
-          </p>
+          <CompletionEmailNotice
+            v-if="publishing"
+            class="mt-2"
+            what="publishing to Figshare"
+          />
         </div>
 
         <UAlert

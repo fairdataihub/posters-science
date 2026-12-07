@@ -9,6 +9,7 @@ import {
   zenodoPublicationUrlForPoster,
 } from "~/utils/zenodoPublicationUrl";
 import ZenodoAccountStatus from "~/components/share/ZenodoAccountStatus.vue";
+import CompletionEmailNotice from "~/components/share/CompletionEmailNotice.vue";
 import FigshareDraftsBadge from "~/components/share/FigshareDraftsBadge.vue";
 import BulkImportFigshareSection from "~/components/conferences/BulkImportFigshareSection.vue";
 import type {
@@ -756,7 +757,14 @@ async function resolvePublicationVersion(
   }
 }
 
-async function publishRow(row: PublishRow) {
+/**
+ * Publishes one row. Publish all passes where the row sits in its run, so the
+ * server emails the organizer when the run ends.
+ */
+async function publishRow(
+  row: PublishRow,
+  run?: { remaining: number; first: boolean },
+) {
   const posterId = row.item.posterId;
   if (posterId == null) return;
 
@@ -787,6 +795,8 @@ async function publishRow(row: PublishRow) {
     mode: "new",
     license: licenseForPublish.value || undefined,
     version,
+    bulkRun:
+      run && props.bulkJobId ? { jobId: props.bulkJobId, ...run } : undefined,
   });
 
   if (result.success) {
@@ -854,10 +864,16 @@ async function publishAllToZenodo() {
   batchPublishing.value = true;
   batchStoppedEarly.value = false;
 
-  for (const row of rows.value) {
-    if (row.status === "published" || row.status === "skipped") continue;
+  // A copy, so the run's length is fixed while rows change status.
+  const runRows = rows.value.filter(
+    (row) => row.status !== "published" && row.status !== "skipped",
+  );
 
-    await publishRow(row);
+  for (const [index, row] of runRows.entries()) {
+    await publishRow(row, {
+      remaining: runRows.length - index - 1,
+      first: index === 0,
+    });
     const current = rows.value.find((entry) => entry.item.id === row.item.id);
     if (current?.status === "failed") {
       batchStoppedEarly.value = true;
@@ -1153,6 +1169,12 @@ watch(
               @click="publishAllToZenodo"
             />
           </div>
+
+          <CompletionEmailNotice
+            v-if="batchPublishing"
+            class="mt-2"
+            what="publishing to Zenodo"
+          />
         </ZenodoConnectPanel>
 
         <UAlert

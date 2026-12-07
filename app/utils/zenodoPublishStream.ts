@@ -15,6 +15,12 @@ export type ZenodoPublishRequest = {
   existingDepositionId?: number;
   license?: string;
   version?: string;
+  /**
+   * Set by the bulk upload's Publish all: the batch, how many posters the run
+   * still has after this one, and whether this is its first. The server
+   * emails the organizer when the run's last request ends.
+   */
+  bulkRun?: { jobId: string; remaining: number; first: boolean };
 };
 
 export type ZenodoPublishStreamResult = {
@@ -55,6 +61,9 @@ export async function publishPosterViaZenodoStream(
       existingDepositionId: body.existingDepositionId,
       license: body.license || undefined,
       version: body.version,
+      bulkJobId: body.bulkRun?.jobId,
+      bulkRunRemaining: body.bulkRun?.remaining,
+      bulkRunFirst: body.bulkRun?.first,
     }),
   });
 

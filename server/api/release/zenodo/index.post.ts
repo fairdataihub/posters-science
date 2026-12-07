@@ -2,6 +2,10 @@
 // Streams progress events via SSE as each step completes
 import { z } from "zod";
 import { cleanupFailedNewZenodoDeposition } from "../../../utils/zenodo";
+import {
+  sendPublishEmailAfterRequest,
+  startBulkPublishRun,
+} from "~~/server/utils/publishEmail";
 
 const payloadSchema = z.object({
   posterId: z.string(),
@@ -9,6 +13,12 @@ const payloadSchema = z.object({
   existingDepositionId: z.number().optional(),
   license: z.string().optional(),
   version: z.string().trim().min(1).max(100).optional(),
+  // Sent by the bulk upload's Publish all: the batch and how many posters the
+  // run still has after this one. The run's last request emails the organizer;
+  // its first request starts the run's email afresh.
+  bulkJobId: z.string().min(1).max(64).nullish(),
+  bulkRunRemaining: z.number().int().min(0).nullish(),
+  bulkRunFirst: z.boolean().nullish(),
 });
 
 export default defineEventHandler(async (event) => {
@@ -32,8 +42,16 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const { posterId, mode, existingDepositionId, license, version } =
-    parsed.data;
+  const {
+    posterId,
+    mode,
+    existingDepositionId,
+    license,
+    version,
+    bulkJobId,
+    bulkRunRemaining,
+    bulkRunFirst,
+  } = parsed.data;
 
   // Publishing only needs the boolean, not the record list.
   const { zenodoToken, message } = await validateZenodoToken(userId, {
@@ -44,6 +62,14 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 400,
       statusMessage: message || "Invalid Zenodo token, please sign in again",
+    });
+  }
+
+  if (bulkJobId && bulkRunFirst) {
+    await startBulkPublishRun({
+      repository: "zenodo",
+      userId,
+      jobId: bulkJobId,
     });
   }
 
@@ -68,6 +94,8 @@ export default defineEventHandler(async (event) => {
     }
   };
 
+  let succeeded = false;
+
   try {
     const status = await beginZenodoPublication(
       posterId,
@@ -86,6 +114,7 @@ export default defineEventHandler(async (event) => {
         message: status.error || "Failed to publish to Zenodo",
       });
     } else {
+      succeeded = true;
       sendEvent({
         step: "complete",
         status: "completed",
@@ -114,4 +143,15 @@ export default defineEventHandler(async (event) => {
   if (!res.writableEnded) {
     res.end();
   }
+
+  // After the response has ended, so the email still goes out if the tab
+  // closed while this poster was publishing.
+  await sendPublishEmailAfterRequest({
+    repository: "zenodo",
+    userId,
+    posterId: Number(posterId),
+    succeeded,
+    bulkJobId,
+    bulkRunRemaining,
+  });
 });
