@@ -33,6 +33,7 @@ import {
   applyBulkReviewWorkbookDataRowLayout,
   applyBulkReviewWorkbookMetaRows,
 } from "~~/server/utils/bulkReviewWorkbookColumnLayout";
+import { personNameIdentifiers } from "#shared/utils/creatorNameIdentifiers";
 
 type PosterRow = Poster & {
   posterMetadata: PosterMetadata | null;
@@ -61,9 +62,49 @@ function cellString(value: unknown): string {
   return "";
 }
 
+/**
+ * Given and family name cells for a creator. Extraction may give only the
+ * full name ("Family, Given", as DataCite writes it), and an organization has
+ * no split at all. Without this the row shows blank names, and saving the
+ * poster turns the creator into "Unknown Creator". An organization's name
+ * goes in the given name: the column instructions say so, and the strict
+ * validator drops an organization whose given name is empty.
+ */
+export function creatorNameCells(creator: Record<string, unknown>): {
+  given_name: string;
+  family_name: string;
+} {
+  const given = cellString(creator.givenName).trim();
+  const family = cellString(creator.familyName).trim();
+  const name = cellString(creator.name).trim();
+  if (cellString(creator.nameType) === "Organizational") {
+    return { given_name: given || name || family, family_name: "" };
+  }
+  if (given || family) return { given_name: given, family_name: family };
+  if (!name) return { given_name: "", family_name: "" };
+  const comma = name.indexOf(",");
+  if (comma > 0) {
+    return {
+      given_name: name.slice(comma + 1).trim(),
+      family_name: name.slice(0, comma).trim(),
+    };
+  }
+  const parts = name.split(/\s+/);
+  if (parts.length === 1) return { given_name: "", family_name: name };
+
+  return {
+    given_name: parts.slice(0, -1).join(" "),
+    family_name: parts[parts.length - 1]!,
+  };
+}
+
 function emptyContributorAffiliationCells(): Record<string, string> {
   const cells: Record<string, string> = {};
-  for (let slot = 1; slot <= BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT; slot++) {
+  for (
+    let slot = 1;
+    slot <= BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT;
+    slot++
+  ) {
     cells[contributorAffiliationNameFillKey(slot)] = "";
     cells[contributorAffiliationRorFillKey(slot)] = "";
   }
@@ -210,14 +251,16 @@ function collectBulkReviewSheetPayloads(
       const nameIds = asArray(creator.nameIdentifiers) as Array<
         Record<string, unknown>
       >;
-      const firstId = nameIds[0];
+      // The column holds a persistent ID: the ORCID first, never a contact
+      // email (the validator leaves those out the same way).
+      const firstId = personNameIdentifiers(nameIds)[0];
       const affiliations = asArray(creator.affiliation);
-      const affiliationCells = contributorAffiliationCellsFromList(affiliations);
+      const affiliationCells =
+        contributorAffiliationCellsFromList(affiliations);
 
       contributorRows.push({
         poster_id: poster.id,
-        given_name: cellString(creator.givenName),
-        family_name: cellString(creator.familyName),
+        ...creatorNameCells(creator),
         name_type: cellString(creator.nameType) || "Personal",
         name_identifier: cellString(firstId?.nameIdentifier),
         ...affiliationCells,
@@ -350,7 +393,10 @@ function collectBulkReviewSheetPayloads(
     sheetName: BULK_REVIEW_WORKBOOK_SHEET_RELATED_RESOURCES,
     rows: relatedRows,
   });
-  sheetPayloads.push({ sheetName: BULK_REVIEW_WORKBOOK_SHEET_FUNDING, rows: fundingRows });
+  sheetPayloads.push({
+    sheetName: BULK_REVIEW_WORKBOOK_SHEET_FUNDING,
+    rows: fundingRows,
+  });
   sheetPayloads.push({
     sheetName: BULK_REVIEW_WORKBOOK_SHEET_POSTER_CONTENT,
     rows: sectionRows,
@@ -401,7 +447,10 @@ export async function buildBulkReviewWorkbookBuffer(
   posters: PosterRow[],
   batchConference?: BulkImportConferenceMetadata | null,
 ): Promise<Buffer> {
-  const sheetPayloads = collectBulkReviewSheetPayloads(posters, batchConference);
+  const sheetPayloads = collectBulkReviewSheetPayloads(
+    posters,
+    batchConference,
+  );
   const templatePath = path.join(
     process.cwd(),
     BULK_IMPORT_METADATA_REVIEW_TEMPLATE_RELATIVE_PATH,

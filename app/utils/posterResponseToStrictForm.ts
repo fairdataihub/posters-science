@@ -12,6 +12,7 @@ import {
   type StrictFormSchema,
   type StrictFormState,
 } from "~/utils/poster_schema";
+import { personNameIdentifiers } from "#shared/utils/creatorNameIdentifiers";
 
 type FundingReference = StrictFormSchema["fundingReferences"][number];
 
@@ -147,7 +148,16 @@ export function posterResponseToStrictFormSchema(
           | "Personal"
           | "Organizational",
         nameIdentifiers: (() => {
-          const raw: unknown[] = creator.nameIdentifiers || [];
+          // Contact emails are not name identifiers; the grid leaves them
+          // out too, so validation matches what the organizer sees.
+          const raw = personNameIdentifiers(
+            ((creator.nameIdentifiers || []) as unknown[]).map((ni) =>
+              typeof ni === "string" ? { nameIdentifier: ni } : ni,
+            ) as Array<{
+              nameIdentifier?: unknown;
+              nameIdentifierScheme?: unknown;
+            }>,
+          );
           const mapped = raw.map((ni: unknown) => {
             if (typeof ni === "string") {
               return {
