@@ -139,19 +139,32 @@ function truncate(body: string, max: number) {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
-/** Figshare errors are JSON like {"message": "...", "code": "..."}. */
+/**
+ * Figshare errors are JSON like {"message": "...", "code": "..."}. The message
+ * alone can leave out what went wrong (" is missing", with no field name), so
+ * the code and any other details follow it.
+ */
 function summarizeFigshareBody(body: string) {
   if (!body) return "";
 
   try {
-    const parsed = JSON.parse(body) as {
-      message?: string;
-      code?: string;
-      data?: unknown;
-    };
+    const parsed = JSON.parse(body) as Record<string, unknown> | null;
 
-    if (parsed.message) {
-      return truncate(parsed.message, MAX_USER_FACING_BODY);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const { message, ...rest } = parsed;
+      const text = typeof message === "string" ? message.trim() : "";
+      const details = Object.values(rest).some(
+        (value) => value !== null && value !== undefined && value !== "",
+      )
+        ? JSON.stringify(rest)
+        : "";
+
+      if (text || details) {
+        return truncate(
+          [text, details && `(${details})`].filter(Boolean).join(" "),
+          MAX_USER_FACING_BODY,
+        );
+      }
     }
   } catch {
     // not JSON, fall through
