@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
   let article: FigshareArticle;
   try {
     article = await $fetch<FigshareArticle>(
-      `https://api.figshare.com/v2/articles/${articleId}`,
+      `https://api.figshare.com/v3/items/${articleId}`,
       { retry: 1, timeout: 10_000 },
     );
   } catch {
