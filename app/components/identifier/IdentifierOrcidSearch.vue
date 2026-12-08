@@ -246,9 +246,11 @@ function selectResult(result: OrcidMatch) {
                   </a>
                 </div>
 
+                <!-- Capped so a long institution list scrolls instead of
+                     stretching the card. -->
                 <p
                   v-if="result.affiliations.length"
-                  class="text-xs text-gray-500 dark:text-gray-400"
+                  class="max-h-20 overflow-y-auto pr-1 text-xs text-gray-500 dark:text-gray-400"
                 >
                   {{ result.affiliations.join(", ") }}
                 </p>
