@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 
 /**
- * Figshare API v2 client for one user's account. Checked against the API spec
- * at https://docs.figshare.com/swagger.json on 2026-11-19.
+ * Figshare API client for one user's account. Checked against the API spec
+ * at https://docs.figshare.com/docs/versions/swagger_v3.0.json on 2026-12-08.
  *
  * - Every request names the app in its User-Agent, as Zenodo requests do.
  * - Figshare asks clients to send no more than one request per second
@@ -59,8 +59,7 @@ export type FigshareCategory = {
 };
 
 export type FigshareAuthor = {
-  id: number;
-  full_name?: string;
+  user_id: number;
   first_name?: string;
   last_name?: string;
   is_active?: boolean;
@@ -69,13 +68,9 @@ export type FigshareAuthor = {
 
 /** What the create and update payloads may carry. */
 export type FigshareAuthorInput =
-  | { id: number }
-  | {
-      name?: string;
-      first_name?: string;
-      last_name?: string;
-      orcid_id?: string;
-    };
+  | { user_id: number }
+  | { type: 1; first_name?: string; last_name: string; orcid_id?: string }
+  | { type: 2; name: string };
 
 export type FigshareRelatedMaterial = {
   identifier: string;
@@ -85,15 +80,17 @@ export type FigshareRelatedMaterial = {
 };
 
 export type FigshareArticlePayload = {
-  title: string;
-  description: string;
-  defined_type: "poster";
-  authors: FigshareAuthorInput[];
-  keywords: string[];
-  categories?: number[];
-  license?: number;
-  related_materials?: FigshareRelatedMaterial[];
-  funding_list?: ({ id: number } | { title: string })[];
+  item_type_name: "poster";
+  fields: {
+    title: string;
+    description: string;
+    authors: FigshareAuthorInput[];
+    keywords: string[];
+    categories?: { id: number }[];
+    licence?: { id: number };
+    related_materials?: FigshareRelatedMaterial[];
+    funding_list?: ({ id: number } | { title: string })[];
+  };
 };
 
 export type FigsharePrivateArticle = {
@@ -313,7 +310,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
 
     async licenses() {
       return json<FigshareLicense[]>(
-        await request("Read licenses", "GET", "/account/licenses", {
+        await request("Read licenses", "GET", "/account/licences", {
           expect: [200],
         }),
       );
@@ -330,7 +327,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
 
     async createArticle(payload: FigshareArticlePayload) {
       const body = await json<{ entity_id?: number; location?: string }>(
-        await request("Create item", "POST", "/account/articles", {
+        await request("Create item", "POST", "/account/items", {
           json: payload,
           expect: [201],
         }),
@@ -348,7 +345,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
     },
 
     async updateArticle(articleId: number, payload: FigshareArticlePayload) {
-      await request("Update item", "PUT", `/account/articles/${articleId}`, {
+      await request("Update item", "PUT", `/account/items/${articleId}`, {
         json: payload,
         expect: [200, 205],
       });
@@ -358,7 +355,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
     async getArticle(articleId: number) {
       try {
         return await json<FigsharePrivateArticle>(
-          await request("Read item", "GET", `/account/articles/${articleId}`, {
+          await request("Read item", "GET", `/account/items/${articleId}`, {
             expect: [200],
           }),
         );
@@ -374,12 +371,9 @@ export function createFigshareClient(options: FigshareClientOptions) {
     /** Only private items can be deleted; true when it is gone either way. */
     async deleteArticle(articleId: number) {
       try {
-        await request(
-          "Delete item",
-          "DELETE",
-          `/account/articles/${articleId}`,
-          { expect: [204] },
-        );
+        await request("Delete item", "DELETE", `/account/items/${articleId}`, {
+          expect: [204],
+        });
       } catch (error) {
         if (error instanceof FigshareApiError && error.status === 404) {
           return true;
@@ -396,7 +390,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
         await request(
           "Read authors",
           "GET",
-          `/account/articles/${articleId}/authors`,
+          `/account/items/${articleId}/authors`,
           { expect: [200] },
         ),
       );
@@ -406,7 +400,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
       await request(
         "Set authors",
         "PUT",
-        `/account/articles/${articleId}/authors`,
+        `/account/items/${articleId}/authors`,
         { json: { authors }, expect: [200, 205] },
       );
     },
@@ -416,7 +410,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
         await request(
           "Reserve DOI",
           "POST",
-          `/account/articles/${articleId}/reserve_doi`,
+          `/account/items/${articleId}/reserve_doi`,
           { expect: [200, 201] },
         ),
       );
@@ -429,7 +423,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
         await request(
           "Reserve Handle",
           "POST",
-          `/account/articles/${articleId}/reserve_handle`,
+          `/account/items/${articleId}/reserve_handle`,
           { expect: [200, 201] },
         ),
       );
@@ -442,7 +436,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
         await request(
           "List files",
           "GET",
-          `/account/articles/${articleId}/files`,
+          `/account/items/${articleId}/files`,
           { expect: [200] },
         ),
       );
@@ -452,7 +446,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
       await request(
         "Remove file",
         "DELETE",
-        `/account/articles/${articleId}/files/${fileId}`,
+        `/account/items/${articleId}/files/${fileId}`,
         { expect: [204, 404] },
       );
     },
@@ -467,7 +461,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
         await request(
           `Start upload of ${name}`,
           "POST",
-          `/account/articles/${articleId}/files`,
+          `/account/items/${articleId}/files`,
           { json: { name, size: data.byteLength, md5 }, expect: [201] },
         ),
       );
@@ -484,7 +478,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
         await request(
           `Read upload of ${name}`,
           "GET",
-          `/account/articles/${articleId}/files/${fileId}`,
+          `/account/items/${articleId}/files/${fileId}`,
           { expect: [200] },
         ),
       );
@@ -520,7 +514,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
       await request(
         `Finish upload of ${name}`,
         "POST",
-        `/account/articles/${articleId}/files/${fileId}`,
+        `/account/items/${articleId}/files/${fileId}`,
         { expect: [202, 200, 201, 204] },
       );
 
@@ -540,7 +534,7 @@ export function createFigshareClient(options: FigshareClientOptions) {
       await request(
         "Publish item",
         "POST",
-        `/account/articles/${articleId}/publish`,
+        `/account/items/${articleId}/publish`,
         { expect: [200, 201] },
       );
     },

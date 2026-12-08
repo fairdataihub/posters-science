@@ -40,7 +40,7 @@ function figshareConfig() {
       "",
     ),
     apiEndpoint: (
-      config.figshareApiEndpoint || "https://api.figshare.com/v2"
+      config.figshareApiEndpoint || "https://api.figshare.com/v3"
     ).replace(/\/+$/, ""),
     clientId: config.figshareClientId,
     clientSecret: config.figshareClientSecret,
