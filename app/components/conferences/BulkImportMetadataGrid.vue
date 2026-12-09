@@ -31,6 +31,11 @@ import IdentifierRorSearch from "~/components/identifier/IdentifierRorSearch.vue
 import BulkImportReviewRequestModal from "~/components/conferences/BulkImportReviewRequestModal.vue";
 import { mergePosterSheetIntoGrid } from "#shared/utils/posterSheetToGrid";
 import {
+  editsSince,
+  keepEdits,
+  type PosterEdits,
+} from "~/utils/bulkGridEdits";
+import {
   MAX_SUBMISSION_ABSTRACT_CHARS,
   submissionAbstractTooLongMessage,
 } from "#shared/utils/submissionAbstract";
@@ -133,44 +138,6 @@ function changedPosterIds(): Set<string> {
   }
 
   return changed;
-}
-
-/**
- * The rows of each poster edited since `sent` (poster snapshots taken when a
- * save was sent), so the reload after the save can keep them.
- */
-function editsSince(
-  sent: Map<string, string>,
-): Map<string, Record<string, EditableRow[]>> {
-  const edits = new Map<string, Record<string, EditableRow[]>>();
-  const current = posterSnapshots();
-  for (const id of new Set([...current.keys(), ...sent.keys()])) {
-    if (current.get(id) === sent.get(id)) continue;
-    const sheets: Record<string, EditableRow[]> = {};
-    for (const [name, rows] of Object.entries(sheetRows.value)) {
-      sheets[name] = rows.filter((row) => String(row.poster_id ?? "") === id);
-    }
-    edits.set(id, sheets);
-  }
-
-  return edits;
-}
-
-/** Put each edited poster's rows in place of the ones just loaded. */
-function keepEdits(
-  rows: Record<string, EditableRow[]>,
-  edits: Map<string, Record<string, EditableRow[]>>,
-) {
-  for (const [id, sheets] of edits) {
-    for (const [name, kept] of Object.entries(sheets)) {
-      const loaded = rows[name];
-      if (!loaded) continue;
-      const at = loaded.findIndex((row) => String(row.poster_id ?? "") === id);
-      const others = loaded.filter((row) => String(row.poster_id ?? "") !== id);
-      others.splice(at < 0 ? others.length : at, 0, ...kept);
-      rows[name] = others;
-    }
-  }
 }
 
 function snapshot(): string {
@@ -366,17 +333,25 @@ function fetchErrorIssues(error: unknown): BulkImportValidationIssue[] {
   return Array.isArray(issues) ? (issues as BulkImportValidationIssue[]) : [];
 }
 
+/** The job the grid's rows were last loaded for. */
+let loadedJobId: string | null = null;
+
 /**
+ * Unsaved edits are kept on every reload of the same batch (a save, or more
+ * posters finishing extraction): they go back on top of the loaded rows and
+ * stay unsaved.
+ *
  * @param options.refresh Reload after a save: skip the per-poster preparation the
  *   server does on first open (batch metadata apply, discover links).
- * @param options.keepEditsSince Poster snapshots taken when a save was sent:
- *   posters edited since (typed while the save or this reload ran) keep the
- *   edits, which stay unsaved, instead of being replaced by the saved rows.
+ * @param options.keepEditsSince Poster snapshots taken when a save was sent,
+ *   so only edits made since (while it saved) are kept. Otherwise edits since
+ *   the last load are kept.
+ * @returns The posters whose edits were kept, or null if the load failed.
  */
 async function load(
   options: { refresh?: boolean; keepEditsSince?: Map<string, string> } = {},
-) {
-  if (!props.bulkJobId) return;
+): Promise<Set<string> | null> {
+  if (!props.bulkJobId) return null;
   loading.value = true;
   loadError.value = null;
   saveIssues.value = [];
@@ -394,9 +369,12 @@ async function load(
     await matchPendingPosterSheetByTitle(props.bulkJobId, data);
     // Read after the last await: nothing can be typed between here and the
     // rows being replaced.
-    const edits = options.keepEditsSince
-      ? editsSince(options.keepEditsSince)
-      : new Map<string, Record<string, EditableRow[]>>();
+    const baseline =
+      options.keepEditsSince ??
+      (loadedJobId === props.bulkJobId ? savedPosterSnapshots.value : null);
+    const edits = baseline
+      ? editsSince(sheetRows.value, baseline)
+      : new Map<string, PosterEdits<EditableRow>>();
     // Snapshot the saved rows first, so cells filled from the poster sheet
     // count as unsaved changes and the changed-only save sends them.
     applySheetPosterRanks(data, rows);
@@ -405,7 +383,7 @@ async function load(
     savedPosterSnapshots.value = posterSnapshots();
     const fromSheet = applyPendingPosterSheet(data, rows);
     applySheetPosterRanks(data, fromSheet.rows);
-    keepEdits(fromSheet.rows, edits);
+    keepEdits(fromSheet.rows, edits, posterRank);
     sheetRows.value = fromSheet.rows;
     dirty.value = fromSheet.changed || edits.size > 0;
     void lookupSheetCreatorOrcids();
@@ -419,9 +397,14 @@ async function load(
     ) {
       posterFilter.value = ALL_POSTERS;
     }
+    loadedJobId = props.bulkJobId;
+
+    return new Set(edits.keys());
   } catch (error) {
     loadError.value =
       fetchErrorDescription(error) ?? "Could not load poster metadata.";
+
+    return null;
   } finally {
     loading.value = false;
   }
@@ -957,10 +940,13 @@ async function collectAllValidationIssues(options: {
   issues: GridValidationIssue[];
   savedPosterIds: number[];
   saveAttempted: boolean;
+  /** Saved posters were edited again while the save ran; those edits are unsaved. */
+  editedWhileSaving: boolean;
 }> {
   const issues: GridValidationIssue[] = [];
   let savedPosterIds: number[] = [];
   let saveAttempted = false;
+  let editedWhileSaving = false;
 
   // An over-limit abstract blocks the save (draft or not); fix it first.
   const abstractIssues = collectAbstractLengthIssues();
@@ -982,11 +968,30 @@ async function collectAllValidationIssues(options: {
 
     // What was sent, so edits made while it saves survive the reload.
     const sent = posterSnapshots();
+    const sentAll = snapshot();
     try {
       const result = await saveBulkReviewMetadataGrid(props.bulkJobId!, { sheets });
       savedPosterIds = result.updatedPosterIds;
       issues.push(...result.issues.filter((issue) => issue.severity === "error"));
-      await load({ refresh: true, keepEditsSince: sent });
+      // Saved posters are as sent; the rest keep every unsaved edit.
+      const saved = new Set(savedPosterIds.map(String));
+      const baseline = new Map(savedPosterSnapshots.value);
+      for (const id of saved) {
+        const rows = sent.get(id);
+        if (rows === undefined) baseline.delete(id);
+        else baseline.set(id, rows);
+      }
+      const kept = await load({ refresh: true, keepEditsSince: baseline });
+      if (kept) {
+        editedWhileSaving = [...kept].some((id) => saved.has(id));
+      } else {
+        // The save went through but the reload didn't: what was saved is the
+        // new baseline, so only later edits count as unsaved.
+        savedPosterSnapshots.value = baseline;
+        if ([...changed].every((id) => saved.has(id))) savedSnapshot.value = sentAll;
+        const now = posterSnapshots();
+        editedWhileSaving = [...saved].some((id) => now.get(id) !== sent.get(id));
+      }
     } catch (error) {
       issues.push(...fetchErrorIssues(error));
     }
@@ -1004,6 +1009,7 @@ async function collectAllValidationIssues(options: {
     issues: dedupeValidationIssues(issues.filter((issue) => issue.severity === "error")),
     savedPosterIds,
     saveAttempted,
+    editedWhileSaving,
   };
 }
 
@@ -1788,8 +1794,8 @@ async function saveDraftAndCloseSpreadsheet() {
  * After a save: say so when cells were edited while it ran. Those edits are
  * kept in the grid (see load's keepEditsSince) but not saved yet.
  */
-function noteEditsWhileSaving(): boolean {
-  if (!hasUnsavedChanges()) return false;
+function noteEditsWhileSaving(editedWhileSaving: boolean): boolean {
+  if (!editedWhileSaving || !hasUnsavedChanges()) return false;
   toast.add({
     title: "Some changes aren't saved yet",
     description:
@@ -1812,15 +1818,16 @@ async function save(): Promise<boolean> {
   saveIssues.value = [];
 
   try {
-    const { issues, savedPosterIds, saveAttempted } = await collectAllValidationIssues({
-      attemptSave: hasUnsavedChanges(),
-      validate: false,
-    });
+    const { issues, savedPosterIds, saveAttempted, editedWhileSaving } =
+      await collectAllValidationIssues({
+        attemptSave: hasUnsavedChanges(),
+        validate: false,
+      });
     if (saveAttempted) {
       await onGridSaved(savedPosterIds);
     }
     await showValidationOutcome(issues, "inform", savedPosterIds, saveAttempted);
-    if (saveAttempted) noteEditsWhileSaving();
+    noteEditsWhileSaving(editedWhileSaving);
 
     return issues.length === 0;
   } finally {
@@ -1917,14 +1924,15 @@ async function prepareStepTransition(): Promise<boolean> {
   saveIssues.value = [];
 
   try {
-    const { issues, savedPosterIds, saveAttempted } = await collectAllValidationIssues({
-      attemptSave: hasUnsavedChanges(),
-    });
+    const { issues, savedPosterIds, saveAttempted, editedWhileSaving } =
+      await collectAllValidationIssues({
+        attemptSave: hasUnsavedChanges(),
+      });
     if (saveAttempted) {
       await onGridSaved(savedPosterIds);
     }
     // Edits made while it saved are still unsaved: stay so they aren't lost.
-    if (saveAttempted && noteEditsWhileSaving()) {
+    if (noteEditsWhileSaving(editedWhileSaving)) {
       if (savedPosterIds.length > 0) emit("saved", savedPosterIds);
 
       return false;
