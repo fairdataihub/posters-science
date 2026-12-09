@@ -427,10 +427,10 @@ async function publishAll() {
           class="mb-4"
           :title="
             batchLicense
-              ? `Your Figshare account doesn't offer this batch's license (${batchLicense})`
+              ? `Figshare does not offer your selected license (${batchLicense})`
               : 'This batch has no license yet'
           "
-          description="Every poster in a batch keeps the same license. Choose one your Figshare account offers below, such as CC BY 4.0: it replaces the license on every poster in this batch. You can also publish this batch to Zenodo instead."
+          description="Choose one your Figshare account offers below. The license selected will replace the license on every poster in this batch."
         />
 
         <UAlert
