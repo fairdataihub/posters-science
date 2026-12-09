@@ -1817,6 +1817,31 @@ onBeforeUnmount(() => {
   if (reviewHoldTimer) clearInterval(reviewHoldTimer);
 });
 
+/**
+ * Before moving on to poster previews: ask once whether anything is missing,
+ * which is when organizers find worksheet details that didn't come through.
+ */
+const checkInOpen = ref(false);
+let checkedInJobId: string | null | undefined;
+let checkInResolver: ((proceed: boolean) => void) | null = null;
+
+function askBeforeContinuing(): Promise<boolean> {
+  if (checkedInJobId === props.bulkJobId) return Promise.resolve(true);
+  checkInOpen.value = true;
+
+  return new Promise((resolve) => {
+    checkInResolver = resolve;
+  });
+}
+
+function closeCheckIn(choice: "continue" | "contact" | "dismiss") {
+  checkInOpen.value = false;
+  if (choice === "continue") checkedInJobId = props.bulkJobId;
+  if (choice === "contact") reviewRequestOpen.value = true;
+  checkInResolver?.(choice === "continue");
+  checkInResolver = null;
+}
+
 /** Save pending edits, validate, and optionally let the user continue to poster previews anyway. */
 async function prepareStepTransition(): Promise<boolean> {
   if (reviewHeldAt.value) {
@@ -1867,7 +1892,7 @@ async function prepareStepTransition(): Promise<boolean> {
         });
         emit("saved", savedPosterIds);
       }
-      return true;
+      return await askBeforeContinuing();
     }
 
     if (saveAttempted && savedPosterIds.length > 0) {
@@ -1876,7 +1901,7 @@ async function prepareStepTransition(): Promise<boolean> {
 
     saveIssues.value = issues;
     const choice = await openValidationModal(issues, "continue");
-    return choice === "continue";
+    return choice === "continue" && (await askBeforeContinuing());
   } finally {
     saving.value = false;
   }
@@ -2568,6 +2593,32 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
               @click="saveDraftAndCloseSpreadsheet"
             />
           </div>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal
+      :open="checkInOpen"
+      title="Is anything missing from your poster data?"
+      description="Check the spreadsheet before moving on. If details from your worksheet didn't come through or look wrong, let us know and we'll review your posters."
+      class="max-w-md"
+      @update:open="(open) => !open && closeCheckIn('dismiss')"
+    >
+      <template #footer>
+        <div class="flex w-full flex-wrap justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-message-circle-question"
+            label="Something's missing"
+            @click="closeCheckIn('contact')"
+          />
+          <UButton
+            icon="i-lucide-arrow-right"
+            trailing
+            label="Looks good, continue"
+            @click="closeCheckIn('continue')"
+          />
         </div>
       </template>
     </UModal>
