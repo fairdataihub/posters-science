@@ -35,6 +35,7 @@ import {
   BULK_IMPORT_ACCEPTABLE_LICENSES,
   bulkImportLicenseInfoUrl,
 } from "#shared/data/bulkImportAcceptableLicenses";
+import { FIGSHARE_DEFAULT_LICENSE_IDS } from "#shared/utils/figshareLicenses";
 import identifierTypes from "@/assets/data/identifier-types.json";
 import type { BulkImportWizardStep } from "#shared/types/bulkImportWizard";
 import { normalizeBulkImportWizardStep } from "#shared/types/bulkImportWizard";
@@ -456,6 +457,32 @@ async function onPosterFilesSelected(files: File[]) {
 const uniformLicense = ref<string>("");
 
 /**
+ * What people type for a license besides its full name: its SPDX id
+ * ("CC-BY-NC-4.0", so "CC" finds the Creative Commons licenses), the id with
+ * spaces ("CC BY NC 4.0"), and "+" for "or later" ("GPL 3.0+").
+ */
+function licenseSearchKeywords(spdxId: string) {
+  const spaced = spdxId.replace(/-/g, " ");
+  const keywords = new Set([spdxId, spaced]);
+
+  if (/-or-later$/.test(spdxId)) {
+    const base = spdxId.replace(/-or-later$/, "");
+
+    keywords.add(`${base}+`);
+    keywords.add(`${base.replace(/-/g, " ")}+`);
+  }
+
+  if (/-only$/.test(spdxId)) {
+    const base = spdxId.replace(/-only$/, "");
+
+    keywords.add(base);
+    keywords.add(base.replace(/-/g, " "));
+  }
+
+  return [...keywords];
+}
+
+/**
  * Bulk keeps its own acceptable license list, grouped like the single-poster
  * picker (LICENSE_OPTIONS_WITH_SUGGESTED): "Suggested" first, then all.
  */
@@ -465,11 +492,17 @@ const uniformLicenseSelectItems: {
   value?: string;
   /** Page explaining the license, linked from the dropdown. */
   url?: string;
+  /** Every Figshare account offers it, so the batch can go to Figshare. */
+  onFigshare?: boolean;
+  /** Short forms the search also matches, such as "CC BY 4.0" or "GPL 3.0+". */
+  keywords?: string[];
 }[] = (() => {
   const items = BULK_IMPORT_ACCEPTABLE_LICENSES.map(({ label, value }) => ({
     label,
     value,
     url: bulkImportLicenseInfoUrl(value),
+    onFigshare: FIGSHARE_DEFAULT_LICENSE_IDS.has(value),
+    keywords: licenseSearchKeywords(value),
   }));
   const suggested = SUGGESTED_LICENSE_IDS.flatMap((id) =>
     items.filter((item) => item.value === id),
@@ -483,6 +516,11 @@ const uniformLicenseSelectItems: {
     ...items,
   ];
 })();
+
+/** The licenses every Figshare account offers, listed in the License step. */
+const figshareLicenseChoices = BULK_IMPORT_ACCEPTABLE_LICENSES.filter(
+  (license) => FIGSHARE_DEFAULT_LICENSE_IDS.has(license.value),
+);
 
 const submissionRows = ref<BulkImportSubmissionRow[]>([]);
 const submissionLoading = ref(false);
@@ -2794,6 +2832,46 @@ async function startImport() {
             </p>
           </div>
 
+          <!-- Collapsed by default: only organizers heading to Figshare need it. -->
+          <UCollapsible class="flex flex-col gap-2">
+            <UButton
+              class="group w-fit"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              icon="i-simple-icons-figshare"
+              label="Archiving on Figshare?"
+              trailing-icon="i-lucide-chevron-down"
+              :ui="{
+                leadingIcon: 'text-[#556472] dark:text-[#9AA8B4]',
+                trailingIcon:
+                  'group-data-[state=open]:rotate-180 transition-transform duration-200',
+              }"
+            />
+
+            <template #content>
+              <div
+                class="border-default text-muted rounded-lg border p-4 text-sm"
+              >
+                <p>
+                  Figshare only offers a few licenses. If you plan to archive
+                  this batch on Figshare, choose one of these (marked with the
+                  Figshare logo in the list below):
+                </p>
+
+                <ul class="mt-2 list-inside list-disc">
+                  <li
+                    v-for="license in figshareLicenseChoices"
+                    :key="license.value"
+                  >
+                    {{ license.label }}
+                    <span class="text-dimmed">({{ license.value }})</span>
+                  </li>
+                </ul>
+              </div>
+            </template>
+          </UCollapsible>
+
           <UForm
             ref="licenseFormRef"
             :schema="licenseFormSchema"
@@ -2809,6 +2887,7 @@ async function startImport() {
                 v-model="licenseFormState.uniformLicense"
                 :items="uniformLicenseSelectItems"
                 value-key="value"
+                :filter-fields="['label', 'keywords']"
                 searchable
                 :search-input="{
                   placeholder: 'Search licenses…',
@@ -2818,6 +2897,26 @@ async function startImport() {
                 class="w-full"
                 :virtualize="true"
               >
+                <!-- The Figshare logo marks licenses Figshare offers; the
+                     others keep its space so labels line up. -->
+                <template #item-leading="{ item }">
+                  <span
+                    v-if="typeof item === 'object' && item.value"
+                    class="flex size-4 shrink-0 items-center"
+                  >
+                    <UTooltip
+                      v-if="item.onFigshare"
+                      text="Compatible with Figshare"
+                    >
+                      <UIcon
+                        name="i-simple-icons-figshare"
+                        class="size-4 text-[#556472] dark:text-[#9AA8B4]"
+                        aria-label="Compatible with Figshare"
+                      />
+                    </UTooltip>
+                  </span>
+                </template>
+
                 <!-- Opens the license page without selecting the option. -->
                 <template #item-trailing="{ item }">
                   <a
