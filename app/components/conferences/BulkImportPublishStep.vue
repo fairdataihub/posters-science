@@ -1367,10 +1367,13 @@ watch(
         </UButton>
       </div>
 
-      <div class="border-default overflow-hidden rounded-xl border">
+      <!-- Scrolls on its own, so a long batch doesn't push the page down. -->
+      <div
+        class="border-default max-h-[60vh] overflow-y-auto rounded-xl border"
+      >
         <table class="w-full text-left text-sm">
           <thead
-            class="border-default border-b bg-gray-50/80 dark:bg-gray-900/40"
+            class="border-default sticky top-0 z-10 border-b bg-gray-50 dark:bg-gray-900"
           >
             <tr>
               <th class="px-4 py-3 font-medium">Poster</th>
