@@ -82,6 +82,7 @@ export default defineEventHandler(async (event) => {
   const base = {
     ...site,
     batchLicense,
+    licenseLocked: bulkLicenseLocked(posters),
     posters: posters.map((poster) => ({
       posterId: poster.id,
       published: poster.status === "published",
@@ -137,10 +138,18 @@ export default defineEventHandler(async (event) => {
     };
   }
 
+  const choices = figshareFormChoices(licenses, categories);
+
   return {
     ...base,
     ...connection,
-    ...figshareFormChoices(licenses, categories),
+    ...choices,
+    // The bulk form can switch the batch to an account license, so each one
+    // says which SPDX id the posters would get.
+    licenses: choices.licenses.map((option) => ({
+      ...option,
+      spdxId: bulkSpdxForFigshareLicense(option),
+    })),
     suggestedLicenseId:
       matchFigshareLicense(batchLicense, licenses)?.value ?? null,
   };

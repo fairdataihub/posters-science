@@ -29,6 +29,8 @@ const emit = defineEmits<{
   patch: [itemId: string, patch: FigshareBulkRowPatch];
   /** A Publish all run ended, so the batch may be complete. */
   finished: [];
+  /** The batch moved to another license (an SPDX id) from this section. */
+  licenseChanged: [license: string];
 }>();
 
 const toast = useToast();
@@ -62,7 +64,8 @@ watch(
 const batchLicense = computed(() => status.value?.batchLicense ?? null);
 
 // The batch keeps one license. When the account offers nothing matching it,
-// publishing waits until the batch license is changed in the License step.
+// publishing waits until the organizer picks one of the account's licenses
+// here (or changes it in the License step).
 const licenseUnavailable = computed(
   () =>
     !!status.value?.connected &&
@@ -70,11 +73,75 @@ const licenseUnavailable = computed(
     !status.value.suggestedLicenseId,
 );
 
-const licenseHelp = computed(() =>
-  batchLicense.value
-    ? `Applies to every poster in this upload. Matched to the batch license (${batchLicense.value}). Changing it here also changes each poster's license.`
-    : "Applies to every poster in this upload.",
+// Fixed once a poster in the batch is published, so all of them match.
+const licenseLocked = computed(() => !!status.value?.licenseLocked);
+
+// Only licenses the posters' metadata can hold: Figshare's plain "GPL" names
+// no version, so it has no SPDX id.
+const batchLicenseOptions = computed(() =>
+  (status.value?.licenses ?? []).filter(
+    (license) =>
+      license.spdxId || license.value === status.value?.suggestedLicenseId,
+  ),
 );
+
+const licenseHelp = computed(() => {
+  if (licenseLocked.value) {
+    return "Applies to every poster in this upload. A poster here is already published, so the license can't change.";
+  }
+
+  return batchLicense.value
+    ? `Applies to every poster in this upload (now ${batchLicense.value}). Changing it here changes every poster's license right away, including in poster.json and downloads.`
+    : "Applies to every poster in this upload.";
+});
+
+const changingLicense = ref(false);
+
+/**
+ * Picking a license saves it as the batch license and on every poster at
+ * once, so the License step, poster.json and downloads all show it.
+ */
+const licenseChoice = computed<number | undefined>({
+  get: () => selectedLicenseId.value,
+  set: (licenseId) => {
+    if (licenseId === undefined || licenseId === selectedLicenseId.value) {
+      return;
+    }
+
+    void changeBatchLicense(licenseId);
+  },
+});
+
+async function changeBatchLicense(licenseId: number) {
+  if (changingLicense.value || publishing.value || licenseLocked.value) return;
+
+  changingLicense.value = true;
+
+  try {
+    const { license } = await $fetch<{ license: string }>(
+      `/api/bulk-poster-submissions/${props.jobId}/figshare-license`,
+      { method: "POST", body: { licenseId } },
+    );
+
+    selectedLicenseId.value = licenseId;
+    emit("licenseChanged", license);
+    await refreshStatus();
+    toast.add({
+      title: "License changed",
+      description: `Every poster in this upload now uses ${license}.`,
+      color: "success",
+    });
+  } catch (error) {
+    toast.add({
+      title: "Couldn't change the license",
+      description:
+        parseApiError(error).statusMessage || "Please try again in a moment.",
+      color: "error",
+    });
+  } finally {
+    changingLicense.value = false;
+  }
+}
 
 const postersById = computed(
   () => new Map((status.value?.posters ?? []).map((p) => [p.posterId, p])),
@@ -139,6 +206,7 @@ const readyToPublish = computed(
     !!status.value?.connected &&
     !status.value.optionsError &&
     !licenseUnavailable.value &&
+    !changingLicense.value &&
     postersMissingDetails.value.length === 0 &&
     unpublishedRows.value.length > 0 &&
     !!selectedLicenseId.value &&
@@ -364,7 +432,7 @@ async function publishAll() {
               ? `Your Figshare account doesn't offer this batch's license (${batchLicense})`
               : 'This batch has no license yet'
           "
-          description="Every poster in a batch keeps the same license. Choose a license Figshare offers, such as CC BY 4.0, in the License step, then come back here. You can also publish this batch to Zenodo instead."
+          description="Every poster in a batch keeps the same license. Choose one your Figshare account offers below, such as CC BY 4.0: it replaces the license on every poster in this batch. You can also publish this batch to Zenodo instead."
         />
 
         <UAlert
@@ -405,12 +473,13 @@ async function publishAll() {
 
         <FigshareItemChoices
           v-model:category-ids="selectedCategoryIds"
-          v-model:license-id="selectedLicenseId"
-          :licenses="status.licenses ?? []"
+          v-model:license-id="licenseChoice"
+          :licenses="batchLicenseOptions"
           :categories="status.categories ?? []"
           category-help="Applies to every poster in this upload. Pick the closest fields. Figshare requires at least one."
           :license-help="licenseHelp"
-          :disabled="publishing || licenseUnavailable"
+          :disabled="publishing || changingLicense"
+          :license-disabled="licenseLocked"
         />
 
         <p class="text-muted mt-5 max-w-xl text-xs">

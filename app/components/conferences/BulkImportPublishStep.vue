@@ -52,6 +52,11 @@ const props = defineProps<{
   uniformLicense: string;
 }>();
 
+const emit = defineEmits<{
+  /** The Figshare section switched the batch to another license. */
+  "update:uniformLicense": [license: string];
+}>();
+
 const toast = useToast();
 const route = useRoute();
 
@@ -1331,6 +1336,7 @@ watch(
         :checking="rowsHydrating > 0 || batchCompletionSyncing"
         @patch="patchRowFromFigshare"
         @finished="afterFigsharePublishAll"
+        @license-changed="(license) => emit('update:uniformLicense', license)"
       />
 
       <div

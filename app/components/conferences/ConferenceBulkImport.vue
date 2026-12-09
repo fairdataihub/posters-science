@@ -3348,6 +3348,7 @@ async function startImport() {
             :items="batchItems"
             :bulk-job-id="jobId"
             :uniform-license="uniformLicense"
+            @update:uniform-license="uniformLicense = $event"
           />
         </div>
 

@@ -5,6 +5,8 @@ export type FigshareLicenseOption = {
   value: number;
   name: string;
   url?: string;
+  /** Bulk form only: the license's SPDX id in the bulk license list, or null. */
+  spdxId?: string | null;
 };
 
 export type FigshareCategoryOption = {
@@ -84,6 +86,11 @@ export type FigshareBulkPosterState = {
 export type FigshareBulkFormStatus = FigshareFormStatus & {
   /** The SPDX license the whole batch uses, from the license step. */
   batchLicense: string | null;
+  /**
+   * A poster in the batch is published (or waiting for a Figshare review), so
+   * the batch license can't change any more.
+   */
+  licenseLocked: boolean;
   posters: FigshareBulkPosterState[];
 };
 

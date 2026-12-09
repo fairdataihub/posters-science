@@ -12,6 +12,8 @@ const props = defineProps<{
   categoryHelp?: string;
   licenseHelp?: string;
   disabled?: boolean;
+  /** Locks only the license, such as once a bulk batch has a published poster. */
+  licenseDisabled?: boolean;
 }>();
 
 const categoryIds = defineModel<number[]>("categoryIds", { required: true });
@@ -83,7 +85,7 @@ const categoryItems = computed(() => {
         :items="licenseItems"
         placeholder="Select a license"
         class="w-full"
-        :disabled="disabled"
+        :disabled="disabled || licenseDisabled"
       />
     </UFormField>
   </div>

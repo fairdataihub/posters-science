@@ -6,6 +6,8 @@ import type {
   FigshareCategory,
   FigshareLicense,
 } from "~~/server/utils/figshareClient";
+import { spdxForFigshareLicense } from "~~/server/utils/figshareArticle";
+import { BULK_IMPORT_ACCEPTABLE_LICENSES } from "#shared/data/bulkImportAcceptableLicenses";
 
 // figshare.com accounts all see the same licenses and categories, and an
 // institution's accounts share theirs, so both are cached per institution.
@@ -81,6 +83,40 @@ export function figshareFormChoices(
       selectable: category.is_selectable !== false,
     })),
   };
+}
+
+/**
+ * The bulk license list's SPDX id for a Figshare license, or null when the
+ * list has no exact match (Figshare's plain "GPL" names no version). A batch
+ * can only switch to a license its posters' metadata can hold.
+ */
+export function bulkSpdxForFigshareLicense(license: FigshareLicense) {
+  const spdxId = spdxForFigshareLicense(license);
+
+  return spdxId &&
+    BULK_IMPORT_ACCEPTABLE_LICENSES.some((entry) => entry.value === spdxId)
+    ? spdxId
+    : null;
+}
+
+/**
+ * A batch's license is fixed once any poster in it is published, or sent to
+ * Figshare beyond a private draft (published, or waiting for review):
+ * changing it then would leave those records on the old license.
+ */
+export function bulkLicenseLocked(
+  posters: {
+    status: string;
+    figshareDeposition: { status: string } | null;
+  }[],
+) {
+  return posters.some(
+    (poster) =>
+      poster.status === "published" ||
+      (!!poster.figshareDeposition &&
+        poster.figshareDeposition.status !== "draft-new" &&
+        poster.figshareDeposition.status !== "draft"),
+  );
 }
 
 /**
