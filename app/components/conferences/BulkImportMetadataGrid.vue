@@ -2,6 +2,7 @@
 import BulkImportMetadataGridRow from "~/components/conferences/BulkImportMetadataGridRow.vue";
 import BulkImportPosterNameCell from "~/components/conferences/BulkImportPosterNameCell.vue";
 import { strictIssueMessage } from "~/utils/strictIssueLabel";
+import { lookupInBatches } from "~/utils/orcidBatches";
 import { onKeyStroke, useElementSize } from "@vueuse/core";
 import type {
   BulkReviewGridColumn,
@@ -1594,7 +1595,12 @@ async function confirmRemovePoster() {
 
 /** People already sent to the ORCID lookup in this session, found or not. */
 const orcidLookedUp = new Set<string>();
-const ORCID_LOOKUP_BATCH = 200;
+/**
+ * People per lookup request. Each new person takes the extraction API about a
+ * third of a second, and the request must finish well inside the 30 second
+ * gateway timeout: 200 people timed out on sandbox.
+ */
+const ORCID_LOOKUP_BATCH = 25;
 
 /**
  * Worksheet authors replace the extracted ones, and the extracted ORCIDs carry
@@ -1627,56 +1633,73 @@ async function lookupSheetCreatorOrcids() {
   );
   if (!pending.length) return;
 
+  // Claim the people now, so a reload while this runs does not send them
+  // again. A failed batch gives its people back for the next try.
+  for (const row of pending) orcidLookedUp.add(personKey(row));
+
   let found = 0;
-  for (let start = 0; start < pending.length; start += ORCID_LOOKUP_BATCH) {
-    const batch = pending.slice(start, start + ORCID_LOOKUP_BATCH);
-    const submitted = batch.map((row) => ({
-      posterId: row.poster_id,
-      key: personKey(row),
-    }));
-    let orcids: string[];
-    try {
-      ({ orcids } = await $fetch<{ orcids: string[] }>(
-        `/api/bulk-poster-submissions/${jobId}/sheet-orcid-lookup`,
-        {
-          method: "POST",
-          body: {
-            people: batch.map((row) => ({
-              given_name: row.given_name,
-              family_name: row.family_name,
-              affiliations: rowAffiliationNames(row),
-            })),
+  const { failed, stopped } = await lookupInBatches(
+    pending,
+    ORCID_LOOKUP_BATCH,
+    async (batch) => {
+      try {
+        const { orcids } = await $fetch<{ orcids: string[] }>(
+          `/api/bulk-poster-submissions/${jobId}/sheet-orcid-lookup`,
+          {
+            method: "POST",
+            body: {
+              people: batch.map((row) => ({
+                given_name: row.given_name,
+                family_name: row.family_name,
+                affiliations: rowAffiliationNames(row),
+              })),
+            },
           },
-        },
-      ));
-    } catch {
-      // A helper: ORCIDs can still be found with each cell's Find ORCID.
-      return;
-    }
-    if (props.bulkJobId !== jobId) return;
-    // Match by poster and the identity sent, not the row object: a save can
-    // reload the rows meanwhile, and an organizer can edit the name or
-    // affiliations (then the result is for someone else and is dropped).
-    const current = sheetRows.value[CREATORS_SHEET] ?? [];
-    submitted.forEach(({ posterId, key }, index) => {
-      orcidLookedUp.add(key);
-      const orcid = orcids[index];
-      if (!orcid) return;
-      for (const row of current) {
-        if (row.poster_id !== posterId || personKey(row) !== key) continue;
-        // Leave a cell the organizer filled while the lookup ran.
-        if ((row.name_identifier ?? "").trim()) continue;
-        onCellInput(row, "name_identifier", orcid);
-        found += 1;
+        );
+
+        return orcids;
+      } catch (error) {
+        for (const row of batch) orcidLookedUp.delete(personKey(row));
+        throw error;
       }
-    });
-  }
+    },
+    (batch, orcids) => {
+      if (props.bulkJobId !== jobId) return false;
+      // Match by poster and the identity sent, not the row object: a save can
+      // reload the rows meanwhile, and an organizer can edit the name or
+      // affiliations (then the result is for someone else and is dropped).
+      const current = sheetRows.value[CREATORS_SHEET] ?? [];
+      batch.forEach((sent, index) => {
+        const orcid = orcids[index];
+        if (!orcid) return;
+        const posterId = sent.poster_id;
+        const key = personKey(sent);
+        for (const row of current) {
+          if (row.poster_id !== posterId || personKey(row) !== key) continue;
+          // Leave a cell the organizer filled while the lookup ran.
+          if ((row.name_identifier ?? "").trim()) continue;
+          onCellInput(row, "name_identifier", orcid);
+          found += 1;
+        }
+      });
+    },
+  );
+  if (stopped) return;
 
   if (found) {
     toast.add({
       title: "ORCID iDs found",
       description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for worksheet authors. Save to keep them.`,
       color: "info",
+    });
+  }
+  if (failed) {
+    // A helper: ORCIDs can still be found with each cell's Find ORCID, and
+    // the next load tries these people again.
+    toast.add({
+      title: "Some ORCID lookups didn't finish",
+      description: `We couldn't look up ${failed} worksheet author${failed === 1 ? "" : "s"}. Reload the page to try again, or use Find ORCID on a cell.`,
+      color: "warning",
     });
   }
 }
