@@ -42,3 +42,24 @@ export function easychairCsvRole(fileName: string): EasyChairCsvFile | null {
 
   return null;
 }
+
+/**
+ * Two files are the same export file when they have the same EasyChair role
+ * ("submission (1).csv" and submission.csv), or, for names we don't know,
+ * the same name ignoring case. Excel files compare by name too.
+ */
+export function sameSheetFile(a: { name: string }, b: { name: string }) {
+  const role = easychairCsvRole(a.name);
+
+  return role
+    ? role === easychairCsvRole(b.name)
+    : a.name.toLowerCase() === b.name.toLowerCase();
+}
+
+/** Each file once, keeping the last one added (the newest download). */
+export function latestOfEachFile<T extends { name: string }>(files: T[]): T[] {
+  return files.filter(
+    (file, i) =>
+      !files.slice(i + 1).some((later) => sameSheetFile(later, file)),
+  );
+}

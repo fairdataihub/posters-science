@@ -739,9 +739,27 @@ const csvAdded = computed(
     ),
 );
 /** CSV files whose names we don't know; the API reads them by their columns. */
+/**
+ * submission.csv: the file named so, or the file the API read the
+ * submissions from (its result names the table by the CSV's name).
+ */
+const mainCsvFile = computed(() => {
+  if (!csvMode.value) return undefined;
+  const named = sheetFiles.value.find(
+    (file) => easychairCsvRole(file.name) === "submission.csv",
+  );
+  if (named || !result.value?.ok) return named;
+  const table = result.value.sheet_name?.toLowerCase();
+
+  return sheetFiles.value.find(
+    (file) => file.name.replace(/\.(csv|tsv)$/i, "").toLowerCase() === table,
+  );
+});
 const otherCsvFiles = computed(() =>
   csvMode.value
-    ? sheetFiles.value.filter((file) => !easychairCsvRole(file.name))
+    ? sheetFiles.value.filter(
+        (file) => !easychairCsvRole(file.name) && file !== mainCsvFile.value,
+      )
     : [],
 );
 /**
@@ -749,13 +767,16 @@ const otherCsvFiles = computed(() =>
  * because the API found the submissions table in it.
  */
 const hasMainCsv = computed(
-  () => csvAdded.value.has("submission.csv") || !!result.value?.ok,
+  () => !!mainCsvFile.value || (csvMode.value && !!result.value?.ok),
 );
 const csvChecklist = computed(() =>
   EASYCHAIR_CSV_FILES.map((name) => ({
     name,
     required: name === "submission.csv",
-    added: csvAdded.value.has(name),
+    added:
+      name === "submission.csv"
+        ? !!mainCsvFile.value
+        : csvAdded.value.has(name),
   })),
 );
 
@@ -801,9 +822,11 @@ const visibleFileOptions = computed(() => {
 function addedFile(option: FileOption, expected: { name: string }) {
   return option.kind === "excel"
     ? sheetFiles.value.find(isExcel)
-    : sheetFiles.value.find(
-        (file) => easychairCsvRole(file.name) === expected.name,
-      );
+    : expected.name === "submission.csv"
+      ? mainCsvFile.value
+      : sheetFiles.value.find(
+          (file) => easychairCsvRole(file.name) === expected.name,
+        );
 }
 
 /** Every file the sheet can have is in. */
@@ -828,21 +851,12 @@ function onSheetSelected(dropped: File[]) {
   // More CSV files for an EasyChair export already started: add them,
   // replacing the same file ("submission (1).csv" replaces submission.csv).
   const adding = csvMode.value && dropped.every(isCsv);
-  const sameFile = (a: File, b: File) => {
-    const role = easychairCsvRole(a.name);
-
-    return role
-      ? role === easychairCsvRole(b.name)
-      : a.name.toLowerCase() === b.name.toLowerCase();
-  };
-  const files = adding
-    ? [
-        ...sheetFiles.value.filter(
-          (file) => !dropped.some((d) => sameFile(d, file)),
-        ),
-        ...dropped,
-      ]
-    : dropped;
+  // The last of the same file wins, within this drop and against the files
+  // already in, so no file is sent twice or hidden behind another.
+  const files = latestOfEachFile([
+    ...(adding ? sheetFiles.value : []),
+    ...dropped,
+  ]);
   // The CSV files are the workbook's sheets, so a mix of both is ambiguous.
   if (files.some(isExcel) && files.some(isCsv)) {
     rejectSheet(
@@ -861,7 +875,22 @@ function onSheetSelected(dropped: File[]) {
   }
   // Several files only make sense as one export split over CSV/TSV files.
   const split = files.length > 1 && files.every(isCsv);
-  sheetFiles.value = split ? files.slice(0, MAX_SHEET_FILES) : files.slice(-1);
+  if (split && files.length > MAX_SHEET_FILES) {
+    const message = `Add at most ${MAX_SHEET_FILES} CSV files. These were not added: ${files
+      .slice(MAX_SHEET_FILES)
+      .map((file) => file.name)
+      .join(", ")}.`;
+    rejectSheet(
+      message,
+      [],
+      before,
+      dropped.map((file) => file.name).join(" + "),
+      { hint: message, files, canSend: false },
+    );
+
+    return;
+  }
+  sheetFiles.value = split ? files : files.slice(-1);
   confirmedName.value = null;
   importSheet(before, dropped.map((file) => file.name).join(" + "));
 }
@@ -887,16 +916,18 @@ function importSheet(before: SheetSnapshot = snapshot(), name?: string) {
 
 /** Take one added file out (the sheet, or one file of a CSV export). */
 function removeFile(name: string) {
-  const before = snapshot();
   const left = sheetFiles.value.filter((file) => file.name !== name);
   if (!left.length) {
     removeSheet();
 
     return;
   }
+  // The removal stands even if the files left are refused: a refusal goes
+  // back to this state (file gone, nothing imported), not to before it.
   sheetFiles.value = left;
   confirmedName.value = null;
-  importSheet(before);
+  result.value = null;
+  importSheet(snapshot());
 }
 
 /** Keep the imported worksheet for the metadata step. */
