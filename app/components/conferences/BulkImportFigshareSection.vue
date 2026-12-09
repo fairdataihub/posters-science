@@ -90,9 +90,7 @@ const licenseHelp = computed(() => {
     return "Applies to every poster in this upload. A poster here is already published, so the license can't change.";
   }
 
-  return batchLicense.value
-    ? `Applies to every poster in this upload (now ${batchLicense.value}). Changing it here changes every poster's license right away, including in poster.json and downloads.`
-    : "Applies to every poster in this upload.";
+  return "Applies to every poster in this upload.";
 });
 
 const changingLicense = ref(false);
