@@ -197,6 +197,7 @@ async function publishAll() {
       emit("patch", row.itemId, {
         status: "ready",
         figshareDraftUrl: data.privateUrl,
+        figshareDraft: true,
       });
       continue;
     }

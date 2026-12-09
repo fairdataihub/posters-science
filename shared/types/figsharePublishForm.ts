@@ -105,5 +105,7 @@ export type FigshareBulkRowPatch = {
   recordUrl?: string;
   doi?: string;
   figshareDraftUrl?: string;
+  /** A private draft item exists on Figshare for the poster. */
+  figshareDraft?: boolean;
   figshareUnderReview?: boolean;
 };

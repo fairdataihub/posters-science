@@ -183,22 +183,38 @@ const selectedRepository = ref<Repository>(
     : requestedRepository,
 );
 
+/**
+ * Once one poster is on Zenodo or Figshare (or has a Figshare item: a private
+ * draft, or one waiting for an institution's review), the batch stays there,
+ * so a run can't be split across both repositories.
+ */
+const lockedRepository = computed<"zenodo" | "figshare" | null>(() => {
+  for (const row of rows.value) {
+    if (rowIsPublished(row) && row.repository) return row.repository;
+    if (row.figshareUnderReview || row.figshareDraft) return "figshare";
+  }
+
+  return null;
+});
+
 const repositories = computed(() => [
   {
     id: "zenodo" as const,
     name: "Zenodo",
     icon: "i-simple-icons-zenodo",
     description: "General-purpose open repository",
-    enabled: !zenodoPaused.value,
+    enabled: !zenodoPaused.value && lockedRepository.value !== "figshare",
     unavailable: zenodoPaused.value,
+    lockedOut: lockedRepository.value === "figshare",
   },
   {
     id: "figshare" as const,
     name: "Figshare",
     icon: "i-simple-icons-figshare",
     description: "Research repository for posters, figures and data",
-    enabled: !figshareOff.value,
+    enabled: !figshareOff.value && lockedRepository.value !== "zenodo",
     unavailable: figshareOff.value,
+    lockedOut: lockedRepository.value === "zenodo",
   },
   {
     id: "download" as const,
@@ -207,6 +223,7 @@ const repositories = computed(() => [
     description: "Download files to your computer to share on another platform",
     enabled: true,
     unavailable: false,
+    lockedOut: false,
   },
 ]);
 
@@ -440,6 +457,8 @@ type PublishRow = {
   figshareDraftUrl?: string;
   /** Submitted to the user's institution on Figshare and waiting for review. */
   figshareUnderReview?: boolean;
+  /** A private draft item exists on Figshare (draft-only runs). */
+  figshareDraft?: boolean;
 };
 
 const completedItems = computed(() =>
@@ -731,6 +750,21 @@ watch(
   { immediate: true },
 );
 
+// A batch opened on the other repository (or from a stale link) moves to
+// the one it is already published on, once the rows' statuses load. Declared
+// after `rows`: a watch reads its source as soon as it is set up.
+watch(lockedRepository, (locked) => {
+  if (
+    locked &&
+    (selectedRepository.value === "zenodo" ||
+      selectedRepository.value === "figshare") &&
+    selectedRepository.value !== locked
+  ) {
+    selectedRepository.value = locked;
+    resetPublishProgress();
+  }
+});
+
 function patchRow(itemId: string, patch: Partial<PublishRow>) {
   rows.value = rows.value.map((row) =>
     row.item.id === itemId ? { ...row, ...patch } : row,
@@ -763,6 +797,9 @@ async function hydrateRowTitleAndStatus(row: PublishRow, posterId: number) {
       status: alreadyPublished ? "skipped" : row.status,
       filesEmbargoUntil: poster.zenodoDepositions?.filesEmbargoUntil ?? null,
       figshareUnderReview: poster.figshareDeposition?.status === "review",
+      figshareDraft:
+        poster.figshareDeposition?.status === "draft-new" ||
+        poster.figshareDeposition?.status === "draft",
     });
   } catch {
     // Keep file-based title and ready status.
@@ -1064,6 +1101,17 @@ watch(
 
             <UBadge v-if="repo.unavailable" color="warning" variant="subtle">
               Temporarily Unavailable
+            </UBadge>
+
+            <UBadge
+              v-else-if="repo.lockedOut"
+              color="neutral"
+              variant="subtle"
+              class="text-center whitespace-normal"
+            >
+              Not available:
+              {{ lockedRepository === "figshare" ? "Figshare" : "Zenodo" }}
+              archiving has already started
             </UBadge>
 
             <FigshareDraftsBadge
