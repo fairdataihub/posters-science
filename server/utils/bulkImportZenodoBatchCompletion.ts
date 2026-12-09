@@ -178,7 +178,7 @@ export async function tryCompleteBulkBatchIfReady(
 }
 
 /**
- * When every poster in the batch is published on Posters.science (after Zenodo),
+ * When every poster in the batch is registered on Posters.science (after Zenodo),
  * mark the bulk import job complete once file embargoes have ended.
  */
 export async function tryMarkBulkSubmissionZenodoComplete(
