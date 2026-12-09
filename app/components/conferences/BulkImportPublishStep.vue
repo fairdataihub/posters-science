@@ -223,8 +223,33 @@ watch(figshareOff, (off) => {
 });
 
 function selectRepository(repo: (typeof repositories.value)[number]) {
-  if (!repo.enabled) return;
+  if (!repo.enabled || repo.id === selectedRepository.value) return;
+  // Not while a poster is publishing: its result would land on the new
+  // repository's rows.
+  if (rows.value.some((row) => row.status === "publishing")) return;
+
   selectedRepository.value = repo.id;
+  resetPublishProgress();
+}
+
+/**
+ * Clears what an earlier run left on posters that aren't published (failed
+ * rows, their errors, private Figshare drafts), so the table shows only the
+ * new repository's progress. The Figshare section loads its draft links again
+ * when it opens.
+ */
+function resetPublishProgress() {
+  batchStoppedEarly.value = false;
+  rows.value = rows.value.map((row) =>
+    rowIsPublished(row)
+      ? row
+      : {
+          ...row,
+          status: row.status === "skipped" ? row.status : "ready",
+          error: undefined,
+          figshareDraftUrl: undefined,
+        },
+  );
 }
 
 const batchDownloadAcknowledged = ref(false);
