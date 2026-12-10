@@ -70,6 +70,14 @@ const rejectionHint = ref<string | null>(null);
 /** Why the sheet was refused and where, shown in the rejection dialog. */
 const rejectionIssues = ref<PosterSheetIssue[]>([]);
 const rejectionOpen = ref(false);
+/** Files left out of an EasyChair CSV export, named in a notice. */
+const leftOutNames = ref<string[]>([]);
+const leftOutOpen = ref(false);
+function notifyLeftOut(names: string[]) {
+  if (!names.length) return;
+  leftOutNames.value = names;
+  leftOutOpen.value = true;
+}
 /** Long lists show the first few until the organizer asks for the rest. */
 const ISSUES_SHOWN = 5;
 const showAllIssues = ref(false);
@@ -703,6 +711,44 @@ async function mapSheet(
     const canSend =
       status === 422 &&
       !(issues.length && issues.every((issue) => issue.fixable));
+    // Leave out files that aren't part of the export and check the rest.
+    if (csvMode.value && status === 422 && !switchTo) {
+      const named = sent.filter(
+        (file) =>
+          !easychairCsvRole(file.name) &&
+          issues.some(
+            (issue) => issue.fixable && issue.message.includes(file.name),
+          ),
+      );
+      if (named.length) {
+        notifyLeftOut(named.map((file) => file.name));
+        const left = sheetFiles.value.filter((file) => !named.includes(file));
+        if (!left.length) {
+          removeSheet();
+
+          return;
+        }
+        sheetFiles.value = left;
+        result.value = null;
+        confirmedName.value = null;
+        importSheet(snapshot());
+
+        return;
+      }
+    }
+    if (
+      csvMode.value &&
+      status === 422 &&
+      !switchTo &&
+      !csvAdded.value.has("submission.csv") &&
+      issues.length &&
+      issues.every((issue) => issue.fixable)
+    ) {
+      result.value = null;
+      confirmedName.value = null;
+
+      return;
+    }
     rejectSheet(message, issues, before, name, {
       canSend,
       hint: switchTo
@@ -853,10 +899,17 @@ function onSheetSelected(dropped: File[]) {
   const adding = csvMode.value && dropped.every(isCsv);
   // The last of the same file wins, within this drop and against the files
   // already in, so no file is sent twice or hidden behind another.
-  const files = latestOfEachFile([
+  let files = latestOfEachFile([
     ...(adding ? sheetFiles.value : []),
     ...dropped,
   ]);
+  // Too many CSV files: leave out the newest unrecognized ones.
+  if (files.length > MAX_SHEET_FILES && files.every(isCsv)) {
+    const unknown = files.filter((file) => !easychairCsvRole(file.name));
+    const leftOut = unknown.slice(-(files.length - MAX_SHEET_FILES));
+    files = files.filter((file) => !leftOut.includes(file));
+    notifyLeftOut(leftOut.map((file) => file.name));
+  }
   // The CSV files are the workbook's sheets, so a mix of both is ambiguous.
   if (files.some(isExcel) && files.some(isCsv)) {
     rejectSheet(
@@ -875,21 +928,6 @@ function onSheetSelected(dropped: File[]) {
   }
   // Several files only make sense as one export split over CSV/TSV files.
   const split = files.length > 1 && files.every(isCsv);
-  if (split && files.length > MAX_SHEET_FILES) {
-    const message = `Add at most ${MAX_SHEET_FILES} CSV files. These were not added: ${files
-      .slice(MAX_SHEET_FILES)
-      .map((file) => file.name)
-      .join(", ")}.`;
-    rejectSheet(
-      message,
-      [],
-      before,
-      dropped.map((file) => file.name).join(" + "),
-      { hint: message, files, canSend: false },
-    );
-
-    return;
-  }
   sheetFiles.value = split ? files : files.slice(-1);
   confirmedName.value = null;
   importSheet(before, dropped.map((file) => file.name).join(" + "));
@@ -1586,6 +1624,42 @@ onBeforeUnmount(cancelRecheck);
         Reading {{ sheetName }}…
       </div>
     </template>
+
+    <!-- Files left out of an EasyChair CSV export -->
+    <UModal
+      v-model:open="leftOutOpen"
+      :title="
+        leftOutNames.length === 1
+          ? 'This file wasn\'t imported'
+          : 'These files weren\'t imported'
+      "
+      :description="`Posters.science only accepts these CSV files from an EasyChair export: ${EASYCHAIR_CSV_FILES.slice(0, -1).join(', ')} and ${EASYCHAIR_CSV_FILES.at(-1)}.`"
+      :ui="{ content: 'sm:max-w-md', footer: 'justify-end' }"
+    >
+      <template #body>
+        <ul class="space-y-1">
+          <li
+            v-for="name in leftOutNames"
+            :key="name"
+            class="flex items-center gap-2"
+          >
+            <UIcon
+              name="i-lucide-file-x"
+              class="text-muted size-4 shrink-0"
+              aria-hidden="true"
+            />
+
+            <span class="min-w-0 truncate font-mono text-xs" :title="name">
+              {{ name }}
+            </span>
+          </li>
+        </ul>
+      </template>
+
+      <template #footer="{ close }">
+        <UButton color="primary" label="OK" @click="close" />
+      </template>
+    </UModal>
 
     <!-- Why the sheet was refused, and where -->
     <UModal
