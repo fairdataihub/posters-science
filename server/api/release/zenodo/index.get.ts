@@ -156,7 +156,9 @@ export default defineEventHandler(async (event) => {
       zenodoTokenSignIn: false,
       zenodoNewTokenUrl: null,
       zenodoTokensUrl: null,
-      zenodoSiteUrl: null,
+      // Known even when sign-in is not set up, so links still match the
+      // Zenodo this server is meant for.
+      zenodoSiteUrl: config.zenodoEndpoint || null,
       zenodoToken: false,
       message,
       existingDepositions: [],
