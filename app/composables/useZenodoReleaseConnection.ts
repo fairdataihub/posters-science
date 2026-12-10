@@ -7,6 +7,8 @@ export type ZenodoReleaseStatusResponse = {
   zenodoTokenSignIn?: boolean;
   zenodoNewTokenUrl?: string | null;
   zenodoTokensUrl?: string | null;
+  /** The Zenodo site this server publishes to: sandbox or production. */
+  zenodoSiteUrl?: string | null;
   zenodoToken?: boolean;
   zenodoPersonalTokenExpiresAt?: string | null;
   zenodoPersonalTokenExpired?: boolean;
@@ -43,6 +45,8 @@ export function useZenodoReleaseConnection(options?: {
   const zenodoTokenSignIn = ref(false);
   const zenodoNewTokenUrl = ref("");
   const zenodoTokensUrl = ref("");
+  // Production until the server says otherwise.
+  const zenodoSiteUrl = ref("https://zenodo.org");
   const zenodoTokenExists = ref(false);
   const zenodoPersonalTokenExpiresAt = ref<string | null>(null);
   const zenodoPersonalTokenExpired = ref(false);
@@ -97,6 +101,7 @@ export function useZenodoReleaseConnection(options?: {
     zenodoTokenSignIn.value = data.zenodoTokenSignIn ?? false;
     zenodoNewTokenUrl.value = data.zenodoNewTokenUrl ?? "";
     zenodoTokensUrl.value = data.zenodoTokensUrl ?? "";
+    zenodoSiteUrl.value = data.zenodoSiteUrl || "https://zenodo.org";
     zenodoTokenExists.value = data.zenodoToken ?? false;
     zenodoPersonalTokenExpiresAt.value =
       data.zenodoPersonalTokenExpiresAt ?? null;
@@ -242,6 +247,7 @@ export function useZenodoReleaseConnection(options?: {
     zenodoTokenSignIn,
     zenodoNewTokenUrl,
     zenodoTokensUrl,
+    zenodoSiteUrl,
     zenodoTokenExists,
     zenodoPersonalTokenExpiresAt,
     zenodoPersonalTokenExpired,

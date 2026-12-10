@@ -695,7 +695,7 @@ async function handleArchive() {
 
       <p class="mb-5 text-sm">
         <ULink
-          to="https://zenodo.org"
+          :to="zenodo.zenodoSiteUrl.value"
           target="_blank"
           class="text-primary underline"
           >Zenodo</ULink
