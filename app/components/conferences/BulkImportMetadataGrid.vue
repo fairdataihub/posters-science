@@ -32,6 +32,7 @@ import BulkImportReviewRequestModal from "~/components/conferences/BulkImportRev
 import { mergePosterSheetIntoGrid } from "#shared/utils/posterSheetToGrid";
 import {
   editsSince,
+  gridPosterSnapshots,
   keepEdits,
   type PosterEdits,
 } from "~/utils/bulkGridEdits";
@@ -111,19 +112,7 @@ function stripKeys(rows: EditableRow[]): BulkReviewGridRow[] {
 
 /** Each poster's rows on every tab, serialized, so a save can send only changed posters. */
 function posterSnapshots(): Map<string, string> {
-  const byPoster = new Map<string, Record<string, BulkReviewGridRow[]>>();
-  for (const [name, rows] of Object.entries(sheetRows.value)) {
-    for (const row of stripKeys(rows)) {
-      const id = String(row.poster_id ?? "");
-      const sheets = byPoster.get(id) ?? {};
-      (sheets[name] ??= []).push(row);
-      byPoster.set(id, sheets);
-    }
-  }
-
-  return new Map(
-    [...byPoster].map(([id, sheets]) => [id, JSON.stringify(sheets)]),
-  );
+  return gridPosterSnapshots(sheetRows.value);
 }
 
 /** Snapshots from the last load; a poster is saved only if its rows differ. */
