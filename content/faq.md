@@ -94,7 +94,7 @@ Yes. Choose **Figshare** when you publish, then connect your Figshare account by
 
 Figshare has fewer metadata fields than Zenodo. The conference goes into the item's description, and details Figshare can't hold, such as affiliations, stay in the `poster.json` file that is uploaded with your poster.
 
-If your account belongs to an institution that reviews items before they go public, your poster is published on Posters.science once the institution approves it. Publish again from the same page to finish.
+If your account belongs to an institution that reviews items before they go public, your poster is registered on Posters.science once the institution approves it. Publish again from the same page to finish.
 
 ### Can I change a poster after it's published?
 
