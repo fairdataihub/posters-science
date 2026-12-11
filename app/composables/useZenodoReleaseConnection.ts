@@ -1,4 +1,5 @@
 import { parseApiError } from "~/utils/apiError";
+import { zenodoSiteUrl as toZenodoSiteUrl } from "~/utils/zenodoSite";
 import type { ZenodoAccountDisplay } from "~/components/share/ZenodoAccountStatus.vue";
 
 export type ZenodoReleaseStatusResponse = {
@@ -7,6 +8,8 @@ export type ZenodoReleaseStatusResponse = {
   zenodoTokenSignIn?: boolean;
   zenodoNewTokenUrl?: string | null;
   zenodoTokensUrl?: string | null;
+  /** The Zenodo site this server publishes to: sandbox or production. */
+  zenodoSiteUrl?: string | null;
   zenodoToken?: boolean;
   zenodoPersonalTokenExpiresAt?: string | null;
   zenodoPersonalTokenExpired?: boolean;
@@ -43,6 +46,8 @@ export function useZenodoReleaseConnection(options?: {
   const zenodoTokenSignIn = ref(false);
   const zenodoNewTokenUrl = ref("");
   const zenodoTokensUrl = ref("");
+  // Empty (no link) until the server says which Zenodo it publishes to.
+  const zenodoSiteUrl = ref("");
   const zenodoTokenExists = ref(false);
   const zenodoPersonalTokenExpiresAt = ref<string | null>(null);
   const zenodoPersonalTokenExpired = ref(false);
@@ -97,6 +102,7 @@ export function useZenodoReleaseConnection(options?: {
     zenodoTokenSignIn.value = data.zenodoTokenSignIn ?? false;
     zenodoNewTokenUrl.value = data.zenodoNewTokenUrl ?? "";
     zenodoTokensUrl.value = data.zenodoTokensUrl ?? "";
+    zenodoSiteUrl.value = toZenodoSiteUrl(data.zenodoSiteUrl);
     zenodoTokenExists.value = data.zenodoToken ?? false;
     zenodoPersonalTokenExpiresAt.value =
       data.zenodoPersonalTokenExpiresAt ?? null;
@@ -242,6 +248,7 @@ export function useZenodoReleaseConnection(options?: {
     zenodoTokenSignIn,
     zenodoNewTokenUrl,
     zenodoTokensUrl,
+    zenodoSiteUrl,
     zenodoTokenExists,
     zenodoPersonalTokenExpiresAt,
     zenodoPersonalTokenExpired,

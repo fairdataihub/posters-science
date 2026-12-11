@@ -695,11 +695,14 @@ async function handleArchive() {
 
       <p class="mb-5 text-sm">
         <ULink
-          to="https://zenodo.org"
+          v-if="zenodo.zenodoSiteUrl.value"
+          :to="zenodo.zenodoSiteUrl.value"
           target="_blank"
           class="text-primary underline"
           >Zenodo</ULink
         >
+
+        <template v-else>Zenodo</template>
         is a free and open-source general-purpose repository developed and
         maintained by the European Organization for Nuclear Research (CERN) in
         partnership with OpenAIRE. It is one of the most popular repositories

@@ -156,6 +156,9 @@ export default defineEventHandler(async (event) => {
       zenodoTokenSignIn: false,
       zenodoNewTokenUrl: null,
       zenodoTokensUrl: null,
+      // Known even when sign-in is not set up, so links still match the
+      // Zenodo this server is meant for.
+      zenodoSiteUrl: config.zenodoEndpoint || null,
       zenodoToken: false,
       message,
       existingDepositions: [],
@@ -219,6 +222,7 @@ export default defineEventHandler(async (event) => {
       zenodoTokenSignIn,
       zenodoNewTokenUrl,
       zenodoTokensUrl,
+      zenodoSiteUrl: config.zenodoEndpoint,
       zenodoToken,
       // When we delete a connected personal access token, so the page can say so
       zenodoPersonalTokenExpiresAt:
@@ -245,6 +249,7 @@ export default defineEventHandler(async (event) => {
       zenodoTokenSignIn,
       zenodoNewTokenUrl,
       zenodoTokensUrl,
+      zenodoSiteUrl: config.zenodoEndpoint,
       zenodoToken: false,
       message: "Error connecting to Zenodo",
       existingDepositions: [],

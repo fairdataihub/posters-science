@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ZenodoAccountStatus from "~/components/share/ZenodoAccountStatus.vue";
+import { zenodoSiteName } from "~/utils/zenodoSite";
 import type { useZenodoReleaseConnection } from "~/composables/useZenodoReleaseConnection";
 
 export type ZenodoReleaseConnection = ReturnType<
@@ -25,6 +26,7 @@ const {
   zenodoTokenError,
   zenodoTokenConnecting,
   zenodoTokensUrl,
+  zenodoSiteUrl,
   maintenanceMessageFor,
   handleZenodoSignIn,
   handleZenodoTokenConnect,
@@ -37,6 +39,9 @@ const {
   zenodoPersonalTokenExpiresAtLabel,
   handleZenodoDisconnect,
 } = props.zenodo;
+
+/** "zenodo.org" or "sandbox.zenodo.org", to match where posters go. */
+const zenodoSiteHost = computed(() => zenodoSiteName(zenodoSiteUrl.value));
 </script>
 
 <template>
@@ -57,15 +62,22 @@ const {
   <template v-else-if="!zenodoTokenExists">
     <template v-if="zenodoSignInMethod">
       <p class="mb-4 text-sm">
-        If you don't have a Zenodo account already, please create one first at
-        <ULink
-          to="https://zenodo.org"
-          target="_blank"
-          class="text-primary underline"
-        >
-          zenodo.org</ULink
-        >
-        before continuing.
+        <template v-if="zenodoSiteUrl">
+          If you don't have a Zenodo account already, please create one first at
+          <ULink
+            :to="zenodoSiteUrl"
+            target="_blank"
+            class="text-primary underline"
+          >
+            {{ zenodoSiteHost }}</ULink
+          >
+          before continuing.
+        </template>
+
+        <template v-else>
+          If you don't have a Zenodo account already, please create one first
+          before continuing.
+        </template>
       </p>
 
       <p class="mb-5 text-sm">
