@@ -78,9 +78,9 @@ function peopleToLookUp(pending: PendingPosterSheet | null) {
   return people;
 }
 
-/** From the cached worksheet, so it answers at once. */
-export function hasWorksheetOrcidsToLookUp(jobId: string): boolean {
-  return peopleToLookUp(readPendingPosterSheet(jobId)).size > 0;
+/** Authors not looked up yet, from the cached worksheet so it answers at once. */
+export function worksheetOrcidsLeft(jobId: string): number {
+  return peopleToLookUp(readPendingPosterSheet(jobId)).size;
 }
 
 /** Look up the authors left, saving after each batch. */
