@@ -559,7 +559,7 @@ const tabItems = [
               <div class="flex flex-wrap items-center gap-2">
                 <UTooltip
                   v-if="poster.publishedAt"
-                  :text="`Published on ${new Intl.DateTimeFormat('en-US', { dateStyle: 'long' }).format(new Date(poster.publishedAt))}`"
+                  :text="`Registered on ${new Intl.DateTimeFormat('en-US', { dateStyle: 'long' }).format(new Date(poster.publishedAt))}`"
                 >
                   <UBadge
                     color="secondary"
