@@ -65,6 +65,9 @@ export function useBulkImportWizard(options: {
 
   const currentStepNumber = computed(() => stepIndex(currentStep.value) + 1);
 
+  /** Furthest step reached since the job was resumed. */
+  const furthestStepIndex = ref(stepIndex(currentStep.value));
+
   const handlers = shallowRef<
     Partial<Record<BulkImportWizardStep, BulkImportStepHandlers>>
   >({});
@@ -89,7 +92,7 @@ export function useBulkImportWizard(options: {
     return max;
   }
 
-  /** Forward navigation is gated by step completion; backward is always allowed. */
+  /** Step bar: back always; forward only to steps already reached. */
   function canGoToStep(step: BulkImportWizardStep) {
     const targetIndex = stepIndex(step);
     if (targetIndex < 0) return false;
@@ -97,7 +100,17 @@ export function useBulkImportWizard(options: {
     const currentIndex = stepIndex(currentStep.value);
     if (targetIndex <= currentIndex) return true;
 
-    return targetIndex <= highestCompletedStepIndex() + 1;
+    return targetIndex <= furthestStepIndex.value;
+  }
+
+  /** Continue: the next step, once the steps before it are complete. */
+  function canContinueTo(step: BulkImportWizardStep) {
+    const targetIndex = stepIndex(step);
+
+    return (
+      targetIndex === stepIndex(currentStep.value) + 1 &&
+      targetIndex <= highestCompletedStepIndex() + 1
+    );
   }
 
   function stepIsDone(step: BulkImportWizardStep) {
@@ -141,9 +154,13 @@ export function useBulkImportWizard(options: {
         target = block.openInstead;
       }
 
-      if (!canGoToStep(target)) return false;
+      if (!canGoToStep(target) && !canContinueTo(target)) return false;
 
       currentStep.value = target;
+      furthestStepIndex.value = Math.max(
+        furthestStepIndex.value,
+        stepIndex(target),
+      );
       opened = target;
     } finally {
       stepTransitionPending.value = false;
@@ -172,6 +189,7 @@ export function useBulkImportWizard(options: {
   /** Resume a job on its saved step: skips save, guards and gates. */
   async function resumeStep(step: BulkImportWizardStep) {
     currentStep.value = step;
+    furthestStepIndex.value = stepIndex(step);
     await handlers.value[step]?.open?.();
   }
 
