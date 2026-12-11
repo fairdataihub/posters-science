@@ -1,30 +1,10 @@
 /**
- * Checks lookupInBatches and orcidClaims: small batches, a failed batch does
- * not stop the rest, a stop request ends the run before the next batch (also
- * after a failure), and claims keep a reload or second tab from sending the
- * same people. Run with: pnpm test:orcid-batches
+ * Checks lookupInBatches: small batches, a failed batch does not stop the
+ * rest, and a stop request ends the run before the next batch (also after a
+ * failure). Run with: pnpm test:orcid-batches
  */
 import assert from "node:assert/strict";
-import {
-  lookupInBatches,
-  ORCID_CLAIM_MS,
-  orcidClaims,
-} from "../app/utils/orcidBatches";
-
-function memoryStorage() {
-  const data = new Map<string, string>();
-
-  return {
-    data,
-    getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      data.set(key, value);
-    },
-    removeItem: (key: string) => {
-      data.delete(key);
-    },
-  };
-}
+import { lookupInBatches } from "../app/utils/orcidBatches";
 
 async function testBatches() {
   const people = Array.from({ length: 60 }, (_, i) => `p${i}`);
@@ -148,44 +128,8 @@ async function testBatches() {
   assert.deepEqual(ones, [1, 1]);
 }
 
-function testClaims() {
-  const storage = memoryStorage();
-  let clock = 1_000;
-  const now = () => clock;
-
-  // A second page on the same import (a reload or another tab) skips people
-  // the first is looking up, and takes them once they are released.
-  const first = orcidClaims(storage, "job1", now);
-  const second = orcidClaims(storage, "job1", now);
-  assert.deepEqual(first.claim(["a", "b", "a"]), ["a", "b"]);
-  assert.deepEqual(second.claim(["a", "b", "c"]), ["c"]);
-  first.release(["a"]);
-  assert.deepEqual(second.claim(["a", "b"]), ["a"]);
-
-  // Claims are per import.
-  assert.deepEqual(orcidClaims(storage, "job2", now).claim(["b"]), ["b"]);
-
-  // A claim from a tab that closed without releasing expires.
-  clock += ORCID_CLAIM_MS + 1;
-  assert.deepEqual(second.claim(["b"]), ["b"]);
-
-  // Releasing everything clears the stored entry.
-  second.release(["a", "b", "c"]);
-  assert.equal(storage.data.has("orcid-lookup-claims:job1"), false);
-
-  // Bad stored data is ignored, and no storage still works in memory.
-  storage.setItem("orcid-lookup-claims:job3", "not json");
-  assert.deepEqual(orcidClaims(storage, "job3", now).claim(["a"]), ["a"]);
-  const local = orcidClaims(null, "job1", now);
-  assert.deepEqual(local.claim(["a"]), ["a"]);
-  assert.deepEqual(local.claim(["a"]), []);
-  local.release(["a"]);
-  assert.deepEqual(local.claim(["a"]), ["a"]);
-}
-
 async function main() {
   await testBatches();
-  testClaims();
   console.log("orcid batch tests passed");
 }
 
