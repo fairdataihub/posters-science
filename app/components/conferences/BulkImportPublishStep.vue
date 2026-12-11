@@ -1063,11 +1063,13 @@ watch(
 
         <p v-if="showZenodoPublishControls" class="mb-5 text-sm">
           <ULink
-            to="https://zenodo.org"
+            v-if="zenodo.zenodoSiteUrl.value"
+            :to="zenodo.zenodoSiteUrl.value"
             target="_blank"
             class="text-primary underline"
             >Zenodo</ULink
           >
+          <template v-else>Zenodo</template>
           is a free general-purpose repository. Each poster in this batch is
           published as its own record using your batch license ({{
             licenseForPublish || "not set"
