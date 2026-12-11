@@ -375,7 +375,6 @@ async function load(
     keepEdits(fromSheet.rows, edits, posterRank);
     sheetRows.value = fromSheet.rows;
     dirty.value = fromSheet.changed || edits.size > 0;
-    void lookupSheetCreatorOrcids();
     extraAffiliationSlots.value = 0;
     if (!data.sheets.some((sheet) => sheet.name === activeSheet.value)) {
       activeSheet.value = data.sheets[0]?.name ?? "";
@@ -1553,14 +1552,6 @@ function applyPendingPosterSheet(
   }
   posterSheetUnsaved.value = merged.appliedFileNames;
 
-  if (merged.changedPosterIds.length) {
-    toast.add({
-      title: "Filled from your worksheet",
-      description: `${merged.changedPosterIds.length} poster(s) updated from ${pending.sheetFileName}.`,
-      color: "info",
-    });
-  }
-
   return { rows: keyed, changed: merged.changedPosterIds.length > 0 };
 }
 
@@ -1635,95 +1626,6 @@ async function confirmRemovePoster() {
     });
   } finally {
     removingPoster.value = false;
-  }
-}
-
-/** People already sent to the ORCID lookup in this session, found or not. */
-const orcidLookedUp = new Set<string>();
-const ORCID_LOOKUP_BATCH = 200;
-
-/**
- * Worksheet authors replace the extracted ones, and the extracted ORCIDs carry
- * over only when one extracted person matches. The rest go through the same
- * ORCID lookup extraction uses (an affiliation, one ORCID result, an exact
- * name). Runs in the background; found iDs fill empty ORCID cells as unsaved
- * changes.
- */
-async function lookupSheetCreatorOrcids() {
-  const jobId = props.bulkJobId;
-  if (!jobId || !posterSheetUnsaved.value.length) return;
-  const posterIds = new Set(
-    posterSheetUnsaved.value
-      .map((name) => posterIdForFile(name))
-      .filter((id): id is string => id !== null),
-  );
-  const personKey = (row: BulkReviewGridRow) =>
-    [row.given_name, row.family_name, ...rowAffiliationNames(row)]
-      .map((part) => (part ?? "").trim().toLowerCase())
-      .join("|");
-  const pending = (sheetRows.value[CREATORS_SHEET] ?? []).filter(
-    (row) =>
-      posterIds.has(row.poster_id ?? "") &&
-      row.name_type !== "Organizational" &&
-      !(row.name_identifier ?? "").trim() &&
-      (row.given_name ?? "").trim() &&
-      (row.family_name ?? "").trim() &&
-      rowAffiliationNames(row).length > 0 &&
-      !orcidLookedUp.has(personKey(row)),
-  );
-  if (!pending.length) return;
-
-  let found = 0;
-  for (let start = 0; start < pending.length; start += ORCID_LOOKUP_BATCH) {
-    const batch = pending.slice(start, start + ORCID_LOOKUP_BATCH);
-    const submitted = batch.map((row) => ({
-      posterId: row.poster_id,
-      key: personKey(row),
-    }));
-    let orcids: string[];
-    try {
-      ({ orcids } = await $fetch<{ orcids: string[] }>(
-        `/api/bulk-poster-submissions/${jobId}/sheet-orcid-lookup`,
-        {
-          method: "POST",
-          body: {
-            people: batch.map((row) => ({
-              given_name: row.given_name,
-              family_name: row.family_name,
-              affiliations: rowAffiliationNames(row),
-            })),
-          },
-        },
-      ));
-    } catch {
-      // A helper: ORCIDs can still be found with each cell's Find ORCID.
-      return;
-    }
-    if (props.bulkJobId !== jobId) return;
-    // Match by poster and the identity sent, not the row object: a save can
-    // reload the rows meanwhile, and an organizer can edit the name or
-    // affiliations (then the result is for someone else and is dropped).
-    const current = sheetRows.value[CREATORS_SHEET] ?? [];
-    submitted.forEach(({ posterId, key }, index) => {
-      orcidLookedUp.add(key);
-      const orcid = orcids[index];
-      if (!orcid) return;
-      for (const row of current) {
-        if (row.poster_id !== posterId || personKey(row) !== key) continue;
-        // Leave a cell the organizer filled while the lookup ran.
-        if ((row.name_identifier ?? "").trim()) continue;
-        onCellInput(row, "name_identifier", orcid);
-        found += 1;
-      }
-    });
-  }
-
-  if (found) {
-    toast.add({
-      title: "ORCID iDs found",
-      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for worksheet authors. Save to keep them.`,
-      color: "info",
-    });
   }
 }
 

@@ -981,6 +981,7 @@ function useSheet() {
     hints: result.value.hints,
     titleMatches: {},
     browserFileNames: [...props.posterFileNames],
+    orcidLookups: readPendingPosterSheet(props.bulkJobId)?.orcidLookups,
   });
   confirmedName.value = sheetName.value;
 }

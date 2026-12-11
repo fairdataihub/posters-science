@@ -230,4 +230,6 @@ export type PendingPosterSheet = {
   savedPosterIds?: number[];
   /** Key of the last title-match request, so an unchanged one is not sent. */
   titleMatchChecked?: string;
+  /** ORCID iD found, or "", per author looked up (by name and affiliations). */
+  orcidLookups?: Record<string, string>;
 };

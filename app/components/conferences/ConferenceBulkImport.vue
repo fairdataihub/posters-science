@@ -73,6 +73,10 @@ import {
   readBulkPosterUploadDataTransfer,
 } from "~/utils/bulkPosterUploadExpansion";
 import { shareBulkCompletionPath, shareNewBulkPath } from "~/utils/sharePaths";
+import {
+  lookupWorksheetOrcids,
+  worksheetOrcidsLeft,
+} from "~/utils/worksheetOrcids";
 import BulkImportMetadataReview from "~/components/conferences/BulkImportMetadataReview.vue";
 import type { PreviewValidationGroup } from "~/components/conferences/BulkImportMetadataReview.vue";
 import type { BulkImportStepBlock } from "~/composables/useBulkImportWizard";
@@ -1309,6 +1313,25 @@ const batchProgress = computed(() => {
   return Math.round((completed / batchItems.value.length) * 100);
 });
 
+/** Extraction fills 90%, the worksheet ORCID iD lookup the rest. */
+const overallProgress = computed(() => {
+  const lookup = orcidLookup.value;
+  if (lookup) return 90 + Math.round((lookup.done / (lookup.total || 1)) * 10);
+
+  return orcidLookupDone.value ? 100 : Math.round(batchProgress.value * 0.9);
+});
+
+const overallProgressLabel = computed(() => {
+  const lookup = orcidLookup.value;
+  if (lookup) {
+    return `Looking up ORCID iDs for your worksheet authors (${lookup.done} of ${lookup.total})`;
+  }
+
+  return orcidLookupDone.value
+    ? "Extraction complete"
+    : "Extracting information from your posters";
+});
+
 const batchCompletedCount = computed(
   () => batchItems.value.filter((item) => item.status === "completed").length,
 );
@@ -1639,6 +1662,9 @@ const submitStepIntro = computed(() => {
   }
   if (batchFailedCount.value > 0) {
     return "Some posters could not be extracted. Retry failed items below, or choose Save and Continue when the rest are ready. You will be asked to remove any posters that could not be extracted from the pipeline.";
+  }
+  if (orcidLookup.value) {
+    return "Looking up ORCID iDs for your worksheet authors. This is the last part of extraction.";
   }
   return "Extraction is complete. You can continue to the next step.";
 });
@@ -1996,6 +2022,64 @@ async function saveLicenseStep(): Promise<boolean> {
   return true;
 }
 
+const orcidLookup = ref<{ done: number; total: number } | null>(null);
+const orcidLookupDone = ref(false);
+let orcidLookupRunning = false;
+/** Authors still not looked up when the last lookup ended (failed batches). */
+const orcidsLeftAfterLookup = new Map<string, number>();
+let leftImport = false;
+onBeforeUnmount(() => (leftImport = true));
+
+/** The last part of extraction; leaving stops it and the next visit resumes. */
+async function runWorksheetOrcidLookup() {
+  const id = jobId.value;
+  if (!id || orcidLookupRunning) return;
+  // The copy cached in this browser can be missing or old (another browser,
+  // a worksheet added since), so Continue waits until the server's copy has
+  // been checked and every author left has been looked up.
+  orcidLookupDone.value = false;
+  orcidLookupRunning = true;
+  const keepGoing = () => !leftImport && jobId.value === id;
+  const { found, failed } = await lookupWorksheetOrcids(
+    id,
+    (done, total) => {
+      orcidLookup.value = { done, total };
+    },
+    keepGoing,
+  );
+  orcidLookup.value = null;
+  orcidLookupRunning = false;
+  if (!keepGoing()) return;
+  orcidsLeftAfterLookup.set(id, worksheetOrcidsLeft(id));
+  orcidLookupDone.value = true;
+  if (found) {
+    toast.add({
+      title: "ORCID iDs found",
+      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for worksheet authors.`,
+      color: "info",
+    });
+  }
+  if (failed) {
+    toast.add({
+      title: "Some ORCID iD lookups didn't finish",
+      description: `We couldn't look up ${failed} worksheet author${failed === 1 ? "" : "s"}. Use Find ORCID on a cell, or open AI Poster Extraction again to retry.`,
+      color: "warning",
+    });
+  }
+}
+
+watch(
+  () =>
+    batchImportFinished.value &&
+    batchExtractionStatusesFetched.value &&
+    !batchExtractionsInProgress.value &&
+    currentStep.value === "submit",
+  (ready) => {
+    if (ready) void runWorksheetOrcidLookup();
+  },
+  { immediate: true },
+);
+
 /**
  * Leaving extraction: start it if anything is still unsubmitted, and ask
  * before dropping posters that failed (the confirm modal continues on).
@@ -2129,6 +2213,29 @@ function savePreviewStep(): boolean {
 // ---------------------------------------------------------------------------
 
 /** Steps after extraction need every staged poster extracted first. */
+/**
+ * Worksheet ORCID iDs are looked up at the end of extraction. A worksheet
+ * added or changed after that (back on Posters) still needs it, so Review
+ * Posters sends the organizer through extraction first.
+ */
+function requireWorksheetOrcidLookup(): BulkImportStepBlock | null {
+  const id = jobId.value;
+  if (!id) return null;
+  // Authors whose lookup failed do not hold the step back (Find ORCID still
+  // works); only a lookup running or authors added since the last one do.
+  const left = worksheetOrcidsLeft(id);
+  if (!orcidLookupRunning && left <= (orcidsLeftAfterLookup.get(id) ?? 0)) {
+    return null;
+  }
+
+  return {
+    title: "ORCID iDs still to look up",
+    description:
+      "Some worksheet authors have not been looked up yet. This finishes on the AI Poster Extraction step.",
+    openInstead: "submit",
+  };
+}
+
 function requireExtractedPosters(): BulkImportStepBlock | null {
   if (!hasUnsubmittedStagedPosters.value) return null;
 
@@ -2169,6 +2276,7 @@ defineStepHandlers({
     isComplete: () => batchImportFinished.value,
     guard: () =>
       requireExtractedPosters() ??
+      requireWorksheetOrcidLookup() ??
       (batchImportFinished.value && batchExtractionsInProgress.value
         ? batchStoppedCount.value > 0
           ? {
@@ -2950,10 +3058,10 @@ async function startImport() {
           >
             <div v-if="batchItems.length > 0" class="space-y-2">
               <div class="flex items-center justify-between text-sm">
-                <span class="text-muted">Overall progress</span>
-                <span class="font-medium">{{ batchProgress }}%</span>
+                <span class="text-muted">{{ overallProgressLabel }}</span>
+                <span class="font-medium">{{ overallProgress }}%</span>
               </div>
-              <UProgress :model-value="batchProgress" size="sm" />
+              <UProgress :model-value="overallProgress" size="sm" />
             </div>
 
             <div
@@ -3137,7 +3245,8 @@ async function startImport() {
             :disabled="
               batchImportRunning ||
               continueToReviewSaving ||
-              batchExtractionsInProgress
+              batchExtractionsInProgress ||
+              !orcidLookupDone
             "
             :loading="batchImportRunning || continueToReviewSaving"
             @click="continueStep()"
