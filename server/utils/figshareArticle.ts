@@ -181,9 +181,14 @@ export function buildFigshareAuthors(creators: DbCreator[]) {
 
         last = clean(family);
         first = clean(given.join(","));
+      } else if (isOrganization && (name || last || first)) {
+        // Some records keep an organization's name in givenName.
+        authors.push({ type: 2, name: (name || last || first).slice(0, 255) });
+        continue;
       } else if (name || last) {
         authors.push({
-          name: (name || last).slice(0, 255),
+          type: 1,
+          last_name: (name || last).slice(0, 255),
           ...(orcid && { orcid_id: orcid }),
         });
         continue;
@@ -196,10 +201,12 @@ export function buildFigshareAuthors(creators: DbCreator[]) {
     const lastName = last.slice(0, 255);
     const firstName = first.slice(0, Math.max(0, 254 - lastName.length));
 
+    if (!lastName && !firstName) continue;
+
     authors.push({
-      ...(firstName && { first_name: firstName }),
-      ...(lastName && { last_name: lastName }),
-      ...(!lastName && !firstName && name && { name: name.slice(0, 255) }),
+      type: 1,
+      ...(lastName && firstName && { first_name: firstName }),
+      last_name: lastName || firstName,
       ...(orcid && { orcid_id: orcid }),
     });
   }
@@ -501,17 +508,21 @@ export function buildFigshareArticle(
 
   return {
     payload: {
-      title,
-      description,
-      defined_type: "poster",
-      authors,
-      keywords,
-      ...(categories.length > 0 && { categories }),
-      ...(choices.licenseId && { license: choices.licenseId }),
-      ...(materials.length > 0 && { related_materials: materials }),
-      ...(fundingTexts.length > 0 && {
-        funding_list: fundingTexts.map((text) => ({ title: text })),
-      }),
+      item_type_name: "poster",
+      fields: {
+        title,
+        description,
+        authors,
+        keywords,
+        ...(categories.length > 0 && {
+          categories: categories.map((id) => ({ id })),
+        }),
+        ...(choices.licenseId && { licence: { id: choices.licenseId } }),
+        ...(materials.length > 0 && { related_materials: materials }),
+        ...(fundingTexts.length > 0 && {
+          funding_list: fundingTexts.map((text) => ({ title: text })),
+        }),
+      },
     },
     missing,
     dropped,

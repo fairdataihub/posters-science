@@ -130,28 +130,31 @@ async function setAuthors(
     (author: FigshareAuthor) =>
       author.is_active &&
       ((account.orcid_id && author.orcid_id === account.orcid_id) ||
-        (ownerName && normalizeName(author.full_name) === ownerName)),
+        (ownerName &&
+          normalizeName(
+            `${author.first_name ?? ""} ${author.last_name ?? ""}`,
+          ) === ownerName)),
   );
 
   const list = authors.map((author) => {
-    if (!owner || "id" in author) return author;
+    if (!owner || !("last_name" in author)) return author;
 
     const sameOrcid =
       !!author.orcid_id &&
       (author.orcid_id === owner.orcid_id ||
         author.orcid_id === account.orcid_id);
     const name = normalizeName(
-      author.name ?? `${author.first_name ?? ""} ${author.last_name ?? ""}`,
+      `${author.first_name ?? ""} ${author.last_name}`,
     );
     const sameName = !!ownerName && name === ownerName;
 
-    return sameOrcid || sameName ? { id: owner.id } : author;
+    return sameOrcid || sameName ? { user_id: owner.user_id } : author;
   });
 
   // Only one entry may point at the owner.
   let ownerUsed = false;
   const deduped = list.filter((author) => {
-    if (!("id" in author)) return true;
+    if (!("user_id" in author)) return true;
     if (ownerUsed) return false;
 
     ownerUsed = true;
@@ -661,7 +664,10 @@ export async function beginFigsharePublication(options: {
       : [];
     const payload = {
       ...draft.payload,
-      ...(fundingList.length > 0 && { funding_list: fundingList }),
+      fields: {
+        ...draft.payload.fields,
+        ...(fundingList.length > 0 && { funding_list: fundingList }),
+      },
     };
 
     // A created item already has this metadata unless funding was linked.
@@ -669,7 +675,7 @@ export async function beginFigsharePublication(options: {
       await client.updateArticle(articleId, payload);
     }
 
-    await setAuthors(client, articleId, draft.payload.authors, account);
+    await setAuthors(client, articleId, draft.payload.fields.authors, account);
 
     // Persist the license the user chose, so poster.json says the same.
     if (spdxLicense && spdxLicense !== poster.posterMetadata.license) {
