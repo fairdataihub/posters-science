@@ -31,6 +31,12 @@ import IdentifierRorSearch from "~/components/identifier/IdentifierRorSearch.vue
 import BulkImportReviewRequestModal from "~/components/conferences/BulkImportReviewRequestModal.vue";
 import { mergePosterSheetIntoGrid } from "#shared/utils/posterSheetToGrid";
 import {
+  editsSince,
+  gridPosterSnapshots,
+  keepEdits,
+  type PosterEdits,
+} from "~/utils/bulkGridEdits";
+import {
   MAX_SUBMISSION_ABSTRACT_CHARS,
   submissionAbstractTooLongMessage,
 } from "#shared/utils/submissionAbstract";
@@ -106,19 +112,7 @@ function stripKeys(rows: EditableRow[]): BulkReviewGridRow[] {
 
 /** Each poster's rows on every tab, serialized, so a save can send only changed posters. */
 function posterSnapshots(): Map<string, string> {
-  const byPoster = new Map<string, Record<string, BulkReviewGridRow[]>>();
-  for (const [name, rows] of Object.entries(sheetRows.value)) {
-    for (const row of stripKeys(rows)) {
-      const id = String(row.poster_id ?? "");
-      const sheets = byPoster.get(id) ?? {};
-      (sheets[name] ??= []).push(row);
-      byPoster.set(id, sheets);
-    }
-  }
-
-  return new Map(
-    [...byPoster].map(([id, sheets]) => [id, JSON.stringify(sheets)]),
-  );
+  return gridPosterSnapshots(sheetRows.value);
 }
 
 /** Snapshots from the last load; a poster is saved only if its rows differ. */
@@ -328,12 +322,25 @@ function fetchErrorIssues(error: unknown): BulkImportValidationIssue[] {
   return Array.isArray(issues) ? (issues as BulkImportValidationIssue[]) : [];
 }
 
+/** The job the grid's rows were last loaded for. */
+let loadedJobId: string | null = null;
+
 /**
+ * Unsaved edits are kept on every reload of the same batch (a save, or more
+ * posters finishing extraction): they go back on top of the loaded rows and
+ * stay unsaved.
+ *
  * @param options.refresh Reload after a save: skip the per-poster preparation the
  *   server does on first open (batch metadata apply, discover links).
+ * @param options.keepEditsSince Poster snapshots taken when a save was sent,
+ *   so only edits made since (while it saved) are kept. Otherwise edits since
+ *   the last load are kept.
+ * @returns The posters whose edits were kept, or null if the load failed.
  */
-async function load(options: { refresh?: boolean } = {}) {
-  if (!props.bulkJobId) return;
+async function load(
+  options: { refresh?: boolean; keepEditsSince?: Map<string, string> } = {},
+): Promise<Set<string> | null> {
+  if (!props.bulkJobId) return null;
   loading.value = true;
   loadError.value = null;
   saveIssues.value = [];
@@ -349,6 +356,14 @@ async function load(options: { refresh?: boolean } = {}) {
       rows[sheet.name] = sheet.rows.map(withKey);
     }
     await matchPendingPosterSheetByTitle(props.bulkJobId, data);
+    // Read after the last await: nothing can be typed between here and the
+    // rows being replaced.
+    const baseline =
+      options.keepEditsSince ??
+      (loadedJobId === props.bulkJobId ? savedPosterSnapshots.value : null);
+    const edits = baseline
+      ? editsSince(sheetRows.value, baseline)
+      : new Map<string, PosterEdits<EditableRow>>();
     // Snapshot the saved rows first, so cells filled from the poster sheet
     // count as unsaved changes and the changed-only save sends them.
     applySheetPosterRanks(data, rows);
@@ -357,9 +372,9 @@ async function load(options: { refresh?: boolean } = {}) {
     savedPosterSnapshots.value = posterSnapshots();
     const fromSheet = applyPendingPosterSheet(data, rows);
     applySheetPosterRanks(data, fromSheet.rows);
+    keepEdits(fromSheet.rows, edits, posterRank);
     sheetRows.value = fromSheet.rows;
-    dirty.value = fromSheet.changed;
-    void lookupSheetCreatorOrcids();
+    dirty.value = fromSheet.changed || edits.size > 0;
     extraAffiliationSlots.value = 0;
     if (!data.sheets.some((sheet) => sheet.name === activeSheet.value)) {
       activeSheet.value = data.sheets[0]?.name ?? "";
@@ -370,9 +385,14 @@ async function load(options: { refresh?: boolean } = {}) {
     ) {
       posterFilter.value = ALL_POSTERS;
     }
+    loadedJobId = props.bulkJobId;
+
+    return new Set(edits.keys());
   } catch (error) {
     loadError.value =
       fetchErrorDescription(error) ?? "Could not load poster metadata.";
+
+    return null;
   } finally {
     loading.value = false;
   }
@@ -908,10 +928,13 @@ async function collectAllValidationIssues(options: {
   issues: GridValidationIssue[];
   savedPosterIds: number[];
   saveAttempted: boolean;
+  /** Saved posters were edited again while the save ran; those edits are unsaved. */
+  editedWhileSaving: boolean;
 }> {
   const issues: GridValidationIssue[] = [];
   let savedPosterIds: number[] = [];
   let saveAttempted = false;
+  let editedWhileSaving = false;
 
   // An over-limit abstract blocks the save (draft or not); fix it first.
   const abstractIssues = collectAbstractLengthIssues();
@@ -931,11 +954,32 @@ async function collectAllValidationIssues(options: {
       );
     }
 
+    // What was sent, so edits made while it saves survive the reload.
+    const sent = posterSnapshots();
+    const sentAll = snapshot();
     try {
       const result = await saveBulkReviewMetadataGrid(props.bulkJobId!, { sheets });
       savedPosterIds = result.updatedPosterIds;
       issues.push(...result.issues.filter((issue) => issue.severity === "error"));
-      await load({ refresh: true });
+      // Saved posters are as sent; the rest keep every unsaved edit.
+      const saved = new Set(savedPosterIds.map(String));
+      const baseline = new Map(savedPosterSnapshots.value);
+      for (const id of saved) {
+        const rows = sent.get(id);
+        if (rows === undefined) baseline.delete(id);
+        else baseline.set(id, rows);
+      }
+      const kept = await load({ refresh: true, keepEditsSince: baseline });
+      if (kept) {
+        editedWhileSaving = [...kept].some((id) => saved.has(id));
+      } else {
+        // The save went through but the reload didn't: what was saved is the
+        // new baseline, so only later edits count as unsaved.
+        savedPosterSnapshots.value = baseline;
+        if ([...changed].every((id) => saved.has(id))) savedSnapshot.value = sentAll;
+        const now = posterSnapshots();
+        editedWhileSaving = [...saved].some((id) => now.get(id) !== sent.get(id));
+      }
     } catch (error) {
       issues.push(...fetchErrorIssues(error));
     }
@@ -953,6 +997,7 @@ async function collectAllValidationIssues(options: {
     issues: dedupeValidationIssues(issues.filter((issue) => issue.severity === "error")),
     savedPosterIds,
     saveAttempted,
+    editedWhileSaving,
   };
 }
 
@@ -1507,14 +1552,6 @@ function applyPendingPosterSheet(
   }
   posterSheetUnsaved.value = merged.appliedFileNames;
 
-  if (merged.changedPosterIds.length) {
-    toast.add({
-      title: "Filled from your worksheet",
-      description: `${merged.changedPosterIds.length} poster(s) updated from ${pending.sheetFileName}.`,
-      color: "info",
-    });
-  }
-
   return { rows: keyed, changed: merged.changedPosterIds.length > 0 };
 }
 
@@ -1592,95 +1629,6 @@ async function confirmRemovePoster() {
   }
 }
 
-/** People already sent to the ORCID lookup in this session, found or not. */
-const orcidLookedUp = new Set<string>();
-const ORCID_LOOKUP_BATCH = 200;
-
-/**
- * Worksheet authors replace the extracted ones, and the extracted ORCIDs carry
- * over only when one extracted person matches. The rest go through the same
- * ORCID lookup extraction uses (an affiliation, one ORCID result, an exact
- * name). Runs in the background; found iDs fill empty ORCID cells as unsaved
- * changes.
- */
-async function lookupSheetCreatorOrcids() {
-  const jobId = props.bulkJobId;
-  if (!jobId || !posterSheetUnsaved.value.length) return;
-  const posterIds = new Set(
-    posterSheetUnsaved.value
-      .map((name) => posterIdForFile(name))
-      .filter((id): id is string => id !== null),
-  );
-  const personKey = (row: BulkReviewGridRow) =>
-    [row.given_name, row.family_name, ...rowAffiliationNames(row)]
-      .map((part) => (part ?? "").trim().toLowerCase())
-      .join("|");
-  const pending = (sheetRows.value[CREATORS_SHEET] ?? []).filter(
-    (row) =>
-      posterIds.has(row.poster_id ?? "") &&
-      row.name_type !== "Organizational" &&
-      !(row.name_identifier ?? "").trim() &&
-      (row.given_name ?? "").trim() &&
-      (row.family_name ?? "").trim() &&
-      rowAffiliationNames(row).length > 0 &&
-      !orcidLookedUp.has(personKey(row)),
-  );
-  if (!pending.length) return;
-
-  let found = 0;
-  for (let start = 0; start < pending.length; start += ORCID_LOOKUP_BATCH) {
-    const batch = pending.slice(start, start + ORCID_LOOKUP_BATCH);
-    const submitted = batch.map((row) => ({
-      posterId: row.poster_id,
-      key: personKey(row),
-    }));
-    let orcids: string[];
-    try {
-      ({ orcids } = await $fetch<{ orcids: string[] }>(
-        `/api/bulk-poster-submissions/${jobId}/sheet-orcid-lookup`,
-        {
-          method: "POST",
-          body: {
-            people: batch.map((row) => ({
-              given_name: row.given_name,
-              family_name: row.family_name,
-              affiliations: rowAffiliationNames(row),
-            })),
-          },
-        },
-      ));
-    } catch {
-      // A helper: ORCIDs can still be found with each cell's Find ORCID.
-      return;
-    }
-    if (props.bulkJobId !== jobId) return;
-    // Match by poster and the identity sent, not the row object: a save can
-    // reload the rows meanwhile, and an organizer can edit the name or
-    // affiliations (then the result is for someone else and is dropped).
-    const current = sheetRows.value[CREATORS_SHEET] ?? [];
-    submitted.forEach(({ posterId, key }, index) => {
-      orcidLookedUp.add(key);
-      const orcid = orcids[index];
-      if (!orcid) return;
-      for (const row of current) {
-        if (row.poster_id !== posterId || personKey(row) !== key) continue;
-        // Leave a cell the organizer filled while the lookup ran.
-        if ((row.name_identifier ?? "").trim()) continue;
-        onCellInput(row, "name_identifier", orcid);
-        found += 1;
-      }
-    });
-  }
-
-  if (found) {
-    toast.add({
-      title: "ORCID iDs found",
-      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for worksheet authors. Save to keep them.`,
-      color: "info",
-    });
-  }
-}
-
 /**
  * Forget sheet rows only for the posters that actually saved; rows for
  * posters that did not save stay pending. Awaited by the save paths so a
@@ -1734,6 +1682,22 @@ async function saveDraftAndCloseSpreadsheet() {
 }
 
 /**
+ * After a save: say so when cells were edited while it ran. Those edits are
+ * kept in the grid (see load's keepEditsSince) but not saved yet.
+ */
+function noteEditsWhileSaving(editedWhileSaving: boolean): boolean {
+  if (!editedWhileSaving || !hasUnsavedChanges()) return false;
+  toast.add({
+    title: "Some changes aren't saved yet",
+    description:
+      "You edited the grid while it was saving. Save again to keep those changes.",
+    color: "warning",
+  });
+
+  return true;
+}
+
+/**
  * Save draft: save as entered without checking required fields (that happens
  * on continue). Only a failed save shows the issues modal.
  */
@@ -1745,14 +1709,17 @@ async function save(): Promise<boolean> {
   saveIssues.value = [];
 
   try {
-    const { issues, savedPosterIds, saveAttempted } = await collectAllValidationIssues({
-      attemptSave: hasUnsavedChanges(),
-      validate: false,
-    });
+    const { issues, savedPosterIds, saveAttempted, editedWhileSaving } =
+      await collectAllValidationIssues({
+        attemptSave: hasUnsavedChanges(),
+        validate: false,
+      });
     if (saveAttempted) {
       await onGridSaved(savedPosterIds);
     }
     await showValidationOutcome(issues, "inform", savedPosterIds, saveAttempted);
+    noteEditsWhileSaving(editedWhileSaving);
+
     return issues.length === 0;
   } finally {
     saving.value = false;
@@ -1817,6 +1784,31 @@ onBeforeUnmount(() => {
   if (reviewHoldTimer) clearInterval(reviewHoldTimer);
 });
 
+/**
+ * Before moving on to poster previews: ask once whether anything is missing,
+ * which is when organizers find worksheet details that didn't come through.
+ */
+const checkInOpen = ref(false);
+let checkedInJobId: string | null | undefined;
+let checkInResolver: ((proceed: boolean) => void) | null = null;
+
+function askBeforeContinuing(): Promise<boolean> {
+  if (checkedInJobId === props.bulkJobId) return Promise.resolve(true);
+  checkInOpen.value = true;
+
+  return new Promise((resolve) => {
+    checkInResolver = resolve;
+  });
+}
+
+function closeCheckIn(choice: "continue" | "contact" | "dismiss") {
+  checkInOpen.value = false;
+  if (choice === "continue") checkedInJobId = props.bulkJobId;
+  if (choice === "contact") reviewRequestOpen.value = true;
+  checkInResolver?.(choice === "continue");
+  checkInResolver = null;
+}
+
 /** Save pending edits, validate, and optionally let the user continue to poster previews anyway. */
 async function prepareStepTransition(): Promise<boolean> {
   if (reviewHeldAt.value) {
@@ -1848,11 +1840,18 @@ async function prepareStepTransition(): Promise<boolean> {
   saveIssues.value = [];
 
   try {
-    const { issues, savedPosterIds, saveAttempted } = await collectAllValidationIssues({
-      attemptSave: hasUnsavedChanges(),
-    });
+    const { issues, savedPosterIds, saveAttempted, editedWhileSaving } =
+      await collectAllValidationIssues({
+        attemptSave: hasUnsavedChanges(),
+      });
     if (saveAttempted) {
       await onGridSaved(savedPosterIds);
+    }
+    // Edits made while it saved are still unsaved: stay so they aren't lost.
+    if (noteEditsWhileSaving(editedWhileSaving)) {
+      if (savedPosterIds.length > 0) emit("saved", savedPosterIds);
+
+      return false;
     }
 
     if (issues.length === 0) {
@@ -1867,7 +1866,7 @@ async function prepareStepTransition(): Promise<boolean> {
         });
         emit("saved", savedPosterIds);
       }
-      return true;
+      return await askBeforeContinuing();
     }
 
     if (saveAttempted && savedPosterIds.length > 0) {
@@ -1876,7 +1875,7 @@ async function prepareStepTransition(): Promise<boolean> {
 
     saveIssues.value = issues;
     const choice = await openValidationModal(issues, "continue");
-    return choice === "continue";
+    return choice === "continue" && (await askBeforeContinuing());
   } finally {
     saving.value = false;
   }
@@ -2568,6 +2567,32 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
               @click="saveDraftAndCloseSpreadsheet"
             />
           </div>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal
+      :open="checkInOpen"
+      title="Is anything missing from your poster data?"
+      description="Check the spreadsheet before moving on. If details from your worksheet didn't come through or look wrong, let us know and we'll review your posters."
+      class="max-w-md"
+      @update:open="(open) => !open && closeCheckIn('dismiss')"
+    >
+      <template #footer>
+        <div class="flex w-full flex-wrap justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-message-circle-question"
+            label="Something's missing"
+            @click="closeCheckIn('contact')"
+          />
+          <UButton
+            icon="i-lucide-arrow-right"
+            trailing
+            label="Looks good, continue"
+            @click="closeCheckIn('continue')"
+          />
         </div>
       </template>
     </UModal>
