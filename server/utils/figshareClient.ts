@@ -79,6 +79,17 @@ export type FigshareRelatedMaterial = {
   title?: string;
 };
 
+/** Category ids an item already has (v3 under fields, v2 at the top level). */
+export function figshareItemCategoryIds(
+  item: Pick<FigsharePrivateArticle, "fields" | "categories"> | null,
+): number[] {
+  const categories = item?.fields?.categories ?? item?.categories ?? [];
+
+  return categories
+    .map((category) => category?.id)
+    .filter((id): id is number => typeof id === "number");
+}
+
 export type FigshareArticlePayload = {
   item_type_name: "poster";
   fields: {
@@ -96,6 +107,10 @@ export type FigshareArticlePayload = {
 export type FigsharePrivateArticle = {
   id: number;
   title?: string;
+  /** v3 keeps an item's metadata here; categories come back as objects. */
+  fields?: { categories?: { id: number }[] };
+  /** Where v2 put them. */
+  categories?: { id: number }[];
   doi?: string;
   handle?: string;
   version?: number;

@@ -181,8 +181,9 @@ export function buildFigshareAuthors(creators: DbCreator[]) {
 
         last = clean(family);
         first = clean(given.join(","));
-      } else if (isOrganization && (name || last)) {
-        authors.push({ type: 2, name: (name || last).slice(0, 255) });
+      } else if (isOrganization && (name || last || first)) {
+        // Some records keep an organization's name in givenName.
+        authors.push({ type: 2, name: (name || last || first).slice(0, 255) });
         continue;
       } else if (name || last) {
         authors.push({
