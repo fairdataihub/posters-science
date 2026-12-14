@@ -39,13 +39,25 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  let article: FigshareArticle;
-  try {
-    article = await $fetch<FigshareArticle>(
-      `https://api.figshare.com/v3/items/${articleId}`,
-      { retry: 1, timeout: 10_000 },
-    );
-  } catch {
+  // Items on institutional portals not yet moved to Figshare's new metadata
+  // model answer 403 on v3 but still read on v2 (e.g. Optica, Springer Nature
+  // in Dec 2026), so v2 is the fallback until Figshare retires it.
+  let article: FigshareArticle | null = null;
+  for (const url of [
+    `https://api.figshare.com/v3/items/${articleId}`,
+    `https://api.figshare.com/v2/articles/${articleId}`,
+  ]) {
+    try {
+      article = await $fetch<FigshareArticle>(url, {
+        retry: 1,
+        timeout: 10_000,
+      });
+      break;
+    } catch {
+      // Try the next API version.
+    }
+  }
+  if (!article) {
     throw createError({
       statusCode: 502,
       statusMessage: "Unable to resolve the Figshare record",
