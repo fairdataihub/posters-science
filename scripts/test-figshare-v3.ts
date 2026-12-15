@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { buildFigshareAuthors } from "../server/utils/figshareArticle";
+import { figshareApiBase } from "../server/utils/figshareApiBase";
 import { figshareItemCategoryIds } from "../server/utils/figshareClient";
 
 type Creator = Parameters<typeof buildFigshareAuthors>[0][number];
@@ -77,5 +78,25 @@ assert.deepEqual(
 assert.deepEqual(figshareItemCategoryIds({ categories: [{ id: 5 }] }), [5]);
 assert.deepEqual(figshareItemCategoryIds({ fields: {} }), []);
 assert.deepEqual(figshareItemCategoryIds(null), []);
+
+// The API address: v2 settings move to v3, the default is figshare.com v3.
+assert.equal(
+  figshareApiBase("https://api.figshare.com/v2"),
+  "https://api.figshare.com/v3",
+);
+assert.equal(
+  figshareApiBase("https://api.figshare.com/v2/"),
+  "https://api.figshare.com/v3",
+);
+assert.equal(
+  figshareApiBase("https://api.figsh.com/v2"),
+  "https://api.figsh.com/v3",
+);
+assert.equal(
+  figshareApiBase("https://api.figsh.com/v3/"),
+  "https://api.figsh.com/v3",
+);
+assert.equal(figshareApiBase(""), "https://api.figshare.com/v3");
+assert.equal(figshareApiBase(undefined), "https://api.figshare.com/v3");
 
 console.log("All Figshare v3 checks passed.");
