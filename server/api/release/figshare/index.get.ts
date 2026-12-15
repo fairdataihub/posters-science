@@ -109,13 +109,11 @@ export default defineEventHandler(async (event) => {
 
   if (familyArticleId || poster.figshareDeposition) {
     try {
-      const article = (await figshareClientFor(token).getArticle(
+      const article = await figshareClientFor(token).getArticle(
         poster.figshareDeposition?.articleId ?? familyArticleId!,
-      )) as { categories?: { id: number }[] } | null;
-
-      suggestedCategoryIds = (article?.categories ?? []).map(
-        (category) => category.id,
       );
+
+      suggestedCategoryIds = figshareItemCategoryIds(article);
     } catch {
       // Only a suggestion.
     }

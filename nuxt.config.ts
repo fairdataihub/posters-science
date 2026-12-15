@@ -160,7 +160,7 @@ export default defineNuxtConfig({
     // redirect address are set (NUXT_FIGSHARE_CLIENT_ID and so on). The
     // redirect address must match the Figshare application's exactly.
     figshareEndpoint: "https://figshare.com",
-    figshareApiEndpoint: "https://api.figshare.com/v2",
+    figshareApiEndpoint: "https://api.figshare.com/v3",
     figshareClientId: "",
     figshareClientSecret: "",
     figshareRedirectUri: "",

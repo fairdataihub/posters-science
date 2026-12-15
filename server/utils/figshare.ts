@@ -11,6 +11,7 @@ import {
 } from "./figshareTokenCrypto";
 import type { FigshareSiteState } from "#shared/utils/maintenance";
 import type { FigshareDraftReason } from "#shared/types/figsharePublishForm";
+import { figshareApiBase } from "./figshareApiBase";
 import { isUnderMaintenance } from "./maintenance";
 
 /**
@@ -39,9 +40,7 @@ function figshareConfig() {
       /\/+$/,
       "",
     ),
-    apiEndpoint: (
-      config.figshareApiEndpoint || "https://api.figshare.com/v2"
-    ).replace(/\/+$/, ""),
+    apiEndpoint: figshareApiBase(config.figshareApiEndpoint),
     clientId: config.figshareClientId,
     clientSecret: config.figshareClientSecret,
     redirectUri: config.figshareRedirectUri,
