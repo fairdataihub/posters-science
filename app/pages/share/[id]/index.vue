@@ -28,6 +28,13 @@ import {
   getLocalTimeZone,
   parseDate,
 } from "@internationalized/date";
+import {
+  figshareExtras,
+  figshareOverLimits,
+  trimFigshareLists,
+  type FigshareListField,
+} from "#shared/utils/figshareLimits";
+import FigshareLimitsModal from "~/components/share/FigshareLimitsModal.vue";
 import DatePicker from "~/components/ui/DatePicker.vue";
 import DateRangePicker from "~/components/ui/DateRangePicker.vue";
 import {
@@ -189,6 +196,19 @@ const state = reactive<StrictFormState>({
   imageCaptions: [],
   domain: "",
 });
+
+const postersOverLimit = computed(() => {
+  const overLimit = figshareOverLimits(state);
+
+  return overLimit.length > 0
+    ? [{ id, overLimit, extras: figshareExtras(state) }]
+    : [];
+});
+const figshareLimitsModal = useTemplateRef("figshareLimitsModal");
+
+function removeFigshareExtras(fields: FigshareListField[]) {
+  Object.assign(state, trimFigshareLists(state, fields));
+}
 
 const { data, error } = await useFetch(`/api/poster/${numericPosterId}`);
 
@@ -748,11 +768,20 @@ async function onSubmit(event: FormSubmitEvent<StrictFormSchema>) {
     return;
   }
 
+  let formData = event.data;
+
+  if (postersOverLimit.value.length > 0) {
+    const removed = await figshareLimitsModal.value?.ask();
+    if (!removed) return;
+
+    // The submitted copy was made before anything was removed.
+    formData = trimFigshareLists(formData, removed);
+  }
+
   console.log("Submitting poster metadata");
   loading.value = true;
 
   try {
-    const formData = event.data;
     console.log("Submitting poster metadata (API payload)", formData);
     const response = await $fetch(`/api/poster/${id}`, {
       method: "PUT",
@@ -2729,6 +2758,12 @@ const moveCreator = (index: number, direction: "up" | "down") => {
           </UTooltip>
         </div>
       </UForm>
+
+      <FigshareLimitsModal
+        ref="figshareLimitsModal"
+        :posters="postersOverLimit"
+        @remove="removeFigshareExtras"
+      />
 
       <UModal
         v-model:open="showSectionModal"

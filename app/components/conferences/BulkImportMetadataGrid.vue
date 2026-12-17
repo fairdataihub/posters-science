@@ -23,9 +23,21 @@ import {
 } from "~/utils/bulkReviewGridFieldChoices";
 import {
   BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT,
+  BULK_REVIEW_WORKBOOK_SHEET_ABOUT,
   BULK_REVIEW_WORKBOOK_SHEET_FUNDING,
+  contributorAffiliationNameFillKey,
+  contributorAffiliationRorFillKey,
   MORE_AFFILIATIONS_KEY,
+  moreAffiliationsCell,
+  parseMoreAffiliations,
 } from "#shared/bulkReviewWorkbookManifest";
+import {
+  figshareExtras,
+  figshareOverLimits,
+  trimFigshareLists,
+  type FigshareListField,
+} from "#shared/utils/figshareLimits";
+import FigshareLimitsModal from "~/components/share/FigshareLimitsModal.vue";
 import { schemeUriForScheme } from "~/utils/poster_schema";
 import IdentifierOrcidSearch from "~/components/identifier/IdentifierOrcidSearch.vue";
 import IdentifierRorSearch from "~/components/identifier/IdentifierRorSearch.vue";
@@ -440,6 +452,122 @@ function posterDisplayName(posterId: string): string {
   if (!poster) return "Poster";
   return poster.fileName || poster.title?.trim() || `Poster ${poster.id}`;
 }
+
+/** Each poster's lists as Figshare counts them, with their grid rows. */
+const figshareLists = computed(() => {
+  const rowsByPoster = (sheetName: string) => {
+    const byPoster = new Map<string, EditableRow[]>();
+
+    for (const row of sheetRows.value[sheetName] ?? []) {
+      const posterId = row.poster_id ?? "";
+      const rows = byPoster.get(posterId);
+
+      if (rows) rows.push(row);
+      else byPoster.set(posterId, [row]);
+    }
+
+    return byPoster;
+  };
+  const about = rowsByPoster(BULK_REVIEW_WORKBOOK_SHEET_ABOUT);
+  const creators = rowsByPoster(CREATORS_SHEET);
+  const funding = rowsByPoster(BULK_REVIEW_WORKBOOK_SHEET_FUNDING);
+
+  return (grid.value?.posters ?? []).map((poster) => {
+    const id = String(poster.id);
+
+    return {
+      id,
+      about: about.get(id)?.[0],
+      lists: {
+        creators: (creators.get(id) ?? []).map((row) => ({
+          givenName: row.given_name,
+          familyName: row.family_name,
+          nameType: row.name_type,
+          affiliation: [
+            ...rowAffiliationNames(row),
+            ...parseMoreAffiliations(row[MORE_AFFILIATIONS_KEY]),
+          ],
+          row,
+        })),
+        subjects: about.get(id)?.[0]?.keywords?.split(";") ?? [],
+        fundingReferences: (funding.get(id) ?? []).map((row) => ({
+          funderName: row.funder_name,
+          awardNumber: row.award_number,
+          awardTitle: row.award_title,
+          row,
+        })),
+      },
+    };
+  });
+});
+
+/** Posters above Figshare's limits, counting unsaved edits. */
+const postersOverLimit = computed(() =>
+  figshareLists.value.flatMap(({ id, lists }) => {
+    const overLimit = figshareOverLimits(lists);
+
+    return overLimit.length > 0
+      ? [
+          {
+            id,
+            name: posterDisplayName(id),
+            overLimit,
+            extras: figshareExtras(lists),
+          },
+        ]
+      : [];
+  }),
+);
+
+function removeFigshareExtras(fields: FigshareListField[]) {
+  const removedKeys = new Set<string>();
+
+  for (const { about, lists } of figshareLists.value) {
+    const kept = trimFigshareLists(lists, fields);
+    const keptKeys = new Set(
+      [...kept.creators, ...kept.fundingReferences].map(({ row }) => row._key),
+    );
+
+    for (const { row } of [...lists.creators, ...lists.fundingReferences]) {
+      if (!keptKeys.has(row._key)) removedKeys.add(row._key);
+    }
+    if (about && kept.subjects.length < lists.subjects.length) {
+      about.keywords = kept.subjects
+        .map((subject) => subject.trim())
+        .join("; ");
+    }
+    for (const { row, affiliation } of kept.creators) {
+      row[MORE_AFFILIATIONS_KEY] = moreAffiliationsCell(
+        affiliation.filter((entry) => typeof entry !== "string"),
+      );
+
+      let namesLeft = affiliation.filter(
+        (entry) => typeof entry === "string",
+      ).length;
+
+      for (let slot = 1; slot <= MAX_AFFILIATION_SLOTS; slot++) {
+        const nameKey = contributorAffiliationNameFillKey(slot);
+
+        if (!row[nameKey]?.trim()) continue;
+        if (namesLeft > 0) {
+          namesLeft -= 1;
+        } else {
+          row[nameKey] = "";
+          row[contributorAffiliationRorFillKey(slot)] = "";
+        }
+      }
+    }
+  }
+
+  for (const name of [CREATORS_SHEET, BULK_REVIEW_WORKBOOK_SHEET_FUNDING]) {
+    sheetRows.value[name] = (sheetRows.value[name] ?? []).filter(
+      (row) => !removedKeys.has(row._key),
+    );
+  }
+  markDirty();
+}
+
+const figshareLimitsModal = useTemplateRef("figshareLimitsModal");
 
 const tabItems = computed(() =>
   (grid.value?.sheets ?? []).map((sheet) => ({
@@ -1814,6 +1942,36 @@ function closeCheckIn(choice: "continue" | "contact" | "dismiss") {
 }
 
 /** Save pending edits, validate, and optionally let the user continue to poster previews anyway. */
+/** The Figshare limits popups, after the required fields; saves what they delete. */
+async function askAboutFigshare(): Promise<boolean> {
+  if (postersOverLimit.value.length === 0) return true;
+
+  const removed = await figshareLimitsModal.value?.ask();
+
+  if (!removed) {
+    fullScreen.value = true;
+
+    return false;
+  }
+  if (removed.length === 0) return true;
+
+  const { issues, savedPosterIds, saveAttempted, editedWhileSaving } =
+    await collectAllValidationIssues({ attemptSave: true, validate: false });
+
+  if (saveAttempted) {
+    await onGridSaved(savedPosterIds);
+    if (savedPosterIds.length > 0) emit("saved", savedPosterIds);
+  }
+  if (issues.length > 0 || noteEditsWhileSaving(editedWhileSaving)) {
+    saveIssues.value = issues;
+    fullScreen.value = true;
+
+    return false;
+  }
+
+  return true;
+}
+
 async function prepareStepTransition(): Promise<boolean> {
   if (reviewHeldAt.value) {
     toast.add({
@@ -1870,7 +2028,7 @@ async function prepareStepTransition(): Promise<boolean> {
         });
         emit("saved", savedPosterIds);
       }
-      return await askBeforeContinuing();
+      return (await askAboutFigshare()) && (await askBeforeContinuing());
     }
 
     if (saveAttempted && savedPosterIds.length > 0) {
@@ -1879,7 +2037,11 @@ async function prepareStepTransition(): Promise<boolean> {
 
     saveIssues.value = issues;
     const choice = await openValidationModal(issues, "continue");
-    return choice === "continue" && (await askBeforeContinuing());
+    return (
+      choice === "continue" &&
+      (await askAboutFigshare()) &&
+      (await askBeforeContinuing())
+    );
   } finally {
     saving.value = false;
   }
@@ -2574,6 +2736,13 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
         </div>
       </template>
     </UModal>
+
+    <FigshareLimitsModal
+      ref="figshareLimitsModal"
+      edit-place="worksheet"
+      :posters="postersOverLimit"
+      @remove="removeFigshareExtras"
+    />
 
     <UModal
       :open="checkInOpen"
