@@ -284,7 +284,7 @@ if (data.value) {
             | "Organizational",
           nameIdentifiers: (() => {
             const raw: any[] = creator.nameIdentifiers || [];
-            const mapped = raw.map((ni: any) => {
+            const all = raw.map((ni: any) => {
               // Extraction API may save identifiers as bare strings
               if (typeof ni === "string") {
                 return {
@@ -300,6 +300,14 @@ if (data.value) {
                 schemeURI: ni?.schemeURI || "",
               };
             });
+
+            // A person has one ORCID. An extra one would fail checks unseen.
+            const isOrcid = (ni: { nameIdentifier: string }) =>
+              inferNameIdentifierScheme(ni.nameIdentifier)?.scheme === "ORCID";
+            const firstOrcid = all.findIndex(isOrcid);
+            const mapped = all.filter(
+              (ni, i) => i === firstOrcid || !isOrcid(ni),
+            );
 
             // The form shows only index 0. Move the first non-empty identifier to
             // the front so it is always visible regardless of extraction ordering.
