@@ -413,11 +413,11 @@ async function publishAll() {
         />
 
         <p class="text-muted mt-5 max-w-xl text-xs">
-          Figshare has no fields for affiliations, language, funder identifiers
-          or most conference details. The conference goes into each description,
-          and everything else stays in poster.json, which is uploaded with each
-          poster. Once published, a Figshare item can't be deleted, only updated
-          with new versions.
+          We don't send language, funder identifiers or most conference details
+          to Figshare. The conference goes into each description, and everything
+          else stays in poster.json, which is uploaded with each poster. Once
+          published, a Figshare item can't be deleted, only updated with new
+          versions.
         </p>
 
         <div class="mt-6">

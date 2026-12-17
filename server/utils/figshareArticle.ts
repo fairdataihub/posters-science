@@ -1,5 +1,6 @@
 import type { PosterMetadata } from "#shared/generated/client";
 import { isValidOrcidChecksum } from "#shared/utils/orcid";
+import { isValidRorIdFormat } from "#shared/utils/ror";
 import spdxLicenses from "../../app/assets/data/licenses.json";
 import type {
   FigshareArticlePayload,
@@ -11,7 +12,7 @@ import type {
 /**
  * Builds the Figshare item for a poster, following the draft crosswalk in
  * fairdataihub/poster-json-schema PR #17 (crosswalk/figshare.md). What
- * Figshare has no field for (affiliations, language, funder ids, conference
+ * we don't send (language, funder ids, conference
  * details apart from the description block) stays in the deposited
  * poster.json, which is the complete copy of the metadata.
  */
@@ -31,6 +32,13 @@ type DbCreator = {
     nameIdentifierScheme?: string;
     schemeURI?: string;
   }[];
+  affiliation?: (string | DbAffiliation)[];
+};
+
+type DbAffiliation = {
+  name?: string;
+  affiliationIdentifier?: string;
+  affiliationIdentifierScheme?: string;
 };
 
 type DbRelatedIdentifier = {
@@ -163,11 +171,34 @@ function bareOrcid(creator: DbCreator) {
   return undefined;
 }
 
+function figshareAffiliations(creator: DbCreator) {
+  const list = Array.isArray(creator.affiliation) ? creator.affiliation : [];
+
+  return list.flatMap((entry) => {
+    const source = typeof entry === "string" ? { name: entry } : entry;
+    const name = clean(source?.name).slice(0, 255);
+
+    if (!name) return [];
+
+    const id = clean(source.affiliationIdentifier);
+    const isRor =
+      /ror\.org\//i.test(id) ||
+      clean(source.affiliationIdentifierScheme).toLowerCase() === "ror";
+    const ror =
+      isRor && isValidRorIdFormat(id)
+        ? id.replace(/^.*ror\.org\//i, "").toLowerCase()
+        : undefined;
+
+    return [{ name, ...(ror && { ror_id: ror }) }];
+  });
+}
+
 export function buildFigshareAuthors(creators: DbCreator[]) {
   const authors: FigshareAuthorInput[] = [];
 
   for (const creator of creators) {
     const orcid = bareOrcid(creator);
+    const affiliations = figshareAffiliations(creator);
     const isOrganization =
       clean(creator.nameType).toLowerCase() === "organizational";
     let first = clean(creator.givenName);
@@ -190,6 +221,7 @@ export function buildFigshareAuthors(creators: DbCreator[]) {
           type: 1,
           last_name: (name || last).slice(0, 255),
           ...(orcid && { orcid_id: orcid }),
+          ...(affiliations.length > 0 && { affiliations }),
         });
         continue;
       } else {
@@ -208,6 +240,7 @@ export function buildFigshareAuthors(creators: DbCreator[]) {
       ...(lastName && firstName && { first_name: firstName }),
       last_name: lastName || firstName,
       ...(orcid && { orcid_id: orcid }),
+      ...(affiliations.length > 0 && { affiliations }),
     });
   }
 

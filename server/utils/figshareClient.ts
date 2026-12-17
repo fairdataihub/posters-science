@@ -66,10 +66,18 @@ export type FigshareAuthor = {
   orcid_id?: string;
 };
 
+export type FigshareAffiliation = { name: string; ror_id?: string };
+
 /** What the create and update payloads may carry. */
 export type FigshareAuthorInput =
-  | { user_id: number }
-  | { type: 1; first_name?: string; last_name: string; orcid_id?: string }
+  | { user_id: number; affiliations?: FigshareAffiliation[] }
+  | {
+      type: 1;
+      first_name?: string;
+      last_name: string;
+      orcid_id?: string;
+      affiliations?: FigshareAffiliation[];
+    }
   | { type: 2; name: string };
 
 export type FigshareRelatedMaterial = {
