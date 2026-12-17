@@ -182,6 +182,62 @@ export function contributorAffiliationRorFillKey(slot: number): string {
   return `contributor_affiliation_${slot}_ror`;
 }
 
+/**
+ * Not a column: a creator's affiliations past the last slot, as JSON, so the
+ * in-app grid can save them back. Every creator row has it, empty or not.
+ */
+export const MORE_AFFILIATIONS_KEY = "contributor_affiliation_more";
+
+export type MoreAffiliation = {
+  name: string;
+  affiliationIdentifier?: string;
+  affiliationIdentifierScheme?: string;
+  schemeURI?: string;
+};
+
+/** Affiliations with a name, from stored metadata or a parsed cell. */
+export function namedAffiliations(value: unknown): MoreAffiliation[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.flatMap((entry) => {
+    const fields: Record<string, unknown> =
+      typeof entry === "string" ? { name: entry } : (entry ?? {});
+    const text = (key: string) => {
+      const field = fields[key];
+
+      return typeof field === "string" ? field.trim() : "";
+    };
+    const name = text("name");
+    const affiliationIdentifier = text("affiliationIdentifier");
+    const affiliationIdentifierScheme = text("affiliationIdentifierScheme");
+    const schemeURI = text("schemeURI");
+
+    return name
+      ? [
+          {
+            name,
+            ...(affiliationIdentifier && { affiliationIdentifier }),
+            ...(affiliationIdentifierScheme && { affiliationIdentifierScheme }),
+            ...(schemeURI && { schemeURI }),
+          },
+        ]
+      : [];
+  });
+}
+
+export function parseMoreAffiliations(cell?: string): MoreAffiliation[] {
+  if (!cell) return [];
+  try {
+    return namedAffiliations(JSON.parse(cell));
+  } catch {
+    return [];
+  }
+}
+
+export function moreAffiliationsCell(affiliations: MoreAffiliation[]): string {
+  return affiliations.length > 0 ? JSON.stringify(affiliations) : "";
+}
+
 function contributorAffiliationColumns(): BulkReviewWorkbookColumn[] {
   const columns: BulkReviewWorkbookColumn[] = [];
   for (

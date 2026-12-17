@@ -23,6 +23,9 @@ import {
   BULK_REVIEW_WORKBOOK_SHEET_TABLE_CAPTIONS,
   contributorAffiliationNameFillKey,
   contributorAffiliationRorFillKey,
+  MORE_AFFILIATIONS_KEY,
+  moreAffiliationsCell,
+  namedAffiliations,
   type BulkReviewWorkbookColumn,
 } from "#shared/bulkReviewWorkbookManifest";
 import { bulkReviewWorkbookConferenceCellsFromBatch } from "#shared/bulkReviewWorkbookPrefill";
@@ -264,6 +267,11 @@ function collectBulkReviewSheetPayloads(
         name_type: cellString(creator.nameType) || "Personal",
         name_identifier: cellString(firstId?.nameIdentifier),
         ...affiliationCells,
+        [MORE_AFFILIATIONS_KEY]: moreAffiliationsCell(
+          namedAffiliations(
+            affiliations.slice(BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT),
+          ),
+        ),
       });
     });
   }
@@ -436,6 +444,9 @@ export function buildBulkReviewSheetRows(
       for (const column of sheetDef.columns) {
         const value = raw[column.fillKey];
         row[column.fillKey] = value == null ? "" : String(value);
+      }
+      if (sheetDef.name === BULK_REVIEW_WORKBOOK_SHEET_CREATORS) {
+        row[MORE_AFFILIATIONS_KEY] = String(raw[MORE_AFFILIATIONS_KEY] ?? "");
       }
       return row;
     });

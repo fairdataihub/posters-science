@@ -24,6 +24,7 @@ import {
 import {
   BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT,
   BULK_REVIEW_WORKBOOK_SHEET_FUNDING,
+  MORE_AFFILIATIONS_KEY,
 } from "#shared/bulkReviewWorkbookManifest";
 import { schemeUriForScheme } from "~/utils/poster_schema";
 import IdentifierOrcidSearch from "~/components/identifier/IdentifierOrcidSearch.vue";
@@ -1038,7 +1039,10 @@ function blankRow(sheet: BulkReviewGridSheet, posterId: string): EditableRow {
   if ("file_name" in row) {
     row.file_name = posterById.value.get(posterId)?.fileName ?? "";
   }
-  if (sheet.name === CREATORS_SHEET) row.name_type = "Personal";
+  if (sheet.name === CREATORS_SHEET) {
+    row.name_type = "Personal";
+    row[MORE_AFFILIATIONS_KEY] = "";
+  }
   return withKey(row);
 }
 

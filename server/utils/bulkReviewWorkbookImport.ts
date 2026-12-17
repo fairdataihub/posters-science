@@ -20,6 +20,8 @@ import {
   bulkReviewWorkbookResolveSheetName,
   contributorAffiliationNameFillKey,
   contributorAffiliationRorFillKey,
+  MORE_AFFILIATIONS_KEY,
+  parseMoreAffiliations,
   type BulkReviewWorkbookSheet,
 } from "#shared/bulkReviewWorkbookManifest";
 import { bulkReviewWorkbookCellText } from "#shared/bulkReviewWorkbookCellText";
@@ -710,6 +712,8 @@ function buildInlineAffiliationsFromContributorRow(
       ...enrichAffiliationIdentifier(affId, "", ""),
     });
   }
+
+  affiliations.push(...parseMoreAffiliations(row[MORE_AFFILIATIONS_KEY]));
 
   const legacyName = row.contributor_affiliation_name?.trim();
   if (legacyName && affiliations.length === 0) {
@@ -1498,6 +1502,9 @@ export async function importBulkReviewGridRows(
     const rows = sheets[sheetDef.name];
     if (!rows) continue;
     const fillKeys = sheetDef.columns.map((column) => column.fillKey);
+    if (sheetDef.name === BULK_REVIEW_WORKBOOK_SHEET_CREATORS) {
+      fillKeys.push(MORE_AFFILIATIONS_KEY);
+    }
 
     rows.forEach((raw, index) => {
       const rowNumber = index + 1;

@@ -1,3 +1,4 @@
+import { MORE_AFFILIATIONS_KEY } from "#shared/bulkReviewWorkbookManifest";
 import type {
   BulkReviewGridRow,
   BulkReviewMetadataGrid,
@@ -170,6 +171,7 @@ export function mergePosterSheetIntoGrid<Row extends BulkReviewGridRow>(
     ): BulkReviewGridRow => {
       const row: BulkReviewGridRow = {};
       for (const key of columns) row[key] = "";
+      if (sheet.name === CREATORS_SHEET) row[MORE_AFFILIATIONS_KEY] = "";
       row.poster_id = posterId;
       if (columns.has("file_name")) row.file_name = fileName;
 
