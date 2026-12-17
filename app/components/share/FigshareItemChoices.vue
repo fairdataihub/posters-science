@@ -58,7 +58,7 @@ const categoryItems = computed(() => {
         'Pick the closest fields. Figshare requires at least one.'
       "
     >
-      <USelectMenu
+      <UInputMenu
         v-model="categoryIds"
         :items="categoryItems"
         value-key="value"
