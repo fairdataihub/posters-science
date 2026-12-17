@@ -172,7 +172,7 @@ export function bulkReviewWorkbookResolveSheetName(
 }
 
 /** Inline affiliation pairs on the Creators sheet (name + ROR per slot). */
-export const BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT = 10;
+export const BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT = 30;
 
 export function contributorAffiliationNameFillKey(slot: number): string {
   return `contributor_affiliation_${slot}_name`;
