@@ -133,7 +133,8 @@ export default defineEventHandler(async (event) => {
     return {
       ...base,
       ...connection,
-      optionsError: FIGSHARE_OPTIONS_ERROR,
+      optionsError:
+        figshareInstitutionError(error, rawAccount) ?? FIGSHARE_OPTIONS_ERROR,
     };
   }
 

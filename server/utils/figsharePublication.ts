@@ -10,6 +10,7 @@ import {
 } from "./figshareArticle";
 import {
   FigshareApiError,
+  figshareInstitutionError,
   type FigshareAccount,
   type FigshareAuthor,
   type FigshareAuthorInput,
@@ -412,7 +413,6 @@ export async function beginFigsharePublication(options: {
 
   try {
     account = await client.account();
-    licenses = await client.licenses();
   } catch (error) {
     if (error instanceof FigshareApiError && error.isTokenRejection) {
       await prisma.figshareToken.deleteMany({ where: { userId } });
@@ -423,6 +423,13 @@ export async function beginFigsharePublication(options: {
     }
 
     return fail(errorText(error));
+  }
+
+  // The token works by now, so a refusal here is not a reason to delete it.
+  try {
+    licenses = await client.licenses();
+  } catch (error) {
+    return fail(figshareInstitutionError(error, account) ?? errorText(error));
   }
 
   const license = licenses.find((entry) => entry.value === licenseId);
@@ -572,7 +579,7 @@ export async function beginFigsharePublication(options: {
       await linkDeposition(poster.id, userId, articleId, "draft-new");
     }
   } catch (error) {
-    return fail(errorText(error));
+    return fail(figshareInstitutionError(error, account) ?? errorText(error));
   }
 
   console.log(`[Figshare] Working on item ${articleId} [poster ${poster.id}]`);
