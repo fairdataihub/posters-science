@@ -794,7 +794,7 @@ async function onSubmit(event: FormSubmitEvent<StrictFormSchema>) {
 }
 
 async function onError(event: {
-  errors: { id?: string; path?: string; message?: string }[];
+  errors: { id?: string; name?: string; path?: string; message?: string }[];
 }) {
   const errorCount = event.errors.length;
   const firstError = event.errors[0];
@@ -817,12 +817,17 @@ async function onError(event: {
     return;
   }
 
+  const problems = event.errors.slice(0, 5).map(({ name, message }) => {
+    const author = name?.match(/^creators\.(\d+)\./)?.[1];
+
+    return author ? `Author ${Number(author) + 1}: ${message}` : message;
+  });
+  if (errorCount > 5) problems.push(`${errorCount - 5} more`);
+
   toast.add({
-    title: "Validation Error",
-    description:
-      errorCount === 1
-        ? firstError?.message || "Please fix the highlighted field."
-        : `Please fix ${errorCount} validation errors before submitting.`,
+    title: errorCount === 1 ? "Validation Error" : `Fix ${errorCount} errors`,
+    description: problems.join("\n") || "Please fix the highlighted field.",
+    ui: { description: "whitespace-pre-line" },
     color: "error",
     icon: "material-symbols:error",
   });
