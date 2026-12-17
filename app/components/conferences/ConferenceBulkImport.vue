@@ -70,6 +70,7 @@ import {
   BULK_POSTER_UPLOAD_ACCEPT,
   expandBulkPosterUploadSelection,
   isBulkPosterArchive,
+  isPosterWorksheetFile,
   readBulkPosterUploadDataTransfer,
 } from "~/utils/bulkPosterUploadExpansion";
 import { shareBulkCompletionPath, shareNewBulkPath } from "~/utils/sharePaths";
@@ -160,7 +161,23 @@ const validatePosterFile = (file: File) =>
     size: file.size,
   });
 
+/**
+ * Worksheets dropped with the posters go to Poster worksheets, so the poster
+ * drop takes them (and the file picker lists them) when that section is on.
+ */
+const worksheetsWithPosters = computed(
+  () => !!featureFlags.value?.poster_sheet_mapping,
+);
+const posterUploadAccept = computed(() =>
+  worksheetsWithPosters.value
+    ? `${BULK_POSTER_UPLOAD_ACCEPT},.xlsx,.xlsm,.xls,.csv,.tsv`
+    : BULK_POSTER_UPLOAD_ACCEPT,
+);
+
 function validatePosterUploadFile(file: File): string | null {
+  if (worksheetsWithPosters.value && isPosterWorksheetFile(file.name)) {
+    return null;
+  }
   if (isBulkPosterArchive(file.name)) {
     if (file.size === 0) {
       return "File is empty. Choose a different file.";
@@ -363,11 +380,15 @@ async function onPosterFilesSelected(files: File[]) {
   posterSelectionExpanding.value = true;
 
   let posterFiles: File[] = [];
+  let worksheetFiles: File[] = [];
 
   try {
-    const expanded = await expandBulkPosterUploadSelection(batch);
+    const expanded = await expandBulkPosterUploadSelection(batch, {
+      keepSheets: worksheetsWithPosters.value,
+    });
     notifySkippedBulkPosterUploads(expanded.skipped);
     posterFiles = expanded.files;
+    worksheetFiles = expanded.sheets;
   } catch {
     toast.add({
       title: "Could not read files",
@@ -378,6 +399,17 @@ async function onPosterFilesSelected(files: File[]) {
     return;
   } finally {
     posterSelectionExpanding.value = false;
+  }
+
+  if (worksheetFiles.length > 0) {
+    // The section mounts once the batch exists. The posters from the same
+    // drop are named, so the worksheet is checked against them before they
+    // start uploading.
+    await nextTick();
+    posterSheetRef.value?.addFromPosters(
+      worksheetFiles,
+      posterFiles.map((file) => file.name),
+    );
   }
 
   if (posterFiles.length === 0) {
@@ -1913,7 +1945,7 @@ async function saveUploadStep(): Promise<boolean> {
     return false;
   }
 
-  // Poster worksheet cards: one must be chosen; each card adds its own checks.
+  // Poster worksheets are optional; a worksheet that was added must be ready.
   const worksheetProblem = posterSheetRef.value?.validate() ?? null;
   if (worksheetProblem) {
     toast.add({
@@ -2569,7 +2601,7 @@ async function startImport() {
               enable-directory-picker
               title="Upload all posters for this batch"
               description="Drag and drop poster files, a folder, or an archive (ZIP, 7z, RAR, TAR) here, or click to browse."
-              :accept="BULK_POSTER_UPLOAD_ACCEPT"
+              :accept="posterUploadAccept"
               :validate-file="validatePosterUploadFile"
               :resolve-dropped-files="readBulkPosterUploadDataTransfer"
               :hint="`${POSTER_ONLY_HINT}. Files upload as soon as you add them.`"
