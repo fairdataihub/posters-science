@@ -247,6 +247,53 @@ export function buildFigshareAuthors(creators: DbCreator[]) {
   return authors;
 }
 
+export function normalizeName(value: string | undefined) {
+  return (value ?? "")
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+}
+
+/**
+ * Links the account owner's Figshare user to one author: the one with their
+ * ORCID iD, otherwise the first with their name and no different iD.
+ */
+export function linkFigshareOwner(
+  authors: FigshareAuthorInput[],
+  owner: { userId: number; name: string; orcids: string[] },
+): FigshareAuthorInput[] {
+  let index = authors.findIndex(
+    (author) =>
+      "last_name" in author &&
+      !!author.orcid_id &&
+      owner.orcids.includes(author.orcid_id),
+  );
+
+  if (index === -1 && owner.name) {
+    index = authors.findIndex(
+      (author) =>
+        "last_name" in author &&
+        !(author.orcid_id && owner.orcids.length > 0) &&
+        normalizeName(`${author.first_name ?? ""} ${author.last_name}`) ===
+          owner.name,
+    );
+  }
+
+  return authors.map((author, i) => {
+    if (i !== index) return author;
+
+    const affiliations =
+      "affiliations" in author ? author.affiliations : undefined;
+
+    return {
+      user_id: owner.userId,
+      ...(affiliations && { affiliations }),
+    };
+  });
+}
+
 export function buildFigshareKeywords(subjects: string[]) {
   const seen = new Set<string>();
   const keywords: string[] = [];

@@ -2,7 +2,9 @@ import { buildPosterJson } from "./buildPosterJson";
 import {
   buildFigshareArticle,
   figshareFundingText,
+  linkFigshareOwner,
   matchFigshareLicense,
+  normalizeName,
   spdxForFigshareLicense,
   type DbFundingReference,
 } from "./figshareArticle";
@@ -101,15 +103,6 @@ function isPublic(article: FigsharePrivateArticle) {
   return article.is_public === true || article.status === "public";
 }
 
-function normalizeName(value: string | undefined) {
-  return (value ?? "")
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z]+/g, " ")
-    .trim();
-}
-
 /**
  * Figshare adds the account owner as an author of a new item. Replace the
  * list with the poster's authors, linking the owner's Figshare profile in
@@ -131,38 +124,23 @@ async function setAuthors(
       author.is_active &&
       ((account.orcid_id && author.orcid_id === account.orcid_id) ||
         (ownerName &&
+          !(account.orcid_id && author.orcid_id) &&
           normalizeName(
             `${author.first_name ?? ""} ${author.last_name ?? ""}`,
           ) === ownerName)),
   );
 
-  const list = authors.map((author) => {
-    if (!owner || !("last_name" in author)) return author;
+  const list = owner
+    ? linkFigshareOwner(authors, {
+        userId: owner.user_id,
+        name: ownerName,
+        orcids: [owner.orcid_id, account.orcid_id].filter(
+          (id): id is string => !!id,
+        ),
+      })
+    : authors;
 
-    const sameOrcid =
-      !!author.orcid_id &&
-      (author.orcid_id === owner.orcid_id ||
-        author.orcid_id === account.orcid_id);
-    const name = normalizeName(
-      `${author.first_name ?? ""} ${author.last_name}`,
-    );
-    const sameName = !!ownerName && name === ownerName;
-
-    return sameOrcid || sameName ? { user_id: owner.user_id } : author;
-  });
-
-  // Only one entry may point at the owner.
-  let ownerUsed = false;
-  const deduped = list.filter((author) => {
-    if (!("user_id" in author)) return true;
-    if (ownerUsed) return false;
-
-    ownerUsed = true;
-
-    return true;
-  });
-
-  await client.replaceAuthors(articleId, deduped);
+  await client.replaceAuthors(articleId, list);
 }
 
 /**
