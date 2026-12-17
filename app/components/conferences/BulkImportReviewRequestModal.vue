@@ -23,7 +23,6 @@ const { user } = useUserSession();
 
 const message = ref("");
 const contactEmail = ref(user.value?.emailAddress ?? "");
-const contactConfirmed = ref(false);
 /** They read that sending locks the submission (SubmissionHoldNotice). */
 const holdAcknowledged = ref(false);
 const sending = ref(false);
@@ -33,7 +32,7 @@ const MAX_MESSAGE_LENGTH = 2000;
 const canSend = computed(
   () =>
     message.value.trim().length > 0 &&
-    contactConfirmed.value &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.value.trim()) &&
     holdAcknowledged.value,
 );
 
@@ -101,7 +100,6 @@ async function send() {
 
         <WorksheetContactEmail
           v-model:email="contactEmail"
-          v-model:confirmed="contactConfirmed"
           help="We'll reply to you here."
         />
 
