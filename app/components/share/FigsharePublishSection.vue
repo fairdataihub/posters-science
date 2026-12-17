@@ -4,6 +4,7 @@ import { FIGSHARE_LOCAL_LIVE_NOTICE } from "#shared/utils/maintenance";
 import type { FigsharePosterFormStatus } from "#shared/types/figsharePublishForm";
 import FigshareAccountConnect from "~/components/share/FigshareAccountConnect.vue";
 import FigshareItemChoices from "~/components/share/FigshareItemChoices.vue";
+import FigshareLimitsModal from "~/components/share/FigshareLimitsModal.vue";
 import { parseApiError } from "~/utils/apiError";
 import {
   publishPosterViaFigshareStream,
@@ -52,6 +53,9 @@ watch(
 );
 
 const missing = computed(() => status.value?.missing ?? []);
+const overLimit = computed(() => status.value?.overLimit ?? []);
+const limitsModalOpen = ref(false);
+
 const underReview = computed(() => status.value?.linked?.status === "review");
 const isFigshareVersion = computed(
   () => status.value?.familyRepository === "figshare",
@@ -160,6 +164,11 @@ function handleEvent(event: FigshareStreamEvent) {
 }
 
 async function publish() {
+  if (overLimit.value.length > 0) {
+    limitsModalOpen.value = true;
+
+    return;
+  }
   if (!selectedLicenseId.value) return;
 
   resetPublish();
@@ -501,7 +510,7 @@ async function publish() {
           <UButton
             color="primary"
             size="lg"
-            :disabled="!readyToPublish"
+            :disabled="!readyToPublish && overLimit.length === 0"
             @click="publish"
           >
             {{
@@ -513,6 +522,11 @@ async function publish() {
             }}
           </UButton>
         </div>
+
+        <FigshareLimitsModal
+          v-model:open="limitsModalOpen"
+          :posters="[{ id: posterId, overLimit, editTo: `/share/${posterId}` }]"
+        />
       </template>
     </template>
   </div>

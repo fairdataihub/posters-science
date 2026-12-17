@@ -2,6 +2,7 @@
 // the user can connect on this site, the licenses and categories their
 // account offers, and what a poster's metadata still lacks for Figshare.
 import type { PosterMetadata } from "#shared/generated/client";
+import type { FigsharePosterFixes } from "#shared/types/figsharePublishForm";
 import type {
   FigshareCategory,
   FigshareLicense,
@@ -84,18 +85,23 @@ export function figshareFormChoices(
 }
 
 /**
- * What the poster's metadata still lacks for Figshare. The license and
- * categories are chosen in the form, so they are filled in here.
+ * What the poster's metadata lacks, or has too much of, for Figshare. The
+ * license and categories are chosen in the form, so they are filled in here.
  */
-export function figshareMissingDetails(poster: {
+export function figsharePosterFixes(poster: {
   title: string;
   description: string;
   posterMetadata: PosterMetadata | null;
-}) {
-  return poster.posterMetadata
-    ? buildFigshareArticle(poster, poster.posterMetadata, {
-        categoryIds: [0],
-        licenseId: 1,
-      }).missing
-    : ["The poster's metadata"];
+}): FigsharePosterFixes {
+  if (!poster.posterMetadata) {
+    return { missing: ["The poster's metadata"], overLimit: [] };
+  }
+
+  const { missing, overLimit } = buildFigshareArticle(
+    poster,
+    poster.posterMetadata,
+    { categoryIds: [0], licenseId: 1 },
+  );
+
+  return { missing, overLimit };
 }

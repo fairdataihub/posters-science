@@ -515,6 +515,12 @@ export async function beginFigsharePublication(options: {
     );
   }
 
+  if (draft.overLimit.length > 0) {
+    return fail(
+      `This poster is over Figshare's limits: ${draft.overLimit.join("; ")}. Edit the poster's metadata and try again.`,
+    );
+  }
+
   if (draft.dropped.length > 0) {
     console.log(
       `[Figshare] ${draft.dropped.length} related identifier(s) have no Figshare equivalent and stay in poster.json [poster ${poster.id}]`,

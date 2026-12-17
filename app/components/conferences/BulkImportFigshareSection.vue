@@ -8,6 +8,7 @@ import type {
 } from "#shared/types/figsharePublishForm";
 import FigshareAccountConnect from "~/components/share/FigshareAccountConnect.vue";
 import FigshareItemChoices from "~/components/share/FigshareItemChoices.vue";
+import FigshareLimitsModal from "~/components/share/FigshareLimitsModal.vue";
 import CompletionEmailNotice from "~/components/share/CompletionEmailNotice.vue";
 import { parseApiError } from "~/utils/apiError";
 import { publishPosterViaFigshareStream } from "~/utils/figsharePublishStream";
@@ -96,6 +97,27 @@ const postersMissingDetails = computed(() =>
     .filter((entry) => entry.missing.length > 0),
 );
 
+const postersOverLimit = computed(() =>
+  unpublishedRows.value.flatMap((row) => {
+    const overLimit = postersById.value.get(row.posterId)?.overLimit ?? [];
+
+    return overLimit.length > 0
+      ? [
+          {
+            id: row.posterId,
+            name: row.title,
+            overLimit,
+            editTo: sharePosterEditPath(row.posterId, {
+              bulkImportJobId: props.jobId,
+              bulkWizardStep: "publish",
+            }),
+          },
+        ]
+      : [];
+  }),
+);
+const limitsModalOpen = ref(false);
+
 const anyUnderReview = computed(() =>
   unpublishedRows.value.some(
     (row) => postersById.value.get(row.posterId)?.figshare?.status === "review",
@@ -146,6 +168,12 @@ const readyToPublish = computed(
 );
 
 async function publishAll() {
+  if (postersOverLimit.value.length > 0) {
+    limitsModalOpen.value = true;
+
+    return;
+  }
+
   const licenseId = selectedLicenseId.value;
 
   if (!readyToPublish.value || publishing.value || !licenseId) return;
@@ -426,7 +454,7 @@ async function publishAll() {
             size="lg"
             icon="i-lucide-upload-cloud"
             :loading="publishing"
-            :disabled="!readyToPublish"
+            :disabled="!readyToPublish && postersOverLimit.length === 0"
             @click="publishAll"
           >
             {{
@@ -442,6 +470,11 @@ async function publishAll() {
             what="publishing to Figshare"
           />
         </div>
+
+        <FigshareLimitsModal
+          v-model:open="limitsModalOpen"
+          :posters="postersOverLimit"
+        />
 
         <UAlert
           v-if="draftsCreated > 0 && !publishing"

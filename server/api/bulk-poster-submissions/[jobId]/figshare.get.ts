@@ -102,7 +102,7 @@ export default defineEventHandler(async (event) => {
                 : null,
           }
         : null,
-      missing: figshareMissingDetails(poster),
+      ...figsharePosterFixes(poster),
     })),
   };
 

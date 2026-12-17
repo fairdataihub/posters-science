@@ -1,6 +1,7 @@
 import type { PosterMetadata } from "#shared/generated/client";
 import { isValidOrcidChecksum } from "#shared/utils/orcid";
 import { isValidRorIdFormat } from "#shared/utils/ror";
+import { figshareOverLimits } from "#shared/utils/figshareLimits";
 import spdxLicenses from "../../app/assets/data/licenses.json";
 import type {
   FigshareArticlePayload,
@@ -534,6 +535,8 @@ export type FigshareArticleDraft = {
   payload: FigshareArticlePayload;
   /** What Figshare needs before it publishes, in words for the form. */
   missing: string[];
+  /** Lists longer than Figshare accepts, in words for the form. */
+  overLimit: string[];
   /** Related identifiers Figshare has no place for; kept in poster.json. */
   dropped: string[];
 };
@@ -564,13 +567,10 @@ export function buildFigshareArticle(
     Array.isArray(meta.identifiers) ? (meta.identifiers as DbIdentifier[]) : [],
     choices.articleId,
   );
-  const fundingTexts = (
-    Array.isArray(meta.fundingReferences)
-      ? (meta.fundingReferences as DbFundingReference[])
-      : []
-  )
-    .map(figshareFundingText)
-    .filter(Boolean);
+  const funding = Array.isArray(meta.fundingReferences)
+    ? (meta.fundingReferences as DbFundingReference[])
+    : [];
+  const fundingTexts = funding.map(figshareFundingText).filter(Boolean);
   const categories = [...new Set(choices.categoryIds)].filter((id) =>
     Number.isInteger(id),
   );
@@ -605,6 +605,11 @@ export function buildFigshareArticle(
       },
     },
     missing,
+    overLimit: figshareOverLimits({
+      creators,
+      subjects: meta.subjects,
+      fundingReferences: funding,
+    }),
     dropped,
   };
 }

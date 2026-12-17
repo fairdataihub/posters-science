@@ -131,6 +131,6 @@ export default defineEventHandler(async (event) => {
     ...figshareFormChoices(licenses, categories),
     suggestedLicenseId: suggestedLicense?.value ?? null,
     suggestedCategoryIds,
-    missing: figshareMissingDetails(poster),
+    ...figsharePosterFixes(poster),
   };
 });

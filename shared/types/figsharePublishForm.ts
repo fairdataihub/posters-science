@@ -51,14 +51,21 @@ export type FigshareFormStatus = {
   suggestedLicenseId?: number | null;
 };
 
+/** What to change in a poster's metadata before Figshare accepts it. */
+export type FigsharePosterFixes = {
+  /** What the metadata still lacks. */
+  missing: string[];
+  /** Lists longer than Figshare accepts. */
+  overLimit: string[];
+};
+
 /** GET /api/release/figshare: the form for one poster. */
 export type FigsharePosterFormStatus = FigshareFormStatus & {
   familyRepository: "zenodo" | "figshare" | null;
   isVersion: boolean;
   linked: { articleId: number; status: string; url: string | null } | null;
   suggestedCategoryIds?: number[];
-  missing?: string[];
-};
+} & Partial<FigsharePosterFixes>;
 
 /** One poster of a bulk upload, as the bulk Figshare form sees it. */
 export type FigshareBulkPosterState = {
@@ -76,9 +83,7 @@ export type FigshareBulkPosterState = {
      */
     privateUrl: string | null;
   } | null;
-  /** What the poster's metadata still lacks for Figshare. */
-  missing: string[];
-};
+} & FigsharePosterFixes;
 
 /** GET /api/bulk-poster-submissions/:jobId/figshare */
 export type FigshareBulkFormStatus = FigshareFormStatus & {
