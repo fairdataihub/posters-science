@@ -855,10 +855,11 @@ function unopenedSheetNames(): string[] {
 
 const unreviewedModalOpen = ref(false);
 const unreviewedSheets = ref<string[]>([]);
-let unreviewedModalResolver: ((choice: "review" | "continue") => void) | null =
+type UnreviewedChoice = "review" | "continue" | "dismiss";
+let unreviewedModalResolver: ((choice: UnreviewedChoice) => void) | null =
   null;
 
-function askAboutUnopenedSheets(names: string[]): Promise<"review" | "continue"> {
+function askAboutUnopenedSheets(names: string[]): Promise<UnreviewedChoice> {
   unreviewedSheets.value = names;
   unreviewedModalOpen.value = true;
 
@@ -867,7 +868,7 @@ function askAboutUnopenedSheets(names: string[]): Promise<"review" | "continue">
   });
 }
 
-function closeUnreviewedModal(choice: "review" | "continue") {
+function closeUnreviewedModal(choice: UnreviewedChoice) {
   unreviewedModalOpen.value = false;
   unreviewedModalResolver?.(choice);
   unreviewedModalResolver = null;
@@ -1831,6 +1832,7 @@ async function prepareStepTransition(): Promise<boolean> {
   const unopened = unopenedSheetNames();
   if (unopened.length > 0) {
     const choice = await askAboutUnopenedSheets(unopened);
+    if (choice === "dismiss") return false;
     if (choice === "review") {
       activeSheet.value = unopened[0]!;
       fullScreen.value = true;
@@ -2462,7 +2464,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       :title="
         unreviewedAllSheets ? 'Skip the spreadsheet?' : 'Skip these tabs?'
       "
-      @update:open="(open) => !open && closeUnreviewedModal('review')"
+      @update:open="(open) => !open && closeUnreviewedModal('dismiss')"
     >
       <template #body>
         <p class="text-muted text-sm">
