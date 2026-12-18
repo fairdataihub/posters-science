@@ -3274,7 +3274,7 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 id="bulk-workbook-heading" class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Edit in bulk (optional)
+              Step {{ currentStepNumber }}: Edit in bulk
             </h3>
           </div>
 

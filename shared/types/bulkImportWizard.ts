@@ -40,7 +40,7 @@ export const BULK_IMPORT_WIZARD_STEPS: BulkImportWizardStepDefinition[] = [
   },
   {
     id: "review",
-    label: "Edit in bulk (optional)",
+    label: "Edit in bulk",
     task: "Check and correct the AI-extracted details for all posters in one spreadsheet. Required fields (*) can also be fixed in the next step.",
   },
   {
