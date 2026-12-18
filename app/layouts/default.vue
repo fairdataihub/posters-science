@@ -3,7 +3,11 @@ import type { NavigationMenuItem } from "@nuxt/ui";
 import { userAvatarUrl } from "#shared/utils/profile";
 
 const { user } = useUserSession();
-const { accountMenuItems: profileDropdownItems, logout } = useAccountMenu();
+const {
+  accountLinks,
+  accountMenuItems: profileDropdownItems,
+  logout,
+} = useAccountMenu();
 const feedbackOpen = useState("feedbackOpen", () => false);
 const mobileMenuOpen = ref(false);
 const route = useRoute();
@@ -67,37 +71,13 @@ const headerItems = computed<NavigationMenuItem[]>(() => [
 
 const logoutItem: NavigationMenuItem = {
   icon: "majesticons:logout",
-  label: "Logout",
+  label: "Log out",
   onSelect: logout,
 };
 
-const mobileProfileNavItems = computed<NavigationMenuItem[]>(() => [
-  {
-    icon: "material-symbols:account-circle",
-    label: "Profile",
-    to: "/profile/me",
-  },
-  {
-    icon: "material-symbols:star",
-    label: "Liked posters",
-    to: "/liked",
-  },
-  {
-    icon: "material-symbols:corporate-fare",
-    label: "Organizations",
-    to: "/organizations",
-  },
-  {
-    icon: "material-symbols:collections-bookmark",
-    label: "Collections",
-    to: "/collections",
-  },
-  {
-    icon: "material-symbols:settings",
-    label: "Settings",
-    to: "/settings",
-  },
-  logoutItem,
+const mobileProfileNavItems = computed<NavigationMenuItem[][]>(() => [
+  accountLinks.value.slice(0, 4),
+  [...accountLinks.value.slice(4), logoutItem],
 ]);
 
 const mobileFeedbackNavItems: NavigationMenuItem[] = [
@@ -291,10 +271,7 @@ const footerItems: NavigationMenuItem[] = [
 
             <div v-else class="flex flex-col">
               <div class="flex items-center gap-3 px-3 py-2">
-                <UAvatar
-                  :src="userAvatarUrl(user?.id ?? '')"
-                  size="md"
-                />
+                <UAvatar :src="userAvatarUrl(user?.id ?? '')" size="md" />
 
                 <span class="truncate font-medium">
                   {{ user?.givenName }} {{ user?.familyName }}
