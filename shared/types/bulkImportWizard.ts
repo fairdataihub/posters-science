@@ -20,38 +20,38 @@ export type BulkImportWizardStepDefinition = {
 export const BULK_IMPORT_WIZARD_STEPS: BulkImportWizardStepDefinition[] = [
   {
     id: "upload",
-    label: "Posters",
-    task: "Name your batch, then drag and drop or import all of your posters. If you have a worksheet from your conference platform, you can add it after uploading your posters.",
+    label: "Upload",
+    task: "Name this batch and add its poster files.",
   },
   {
     id: "conference",
-    label: "Conference Information",
-    task: "Enter conference information that will be shared across every poster in this batch.",
+    label: "Conference",
+    task: "These details apply to every poster in the batch.",
   },
   {
     id: "license",
-    label: "License Information",
-    task: "Choose the license you would like to apply to all posters in the batch. You must have the rights or permission from each author to share every poster under the license you select.",
+    label: "License",
+    task: "One license applies to every poster.",
   },
   {
     id: "submit",
-    label: "AI Poster Extraction",
-    task: "Wait until all posters have had their metadata extracted. You can leave this page and come back later for large batches.",
+    label: "Extract details",
+    task: "AI reads each poster to fill in its details. You can leave and come back later.",
   },
   {
     id: "review",
-    label: "Review Posters",
-    task: "Optionally review and add metadata for every poster in the batch below. You can skip this and edit posters individually on the next step.",
+    label: "Edit in bulk (optional)",
+    task: "Check and correct the AI-extracted details for all posters in one spreadsheet. Required fields (*) can also be fixed in the next step.",
   },
   {
     id: "preview",
-    label: "Poster Previews",
-    task: "Preview each poster, use Edit poster for any required fixes, then continue when you are ready to publish.",
+    label: "Check each poster",
+    task: "Use Edit poster to fix any poster that needs it.",
   },
   {
     id: "publish",
-    label: "Submit",
-    task: "Choose Zenodo, Figshare, or local download, then submit each completed poster in this batch.",
+    label: "Publish",
+    task: "Choose where to publish your posters.",
   },
 ];
 
