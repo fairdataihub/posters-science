@@ -13,7 +13,7 @@ defineProps<{
 const { data: profileSettings } = useFetch("/api/user", { lazy: true });
 
 // A public profile opens in a new tab, so the page you're on stays put. A
-// private one leads to Settings, where it can be made public.
+// private one leads to its Visibility setting.
 const profileItem = computed<NavigationMenuItem>(() => {
   const settings = profileSettings.value;
 
@@ -37,7 +37,7 @@ const profileItem = computed<NavigationMenuItem>(() => {
   return {
     label: "Private profile",
     icon: "i-lucide-lock",
-    to: "/settings",
+    to: "/settings#visibility",
     // Settings is the link for that page.
     active: false,
   };
