@@ -1121,12 +1121,8 @@ const moveCreator = (index: number, direction: "up" | "down") => {
     </template>
 
     <div class="mx-auto flex w-full max-w-screen-xl flex-col gap-6">
-      <p class="text-muted text-sm">
-        {{
-          isVersionedPoster
-            ? "The published version remains unchanged until you publish these changes."
-            : "These details are published with your poster and help people find it."
-        }}
+      <p v-if="isVersionedPoster" class="text-muted text-sm">
+        The published version remains unchanged until you publish these changes.
       </p>
 
       <!-- state holds a draft: the conference year may be blank until validated -->
