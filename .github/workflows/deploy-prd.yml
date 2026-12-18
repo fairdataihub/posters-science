@@ -78,7 +78,9 @@ jobs:
           bundler-cache: true # Cache Ruby dependencies for faster builds
 
       # Step 3: Install Kamal deployment tool
-      - run: gem install kamal
+      # Pinned: Kamal 2.13 needs kamal-proxy v0.10.5 or newer, and the servers run v0.9.2.
+      # Unpin after running `kamal proxy reboot` on each server.
+      - run: gem install kamal -v 2.12.0
 
       # Step 4: Setup SSH agent for server access
       - uses: webfactory/ssh-agent@v0.9.0
