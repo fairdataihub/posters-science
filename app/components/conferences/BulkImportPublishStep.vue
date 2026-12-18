@@ -1056,7 +1056,6 @@ watch(
         </div>
 
         <p v-if="showZenodoPublishControls" class="text-muted mb-6 text-sm">
-          Each poster gets its own
           <ULink
             v-if="zenodo.zenodoSiteUrl.value"
             :to="zenodo.zenodoSiteUrl.value"
@@ -1065,7 +1064,9 @@ watch(
             >Zenodo</ULink
           >
           <template v-else>Zenodo</template>
-          record and DOI, under the {{ licenseForPublish || "batch" }} license.
+          is an open repository run by CERN where researchers share posters,
+          papers, datasets and software. Each poster gets its own record and
+          DOI, under the {{ licenseForPublish || "batch" }} license.
         </p>
 
         <section v-if="showZenodoConnectPanel" class="space-y-4">

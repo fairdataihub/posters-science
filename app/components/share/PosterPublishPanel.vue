@@ -689,7 +689,6 @@ async function handleArchive() {
       </div>
 
       <p class="text-muted mb-6 text-sm">
-        Your poster gets its own
         <ULink
           v-if="zenodo.zenodoSiteUrl.value"
           :to="zenodo.zenodoSiteUrl.value"
@@ -699,7 +698,8 @@ async function handleArchive() {
         >
 
         <template v-else>Zenodo</template>
-        record and DOI.
+        is an open repository run by CERN where researchers share posters,
+        papers, datasets and software. Your poster gets its own record and DOI.
       </p>
 
       <h4 v-if="!isArchiving" class="mb-4 text-base font-semibold">
