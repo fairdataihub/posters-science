@@ -253,12 +253,9 @@ const expiresAtLabel = computed(() =>
         title="We keep your token for one hour at most"
       >
         <template #description>
-          Figshare personal tokens give full access to your Figshare account,
-          because Figshare has no narrower permission. We check the token with
-          Figshare, store it encrypted and only use it to publish the posters
-          you choose. We delete it from Posters.science one hour after you
-          connect, or sooner if you disconnect. The token stays active on
-          Figshare until you delete it on the
+          It's stored encrypted and only used to publish your posters. It gives
+          full access to your Figshare account and stays active until you delete
+          it on the
           <ULink
             :to="status.applicationsUrl"
             target="_blank"
