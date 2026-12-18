@@ -21,6 +21,7 @@ import {
 } from "~/utils/posterSheetPending";
 import WorksheetContactEmail from "~/components/conferences/WorksheetContactEmail.vue";
 import SubmissionHoldNotice from "~/components/conferences/SubmissionHoldNotice.vue";
+import BulkPosterSkippedRows from "~/components/conferences/BulkPosterSkippedRows.vue";
 
 /**
  * Optional second drop zone on the posters step: the organizer's poster
@@ -1073,29 +1074,105 @@ const posterCountNote = computed(() => {
   return `Your worksheet has ${inSheet} ${inSheet === 1 ? "row" : "rows"} for ${posters(uploaded)}. Once the posters are read, we'll match rows to posters by title. Posters without a row use details extracted from the poster, and rows without a poster won't be used.`;
 });
 
+/** How an organizer gets a skipped but wanted row in. */
+const IMPORT_IT = "To import it, mark it accepted and add the worksheet again.";
+
 /**
- * Why a worksheet row was skipped, in the sheet's own terms: its header and
- * the value written there (Decision says "reject", Decision is blank).
- * Without the mapping (a refused sheet) EasyChair's header names are used,
- * the only supported platform with these columns.
+ * Why a skipped row's decision left it out, as a label and a sentence.
+ * Follows how the extraction API reads the Decision column: a final no
+ * (rejected, declined, withdrawn, cancelled, not accepted), still open
+ * (pending, under review, "accept?"), or blank. Blank and open values are
+ * only skipped once another row says accept, so their sentences say so.
  */
-function skippedRowWhy(
+function decisionReason(decision: string) {
+  const value = decision.toLowerCase();
+  if (!value) {
+    return {
+      why: "No decision",
+      explain: `Other rows say accept, but this one is blank. ${IMPORT_IT}`,
+    };
+  }
+  if (/withdr/.test(value)) {
+    return {
+      why: "Withdrawn",
+      explain: "The submission was withdrawn, so it won't be presented.",
+    };
+  }
+  if (/cancel/.test(value)) {
+    return {
+      why: "Cancelled",
+      explain: "The submission was cancelled, so it won't be presented.",
+    };
+  }
+  const open =
+    /pending|undecided|to be decided|\btbd\b|review|wait ?list|on hold|tentative|\byet\b|\?/.test(
+      value,
+    );
+  const notAccepted =
+    /\b(?:not|non|un)\b[\s\w-]{0,15}?accept|\b(?:non|un)-?accept/.test(value);
+  if (/reject|declin/.test(value) || (notAccepted && !open)) {
+    return {
+      why: "Rejected",
+      explain: "The conference didn't accept this submission.",
+    };
+  }
+
+  return open
+    ? {
+        why: "Still undecided",
+        explain: `The decision isn't final yet. ${IMPORT_IT}`,
+      }
+    : {
+        why: "Not marked accepted",
+        explain: `It doesn't say accept, so it can't count as accepted. ${IMPORT_IT}`,
+      };
+}
+
+/**
+ * Why a worksheet row was skipped, as a label and a sentence on the cause
+ * and any fix, and the cell that decided it, in the sheet's own terms
+ * (Decision column: "reject"). Without the mapping (a refused sheet)
+ * EasyChair's header names are used, the only supported platform with these
+ * columns.
+ */
+function skippedRowReason(
   row: PosterSheetSkippedRow,
   mapping: PosterSheetMappingResult["mapping"] = [],
 ) {
   const header = (field: string, fallback: string) =>
     mapping.find((column) => column.field === field)?.column || fallback;
+  const value = row.detail?.trim() ?? "";
+  const cell = (column: string) =>
+    `${column} column: ${value ? `"${value}"` : "blank"}`;
+
   if (row.reason === "talk_only") {
-    return `Submission type says "${row.detail || "TALK ONLY"}"`;
+    return {
+      why: "Talk only",
+      explain: "It was submitted as a talk, so there's no poster to import.",
+      cell: `Submission type: "${value || "TALK ONLY"}"`,
+    };
   }
   if (row.reason === "deleted") {
     const column = header("deleted", "Deleted");
 
-    return row.detail ? `${column} says "${row.detail}"` : `Marked ${column}`;
+    return /withdr/i.test(column)
+      ? {
+          why: "Withdrawn",
+          explain: "The submission was withdrawn, so it won't be presented.",
+          cell: cell(column),
+        }
+      : {
+          why: "Deleted",
+          explain:
+            "The submission was deleted, so it's no longer part of the conference.",
+          cell: cell(column),
+        };
   }
-  const column = header("decision", "Decision");
 
-  return row.detail ? `${column} says "${row.detail}"` : `${column} is blank`;
+  return {
+    ...decisionReason(value),
+    cell: cell(header("decision", "Decision")),
+  };
 }
 
 // e.g. "#22 · Urban heat islands at night"
@@ -1131,23 +1208,25 @@ const skippedSummary = computed(() => {
   const rows = (mapped.skipped_rows ?? []).map((row) => ({
     row: row.row,
     poster: skippedRowPoster(row),
-    why: skippedRowWhy(row, mapped.mapping),
+    ...skippedRowReason(row, mapped.mapping),
   }));
 
-  // The rule behind the list, so "Decision is blank" makes sense.
+  // What the Decision column is and how it picks rows, for organizers who
+  // never looked at it.
   const decision =
     mapped.mapping.find((column) => column.field === "decision")?.column ||
     "Decision";
   const rules: string[] = [];
   if (counts.not_accepted) {
     rules.push(
+      `The ${decision} column shows whether the conference accepted each submission.`,
       mapped.warnings.some((warning) => warning.code === "no_decisions")
-        ? `No row is marked accepted yet, so only rows whose ${decision} says rejected or withdrawn are left out.`
-        : `Once any row is marked accepted, only rows whose ${decision} says accept are imported.`,
+        ? "No row says accept yet, so every row is imported except rejected or withdrawn ones."
+        : "Because some rows say accept, only those rows are imported.",
     );
   }
   if (counts.deleted || counts.talk_only) {
-    rules.push("Deleted rows and talk-only submissions are always left out.");
+    rules.push("Deleted submissions and talks are always left out.");
   }
 
   return {
@@ -1166,7 +1245,7 @@ const rejectionSkipped = computed(() =>
   rejectionSkippedRows.value.map((row) => ({
     row: row.row,
     poster: skippedRowPoster(row),
-    why: skippedRowWhy(row),
+    ...skippedRowReason(row),
   })),
 );
 
@@ -1487,34 +1566,17 @@ onBeforeUnmount(cancelRecheck);
 
           <span>
             {{ skippedSummary.heading }}
-            <span v-if="skippedSummary.rule" class="text-muted">
+            <span v-if="skippedSummary.rule" class="text-muted mt-1 block">
               {{ skippedSummary.rule }}
             </span>
           </span>
         </p>
 
-        <ul
+        <BulkPosterSkippedRows
           v-if="skippedSummary.rows.length"
-          class="divide-default border-default mt-2 max-h-40 divide-y overflow-y-auto rounded-md border bg-white/70 text-xs dark:bg-neutral-900/40"
-          aria-label="Worksheet rows skipped"
-        >
-          <li
-            v-for="row in skippedSummary.rows"
-            :key="row.row"
-            class="flex gap-2 px-2.5 py-1"
-            :title="`Row ${row.row} · ${row.poster} · ${row.why}`"
-          >
-            <span class="text-muted shrink-0 tabular-nums">
-              Row {{ row.row }}
-            </span>
-
-            <span class="min-w-0 flex-1 truncate">{{ row.poster }}</span>
-
-            <span class="text-muted max-w-[45%] shrink-0 truncate">
-              {{ row.why }}
-            </span>
-          </li>
-        </ul>
+          :rows="skippedSummary.rows"
+          class="mt-2"
+        />
 
         <p v-if="skippedSummary.unlisted > 0" class="text-muted mt-1 text-xs">
           And {{ skippedSummary.unlisted }} more.
@@ -1820,7 +1882,8 @@ onBeforeUnmount(cancelRecheck);
       </template>
     </UModal>
 
-    <!-- Why the sheet was refused, and where -->
+    <!-- Why the sheet was refused, and where; wider for the skipped-rows
+         table, so its cells aren't cut off -->
     <UModal
       v-model:open="rejectionOpen"
       :title="
@@ -1833,7 +1896,7 @@ onBeforeUnmount(cancelRecheck);
         `Fix ${rejectionIssues.length === 1 ? 'this' : 'these'} and add the ${rejectedFiles.length > 1 ? 'files' : 'file'} again.`
       "
       :ui="{
-        content: 'sm:max-w-xl',
+        content: rejectionSkipped.length ? 'sm:max-w-3xl' : 'sm:max-w-xl',
         footer: 'justify-end',
         body:
           rejectionIssues.length || sendOffered || sendError ? '' : 'hidden',
@@ -1878,8 +1941,9 @@ onBeforeUnmount(cancelRecheck);
         <!-- Every row was skipped: which rows, and the value that left each out -->
         <template v-if="rejectionSkipped.length">
           <p class="text-muted mt-4 text-sm">
-            Rows with a rejected or withdrawn Decision, deleted rows and
-            talk-only submissions are never imported.
+            The Decision column shows whether the conference accepted each
+            submission. Rows it marks rejected or withdrawn are never imported,
+            and neither are deleted submissions or talks.
             {{
               rejectionSkipped.length >= SKIPPED_ROWS_LISTED
                 ? `The first ${SKIPPED_ROWS_LISTED} rows:`
@@ -1887,27 +1951,7 @@ onBeforeUnmount(cancelRecheck);
             }}
           </p>
 
-          <ul
-            class="divide-default border-default mt-2 max-h-48 divide-y overflow-y-auto rounded-md border text-xs"
-            aria-label="Worksheet rows skipped"
-          >
-            <li
-              v-for="row in rejectionSkipped"
-              :key="row.row"
-              class="flex gap-2 px-2.5 py-1"
-              :title="`Row ${row.row} · ${row.poster} · ${row.why}`"
-            >
-              <span class="text-muted shrink-0 tabular-nums">
-                Row {{ row.row }}
-              </span>
-
-              <span class="min-w-0 flex-1 truncate">{{ row.poster }}</span>
-
-              <span class="text-muted max-w-[45%] shrink-0 truncate">
-                {{ row.why }}
-              </span>
-            </li>
-          </ul>
+          <BulkPosterSkippedRows :rows="rejectionSkipped" class="mt-2" />
         </template>
 
         <!-- A file straight from the platform that still fails is ours to fix. -->
