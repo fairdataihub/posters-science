@@ -6,11 +6,12 @@ This Privacy Policy explains how Posters.science ("we", "our", or "us") collects
 
 We may collect the following types of information when you use Posters.science:
 
-- **Account information:** such as your name, email address, affiliation, and password when you create an account.
-- **Poster submissions:** metadata and poster files you upload when submitting a poster, including information used to generate a `poster.json` file and to archive your poster on Zenodo.
+- **Account information:** such as your name, email address, affiliation, and password (stored only as a secure hash, so we never see it) when you create an account.
+- **Poster submissions:** metadata and poster files you upload when submitting a poster, including information used to generate a [`poster.json`](https://github.com/fairdataihub/poster-json-schema) file and to archive your poster on Zenodo.
 - **Profile information:** an optional short biography, and your profile settings, such as whether your profile is public and whether it shows the posters you liked.
 - **Claims and likes:** the auto-indexed poster records you claim as one of the authors, and the posters you like.
 - **Anonymous usage analytics:** aggregated, non-personally-identifiable data about how the platform is used, such as page views and general navigation patterns. We use [Umami](https://umami.is), a privacy-focused analytics tool that does not collect personal information, does not use cookies, and does not track users across sites.
+- **Server logs:** our server records events such as signing in and administrative actions, with the time, the action and your user ID, along with any errors. These logs are kept in Logwatch, a log service run by the FAIR Data Innovations Hub, and are used only to keep the platform working and secure.
 - **Support and feedback:** information you provide if you contact us with questions, feedback, or bug reports (for example via the contact form or GitHub issues).
 
 ## 2. How We Use Your Information
@@ -26,7 +27,7 @@ We use the information we collect for purposes including:
 
 ## 3. Cookies and Analytics
 
-Posters.science uses cookies strictly to keep you logged in and remember your preferences. For usage analytics, we use [Umami](https://umami.is), a privacy-focused, open-source analytics platform. Umami does not collect any personally identifiable information (PII), does not use cookies for tracking, and does not track users across sites or sessions. The analytics data we collect is fully anonymous and used only to understand general usage patterns and improve the platform. We do not sell your personal information.
+Posters.science uses cookies strictly to keep you logged in and remember your preferences. For usage analytics, we use [Umami](https://umami.is), a privacy-focused, open-source analytics platform that we host ourselves at umami.fairdataihub.org. Umami does not collect any personally identifiable information (PII), does not use cookies for tracking, and does not track users across sites or sessions. The analytics data we collect is fully anonymous and used only to understand general usage patterns and improve the platform. We do not sell your personal information.
 
 ## 4. Sharing of Information
 
@@ -34,7 +35,7 @@ We may share information in the following situations:
 
 - **Your public profile:** your profile is private unless you make it public. A public profile can be seen by anyone with the link, and search engines may list it. It shows your name, affiliation, ORCID iD if you add one, short biography, the posters you shared, the poster records you claimed and, if you choose, the posters you liked. It never shows your email address. While your profile is public, others may save or share what it shows, and making it private later does not remove those copies.
 - **Team members:** with members of the FAIR Data Innovations Hub team as needed to operate and improve the platform.
-- **Service providers:** with trusted third-party vendors that provide infrastructure or related services (for example, cloud hosting) under appropriate agreements.
+- **Service providers:** with trusted third-party vendors that provide infrastructure or related services (for example, cloud hosting, file storage and delivery with Bunny.net, and email with Resend) under appropriate agreements.
 - **Zenodo:** when you submit a poster, your poster file and metadata are archived on Zenodo in accordance with Zenodo's own terms and privacy policy.
 - **Legal or safety reasons:** if we are required to do so by law, regulation, or valid legal process, or if we believe disclosure is necessary to protect the rights, safety, or security of users or our collaborators.
 
@@ -44,9 +45,11 @@ We do not sell or rent your personal information to third parties.
 
 We use technical and organizational measures to help protect information processed through Posters.science, including encrypted connections (HTTPS/TLS) and regularly updated systems. However, no method of transmission or storage is completely secure, and we cannot guarantee absolute security.
 
+**AI metadata extraction:** when you submit a poster, its metadata is read by [poster2json](https://github.com/fairdataihub/poster2json), an open-source AI model built by the FAIR Data Innovations Hub. The model runs on a server operated by the FAIR Data Innovations Hub, and your poster is not sent to any outside AI company or service. The model only reads your poster to produce metadata. It does not learn from or remember your poster, and your poster and its metadata are not used to train any AI model. The temporary copy of your poster made on our server during extraction is deleted as soon as extraction ends. To suggest ORCID iDs and ROR IDs, we search the public ORCID and ROR registries using the author names and affiliations on your poster.
+
 ## 6. Data Retention
 
-We retain information for as long as reasonably necessary to operate the platform, support reporting, and meet legal or institutional requirements. When information is no longer needed, we aim to delete or anonymize it in a reasonable timeframe. If you remove a claim, it no longer appears on your dashboard or profile. If we remove a claim, for example because it was made in error, we keep a record of the removal and the reason in our internal audit log. Note that poster records archived on Zenodo are subject to Zenodo's own retention policies.
+We retain information for as long as reasonably necessary to operate the platform, support reporting, and meet legal or institutional requirements. When information is no longer needed, we aim to delete or anonymize it in a reasonable timeframe. Server logs are kept only as long as needed to operate and secure the platform. Poster files you upload are kept in private storage that only Posters.science can access. If you remove a claim, it no longer appears on your dashboard or profile. If we remove a claim, for example because it was made in error, we keep a record of the removal and the reason in our internal audit log. Note that poster records archived on Zenodo are subject to Zenodo's own retention policies.
 
 ## 7. Your Choices and Rights
 
@@ -63,13 +66,13 @@ To exercise these rights or ask questions about your data, you can contact us us
 
 ## 8. Third-Party Links and Services
 
-Posters.science links to external services including Zenodo and GitHub. This Privacy Policy applies only to Posters.science. We are not responsible for the privacy practices of third-party sites or services.
+Posters.science links to external services including Zenodo, ORCID, ROR and GitHub. This Privacy Policy applies only to Posters.science. We are not responsible for the privacy practices of third-party sites or services.
 
 ## 9. Changes to This Policy
 
 We may update this Privacy Policy from time to time to reflect changes to our practices or legal requirements. When we do, we will update the "Last updated" date below. Your continued use of Posters.science after changes are posted means you accept the updated policy.
 
-_Last updated: March 30, 2026_
+_Last updated: December 17, 2026_
 
 ## 10. Contact Us
 
