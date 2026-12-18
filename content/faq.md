@@ -14,7 +14,7 @@ No. Browsing, sharing and claiming posters are free.
 
 ### Does Posters.science store the poster files?
 
-The poster files themselves live in public repositories such as Zenodo. Posters.science keeps the metadata, a thumbnail image and a link to the archived file, so the repository remains the permanent home of each poster.
+The public copy of each poster lives in a repository such as Zenodo, which is its permanent home. Posters.science shows the metadata, a thumbnail image and a link to the archived file. The file you upload is also kept in private storage that only Posters.science can access, for extraction and publishing, and it is never shown publicly.
 
 ## Finding posters
 

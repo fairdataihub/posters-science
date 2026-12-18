@@ -6,12 +6,12 @@ This Privacy Policy explains how Posters.science ("we", "our", or "us") collects
 
 We may collect the following types of information when you use Posters.science:
 
-- **Account information:** such as your name, email address, affiliation, and password (stored only as a secure hash, so we never see it) when you create an account.
+- **Account information:** such as your name, email address, affiliation, and password (our server checks it when you sign up or sign in, and stores only a secure hash of it, never the password itself) when you create an account.
 - **Poster submissions:** metadata and poster files you upload when submitting a poster, including information used to generate a [`poster.json`](https://github.com/fairdataihub/poster-json-schema) file and to archive your poster on Zenodo.
 - **Profile information:** an optional short biography, and your profile settings, such as whether your profile is public and whether it shows the posters you liked.
 - **Claims and likes:** the auto-indexed poster records you claim as one of the authors, and the posters you like.
 - **Anonymous usage analytics:** aggregated, non-personally-identifiable data about how the platform is used, such as page views and general navigation patterns. We use [Umami](https://umami.is), a privacy-focused analytics tool that does not collect personal information, does not use cookies, and does not track users across sites.
-- **Server logs:** our server records events such as signing in and administrative actions, with the time, the action and your user ID, along with any errors. These logs are kept in Logwatch, a log service run by the FAIR Data Innovations Hub, and are used only to keep the platform working and secure.
+- **Server logs:** our server records events such as signing in and administrative actions, with the time, the action and your user ID, along with any errors. These logs are written to our server's own logs and sent to Logwatch, a log service run by the FAIR Data Innovations Hub, and are used only to keep the platform working and secure.
 - **Support and feedback:** information you provide if you contact us with questions, feedback, or bug reports (for example via the contact form or GitHub issues).
 
 ## 2. How We Use Your Information
@@ -45,7 +45,7 @@ We do not sell or rent your personal information to third parties.
 
 We use technical and organizational measures to help protect information processed through Posters.science, including encrypted connections (HTTPS/TLS) and regularly updated systems. However, no method of transmission or storage is completely secure, and we cannot guarantee absolute security.
 
-**AI metadata extraction:** when you submit a poster, its metadata is read by [poster2json](https://github.com/fairdataihub/poster2json), an open-source AI model built by the FAIR Data Innovations Hub. The model runs on a server operated by the FAIR Data Innovations Hub, and your poster is not sent to any outside AI company or service. The model only reads your poster to produce metadata. It does not learn from or remember your poster, and your poster and its metadata are not used to train any AI model. The temporary copy of your poster made on our server during extraction is deleted as soon as extraction ends. To suggest ORCID iDs and ROR IDs, we search the public ORCID and ROR registries using the author names and affiliations on your poster.
+**AI metadata extraction:** when you submit a poster, its metadata is read by [poster2json](https://github.com/fairdataihub/poster2json), an open-source extraction pipeline built by the FAIR Data Innovations Hub that uses AI models. The pipeline and its models run on a server operated by the FAIR Data Innovations Hub, and your poster is not sent to any outside AI company or service. The models only read your poster to produce metadata. They do not learn from or remember your poster, and your poster and its metadata are not used to train any AI model. The temporary copy of your poster made on our server during extraction is deleted as soon as extraction ends. To suggest ORCID iDs and ROR IDs, we search the public ORCID and ROR registries using the author names and affiliations on your poster.
 
 ## 6. Data Retention
 

@@ -7,6 +7,14 @@ export interface LogContext {
   [key: string]: unknown;
 }
 
+/** The message for a Logwatch reply that was not a success, or null. */
+export function logwatchFailure(response: {
+  ok: boolean;
+  status: number;
+}): string | null {
+  return response.ok ? null : `Logwatch send failed: HTTP ${response.status}`;
+}
+
 interface LogPayload {
   level: LogLevel;
   message: string;
@@ -59,7 +67,13 @@ class Logwatch {
       body: JSON.stringify(payload),
       headers: { "Content-Type": "application/json" },
       method: "POST",
-    }).catch((error) => console.error("Logwatch send failed:", error));
+    })
+      .then((response) => {
+        // An error reply resolves too: report it rather than treating it as delivered.
+        const failure = logwatchFailure(response);
+        if (failure) console.error(failure);
+      })
+      .catch((error) => console.error("Logwatch send failed:", error));
   }
 
   trace(message: unknown): void {
