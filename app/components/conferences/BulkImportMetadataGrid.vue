@@ -1960,7 +1960,8 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
           <p class="text-muted text-sm">
             Check and correct the AI-extracted details for all posters in one
             spreadsheet. Required fields (<span class="text-error">*</span>) can
-            also be fixed in the next step.
+            also be fixed in the next step, but it's usually quicker here, for
+            all posters at once.
           </p>
         </div>
       </div>
@@ -2470,7 +2471,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
         <p class="text-muted text-sm">
           {{
             unreviewedAllSheets
-              ? "You haven't checked the AI-extracted details yet."
+              ? "You haven't checked the AI-extracted details yet. It's usually quicker to review and fix them here, for all posters at once, than one poster at a time in the next step."
               : `You haven't opened ${unreviewedSheetsLabel} yet.`
           }}
         </p>
