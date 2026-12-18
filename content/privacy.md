@@ -13,7 +13,7 @@ We may collect the following types of information when you use Posters.science:
 - **Claims and likes:** the auto-indexed poster records you claim as one of the authors, the posters you like, and the suggested posters you mark as not yours or choose to hide.
 - **Collections:** the collections you make, their names, descriptions and conferences, the posters in them, and the organization pages you show them on.
 - **Anonymous usage analytics:** aggregated, non-personally-identifiable data about how the platform is used, such as page views and general navigation patterns. We use [Umami](https://umami.is), a privacy-focused analytics tool that does not collect personal information, does not use cookies, and does not track users across sites.
-- **Server logs:** our server records events such as signing in, linking ORCID and administrative actions, with the time, the action and your user ID, along with any errors. These logs are written to our server's own logs and sent to Logwatch, a log service run by the FAIR Data Innovations Hub, and are used only to keep the platform working and secure.
+- **Server logs:** our server records events such as signing in, linking ORCID and administrative actions, with the time, the action and your user ID (and, when you link ORCID, your ORCID iD), along with any errors. It also records the address of each request, with sign-in codes and tokens removed. These logs are written to our server's own logs and sent to Logwatch, a log service run by the FAIR Data Innovations Hub, and are used only to keep the platform working and secure.
 - **Support and feedback:** information you provide if you contact us with questions, feedback, or bug reports (for example via the contact form or GitHub issues).
 
 ## 2. How We Use Your Information
@@ -39,7 +39,7 @@ We may share information in the following situations:
 - **Your public collections:** a collection is private unless you make it public. A public collection can be seen by anyone with the link and shows its name, description, conference, posters and your name as its owner. It can also appear on Discover, your public profile and organization pages you choose. Your email address is never shown.
 - **Team members:** with members of the FAIR Data Innovations Hub team as needed to operate and improve the platform.
 - **Service providers:** with trusted third-party vendors that provide infrastructure or related services (for example, cloud hosting, file storage and delivery with Bunny.net, and email with Resend) under appropriate agreements.
-- **Zenodo:** when you submit a poster, your poster file and metadata are archived on Zenodo in accordance with Zenodo's own terms and privacy policy.
+- **Zenodo or Figshare:** when you publish a poster, your poster file and metadata are archived on the repository you choose, in accordance with its own terms and privacy policy.
 - **Legal or safety reasons:** if we are required to do so by law, regulation, or valid legal process, or if we believe disclosure is necessary to protect the rights, safety, or security of users or our collaborators.
 
 We do not sell or rent your personal information to third parties.

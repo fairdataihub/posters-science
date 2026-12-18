@@ -81,8 +81,8 @@ If you submit a poster to the Platform, you agree that:
 - You have the right to archive the poster on Zenodo and to make the associated metadata publicly available;
 - The poster and its metadata do not violate any third-party intellectual property rights, confidentiality obligations, or applicable laws;
 - You will provide accurate and complete metadata to support responsible discovery and reuse;
-- You understand that your poster will be processed through an AI-based pipeline (see [poster2json](https://github.com/fairdataihub/poster2json)), be archived on Zenodo, and that a `poster.json` file conforming to the [Posters.science schema](https://github.com/fairdataihub/poster-json-schema) will be generated and made publicly available. Note that the AI pipeline is run on a local machine at the FAIR Data Innovations Hub. Additionally, the temporary copy of your poster made during extraction is deleted as soon as extraction ends, and no information from your poster will be used to train AI; and
-- If you submit posters on behalf of others, for example as a conference organizer, you confirm that their authors have agreed to their posters and metadata being processed, archived on Zenodo, and made publicly available.
+- You understand that your poster will be processed through an AI-based pipeline (see [poster2json](https://github.com/fairdataihub/poster2json)), be archived on Zenodo or Figshare (unless you choose to download it instead), and that a `poster.json` file conforming to the [Posters.science schema](https://github.com/fairdataihub/poster-json-schema) will be generated and made publicly available. Note that the AI pipeline is run on a local machine at the FAIR Data Innovations Hub. Additionally, the temporary copy of your poster made during extraction is deleted as soon as extraction ends, and no information from your poster will be used to train AI; and
+- If you submit posters on behalf of others, for example as a conference organizer, you confirm that their authors have agreed to their posters and metadata being processed, archived in a public repository, and made publicly available.
 
 ## 6. Acceptable Use
 
@@ -133,7 +133,7 @@ You agree to indemnify, defend, and hold harmless the operators of Posters.scien
 
 ## 13. Third-Party Services
 
-The Platform links to and integrates with third-party services, including Zenodo for poster archiving, ORCID for signing in and confirming ORCID iDs, the ORCID and ROR registries for looking up author and organization identifiers, Bunny.net for file storage and delivery, and Resend for sending emails. We do not control and are not responsible for the content, policies, or practices of any third-party services. Your use of such services is subject to their own terms and policies.
+The Platform links to and integrates with third-party services, including Zenodo and Figshare for poster archiving, ORCID for signing in and confirming ORCID iDs, the ORCID and ROR registries for looking up author and organization identifiers, Bunny.net for file storage and delivery, and Resend for sending emails. We do not control and are not responsible for the content, policies, or practices of any third-party services. Your use of such services is subject to their own terms and policies.
 
 ## 14. Changes to These Terms
 
