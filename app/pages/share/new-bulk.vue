@@ -90,22 +90,20 @@ watch(
   { immediate: true },
 );
 
-const ogImage = `https://kalai.fairdataihub.org/api/generate?title=${encodeURIComponent("Share Posters in bulk - Posters.science")}&description=${encodeURIComponent("Import multiple posters with license metadata")}&app=posters-science&org=fairdataihub`;
+const ogImage = `https://kalai.fairdataihub.org/api/generate?title=${encodeURIComponent("Share a conference's posters - Posters.science")}&description=${encodeURIComponent("Share a batch of conference posters")}&app=posters-science&org=fairdataihub`;
 
 useSeoMeta({
-  title: "Share Posters in bulk",
-  description:
-    "Import multiple poster files with license metadata on Posters.science.",
-  ogTitle: "Share Posters in bulk - Posters.science",
-  ogDescription:
-    "Import multiple poster files with license metadata on Posters.science.",
+  title: "Share a conference's posters",
+  description: "Share a batch of conference posters on Posters.science.",
+  ogTitle: "Share a conference's posters - Posters.science",
+  ogDescription: "Share a batch of conference posters on Posters.science.",
   ogImage,
 });
 </script>
 
 <template>
   <DashboardPage
-    title="Share Posters in bulk"
+    title="Share a conference's posters"
     :breadcrumb="[{ label: 'Share Posters', to: '/share' }]"
   >
     <div class="mx-auto w-full max-w-screen-xl">
@@ -130,7 +128,7 @@ useSeoMeta({
           class="text-primary size-10 animate-spin"
         />
 
-        <p class="text-muted text-sm">Loading bulk import…</p>
+        <p class="text-muted text-sm">Loading batch…</p>
       </div>
     </div>
   </DashboardPage>

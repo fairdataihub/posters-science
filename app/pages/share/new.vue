@@ -11,12 +11,12 @@ definePageMeta({
   appShell: true,
 });
 
-const ogImage = `https://kalai.fairdataihub.org/api/generate?title=${encodeURIComponent("Share a Poster - Posters.science")}&description=${encodeURIComponent("Upload and share your scientific poster with the community")}&app=posters-science&org=fairdataihub`;
+const ogImage = `https://kalai.fairdataihub.org/api/generate?title=${encodeURIComponent("Share a poster - Posters.science")}&description=${encodeURIComponent("Upload and share your scientific poster with the community")}&app=posters-science&org=fairdataihub`;
 
 useSeoMeta({
-  title: "Share a Poster",
+  title: "Share a poster",
   description: "Upload and share your poster with the community",
-  ogTitle: "Share a Poster - Posters.science",
+  ogTitle: "Share a poster - Posters.science",
   ogDescription: "Upload and share your scientific poster with the community.",
   ogImage,
 });
@@ -101,7 +101,7 @@ const downloadPosterJson = async (posterId: number): Promise<void> => {
   } catch (err) {
     console.error("[downloadPosterJson]", err);
     toast.add({
-      title: "Download Failed",
+      title: "Download failed",
       description:
         "Could not download poster.json. Opening the editor instead.",
       color: "error",
@@ -264,7 +264,7 @@ onUnmounted(() => {
 
 <template>
   <DashboardPage
-    title="Upload Poster"
+    title="Upload poster"
     :breadcrumb="[{ label: 'Share Posters', to: '/share' }]"
     description="Upload the PDF or image file of your poster."
   >
@@ -273,8 +273,6 @@ onUnmounted(() => {
         <UCard>
           <div class="space-y-6">
             <MaintenanceNotice maintenance-key="extraction" />
-
-            <ExtractionAccuracyNotice />
 
             <UiFileUpload
               :accept="POSTER_FILE_ACCEPT"
@@ -293,7 +291,7 @@ onUnmounted(() => {
                 :max="[
                   'Waiting...',
                   'Uploading...',
-                  'Processing (this may take a few minutes)...',
+                  'Extracting details...',
                   'Generating thumbnail...',
                   'Please wait while we redirect you to your poster...',
                 ]"
@@ -304,9 +302,9 @@ onUnmounted(() => {
                       [
                         "Waiting...",
                         "Uploading...",
-                        "Processing (this may take a few minutes)...",
+                        "Extracting details...",
                         "Generating thumbnail...",
-                        "Processing Complete!",
+                        "Done",
                       ][status]
                     }}</span>
                   </div>
@@ -314,8 +312,7 @@ onUnmounted(() => {
               </UProgress>
 
               <p v-if="status === 2" class="text-muted text-sm">
-                Extracting metadata from your poster. This can take 1-5 minutes
-                depending on the file size.
+                This can take 1–5 minutes.
               </p>
             </div>
 
@@ -324,7 +321,7 @@ onUnmounted(() => {
               v-if="error"
               color="error"
               variant="soft"
-              title="Upload Error"
+              title="Upload failed"
               :description="error"
             />
 

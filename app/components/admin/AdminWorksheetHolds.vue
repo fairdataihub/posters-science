@@ -56,7 +56,7 @@ const KINDS: Record<
     label: "Poster data review",
     color: "warning",
     icon: "i-lucide-message-circle-question",
-    todo: "Review what they said is missing, fix their draft, then release. Batch waits on Review Posters (step 5) with its poster data locked.",
+    todo: "Review what they said is missing, fix their draft, then release. Batch waits on Edit in bulk (step 5) with its poster data locked.",
   },
 };
 
@@ -343,7 +343,7 @@ async function confirmRelease() {
         !releaseTarget
           ? ''
           : releaseTarget.kind === 'data_review'
-            ? `${releaseTarget.name}'s poster data unlocks, and it can continue past Review Posters. The app doesn't email the organizer.`
+            ? `${releaseTarget.name}'s poster data unlocks, and it can continue past Edit in bulk. The app doesn't email the organizer.`
             : `${releaseTarget.name} can leave the first step again, and its worksheet can be added again. The app doesn't email the organizer.`
       "
     >

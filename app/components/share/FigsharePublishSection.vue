@@ -203,7 +203,7 @@ async function publish() {
       >
       is a repository where researchers share posters, figures, datasets and
       other outputs. Your poster is published on your own Figshare account with
-      a DOI, as an item of type Poster.
+      a DOI.
     </p>
 
     <UiSpinner v-if="statusPending && !status" class="py-8" />

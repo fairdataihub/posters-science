@@ -75,12 +75,12 @@ if (!posterRouteIdValid) {
   });
 }
 
-const ogImage = `https://kalai.fairdataihub.org/api/generate?title=${encodeURIComponent("Edit Poster Metadata - Posters.science")}&description=${encodeURIComponent("Review and edit the metadata for your poster submission")}&app=posters-science&org=fairdataihub`;
+const ogImage = `https://kalai.fairdataihub.org/api/generate?title=${encodeURIComponent("Edit poster details - Posters.science")}&description=${encodeURIComponent("Review and edit the metadata for your poster submission")}&app=posters-science&org=fairdataihub`;
 
 useSeoMeta({
-  title: "Edit Poster Metadata",
+  title: "Edit poster details",
   description: "Review and edit the metadata for your poster submission.",
-  ogTitle: "Edit Poster Metadata - Posters.science",
+  ogTitle: "Edit poster details - Posters.science",
   ogDescription: "Review and edit the metadata for your poster submission.",
   ogImage,
 });
@@ -640,7 +640,7 @@ async function saveDraft() {
     });
 
     toast.add({
-      title: "Changes Saved",
+      title: "Changes saved",
       description: "Your progress has been saved.",
       color: "success",
     });
@@ -760,7 +760,7 @@ async function onSubmit(event: FormSubmitEvent<StrictFormSchema>) {
     }
 
     toast.add({
-      title: "Changes Saved",
+      title: "Changes saved",
       description: "Your progress has been saved.",
       color: "success",
     });
@@ -810,7 +810,7 @@ async function onError(event: {
   }
 
   toast.add({
-    title: "Validation Error",
+    title: "Some fields need fixing",
     description:
       errorCount === 1
         ? firstError?.message || "Please fix the highlighted field."
@@ -1095,19 +1095,19 @@ const moveCreator = (index: number, direction: "up" | "down") => {
   <DashboardPage
     :breadcrumb="
       bulkImportReturnTo
-        ? [{ label: 'Share Posters in bulk', to: bulkImportReturnTo }]
+        ? [{ label: 'Batch', to: bulkImportReturnTo }]
         : isVersionedPoster
           ? []
-          : [{ label: 'Upload Poster', to: '/share/new' }]
+          : [{ label: 'Upload poster', to: '/share/new' }]
     "
     :description="
       isVersionedPoster
         ? 'You are reviewing metadata for a new version of this poster.'
-        : 'Review and edit the metadata we extracted for your poster submission.'
+        : 'Check and correct the details AI extracted from your poster.'
     "
   >
     <template #title>
-      <span class="truncate">Review Metadata</span>
+      <span class="truncate">Review details</span>
 
       <UBadge
         v-if="isVersionedPoster"
@@ -1121,12 +1121,8 @@ const moveCreator = (index: number, direction: "up" | "down") => {
     </template>
 
     <div class="mx-auto flex w-full max-w-screen-xl flex-col gap-6">
-      <p class="text-muted text-sm">
-        {{
-          isVersionedPoster
-            ? "The published version remains unchanged until you publish these changes."
-            : "This metadata will be included in a poster.json file that will be shared along with your poster to make it more reusable and machine actionable. The metadata will also be registered in the Posters.science database to make your poster discoverable."
-        }}
+      <p v-if="isVersionedPoster" class="text-muted text-sm">
+        The published version remains unchanged until you publish these changes.
       </p>
 
       <!-- state holds a draft: the conference year may be blank until validated -->
@@ -1167,7 +1163,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     <h2
                       class="text-xl font-semibold text-gray-900 dark:text-white"
                     >
-                      Mandatory Information
+                      Required information
                     </h2>
 
                     <UBadge
@@ -1245,7 +1241,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                       class="mt-2 w-full"
                       color="success"
                       variant="outline"
-                      label="Add Keyword"
+                      label="Add keyword"
                       icon="i-lucide-plus"
                       @click="addSubjectAndFocus"
                     />
@@ -1257,7 +1253,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                       class="w-full"
                       color="success"
                       variant="outline"
-                      label="Add Keyword"
+                      label="Add keyword"
                       icon="i-lucide-plus"
                       @click="state.subjects.push('')"
                     />
@@ -1322,7 +1318,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     <template v-if="creator.nameType !== 'Organizational'">
                       <UFormField
                         :name="`creators.${cIndex}.givenName`"
-                        label="Given Name"
+                        label="Given name"
                         required
                         class="flex-1"
                       >
@@ -1334,7 +1330,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
 
                       <UFormField
                         :name="`creators.${cIndex}.familyName`"
-                        label="Family Name"
+                        label="Family name"
                         required
                         class="flex-1"
                       >
@@ -1348,7 +1344,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     <template v-else>
                       <UFormField
                         :name="`creators.${cIndex}.givenName`"
-                        label="Organization Name"
+                        label="Organization name"
                         required
                         class="flex-1"
                       >
@@ -1554,7 +1550,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                       class="w-full"
                       color="success"
                       variant="outline"
-                      label="Add Affiliation"
+                      label="Add affiliation"
                       icon="i-lucide-plus"
                       @click="
                         state.creators[cIndex]?.affiliation?.push({
@@ -1731,7 +1727,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                   variant="outline"
                   color="primary"
                   class="w-full"
-                  label="Add Creator"
+                  label="Add creator"
                   @click="
                     state.creators.push({
                       givenName: '',
@@ -1809,7 +1805,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
 
                   <UFormField
                     name="conference.conferenceUri"
-                    label="Conference Website"
+                    label="Conference website"
                   >
                     <UInput
                       v-model="state.conference.conferenceUri"
@@ -1886,7 +1882,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     <h2
                       class="text-xl font-semibold text-gray-900 dark:text-white"
                     >
-                      Additional Information
+                      Additional information
                     </h2>
 
                     <UBadge
@@ -1920,7 +1916,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
           >
             <div class="space-y-6 px-6 py-6">
               <CardCollapsibleContent
-                title="Poster Abstract"
+                title="Poster abstract"
                 :collapse="false"
                 description="Provide here your poster abstract exactly as submitted to the conference."
               >
@@ -1939,7 +1935,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                 description="Language, domain, and version details for this poster"
               >
                 <div class="space-y-4">
-                  <UFormField label="Primary Language" name="language">
+                  <UFormField label="Primary language" name="language">
                     <USelect
                       v-model="state.language"
                       :items="ISO_LANGUAGE_OPTIONS"
@@ -2030,7 +2026,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     variant="outline"
                     color="primary"
                     class="w-full"
-                    label="Add Identifier"
+                    label="Add identifier"
                     @click="
                       state.identifiers.push({
                         identifier: '',
@@ -2042,7 +2038,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
               </CardCollapsibleContent>
 
               <CardCollapsibleContent
-                title="Related Resources"
+                title="Related resources"
                 :collapse="false"
                 description="Links to related publications, datasets, or supplementary materials"
               >
@@ -2124,7 +2120,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
 
                     <UFormField
                       :name="`relatedIdentifiers.${iIndex}.relationType`"
-                      label="Relation Type"
+                      label="Relation type"
                       description="A=Your poster, B=The resource"
                       required
                     >
@@ -2142,7 +2138,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                         relatedIdentifier.relationTypeInformation
                       "
                       :name="`relatedIdentifiers.${iIndex}.relationTypeInformation`"
-                      label="Relation Description"
+                      label="Relation description"
                       description="Explain the relationship. Recommended when the relation type is Other, which says nothing on its own."
                     >
                       <UInput
@@ -2154,7 +2150,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
 
                     <UFormField
                       :name="`relatedIdentifiers.${iIndex}.resourceTypeGeneral`"
-                      label="Resource Type"
+                      label="Resource type"
                       description="The general type of the related resource"
                     >
                       <USelect
@@ -2171,7 +2167,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     variant="outline"
                     color="primary"
                     class="w-full"
-                    label="Add Related  Identifier"
+                    label="Add related identifier"
                     @click="
                       state.relatedIdentifiers.push({
                         relatedIdentifier: '',
@@ -2199,7 +2195,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     <div class="flex items-start justify-between gap-3">
                       <UFormField
                         :name="`fundingReferences.${fIndex}.funderName`"
-                        label="Funder Name"
+                        label="Funder name"
                         required
                         class="flex-1"
                       >
@@ -2222,7 +2218,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     <div class="grid items-start gap-3 md:grid-cols-2">
                       <UFormField
                         :name="`fundingReferences.${fIndex}.funderIdentifierType`"
-                        label="Identifier Type"
+                        label="Identifier type"
                       >
                         <div class="flex items-center gap-1">
                           <USelect
@@ -2255,7 +2251,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                       <div class="flex gap-2">
                         <UFormField
                           :name="`fundingReferences.${fIndex}.funderIdentifier`"
-                          label="Funder Identifier"
+                          label="Funder identifier"
                           class="w-full"
                         >
                           <div class="relative">
@@ -2340,7 +2336,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     <div class="grid gap-3 md:grid-cols-3">
                       <UFormField
                         :name="`fundingReferences.${fIndex}.awardNumber`"
-                        label="Award Number"
+                        label="Award number"
                       >
                         <UInput
                           v-model="funder.awardNumber"
@@ -2350,7 +2346,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
 
                       <UFormField
                         :name="`fundingReferences.${fIndex}.awardTitle`"
-                        label="Award Title"
+                        label="Award title"
                       >
                         <UInput
                           v-model="funder.awardTitle"
@@ -2379,7 +2375,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     variant="outline"
                     color="primary"
                     class="w-full"
-                    label="Add Funding Reference"
+                    label="Add funding reference"
                     @click="
                       state.fundingReferences.push({
                         funderName: '',
@@ -2427,7 +2423,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     <h2
                       class="text-xl font-semibold text-gray-900 dark:text-white"
                     >
-                      Poster Content
+                      Poster content
                     </h2>
 
                     <UBadge
@@ -2458,7 +2454,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
           >
             <div class="space-y-6 px-6 py-6">
               <CardCollapsibleContent
-                title="Poster Content"
+                title="Poster content"
                 :collapse="false"
                 description="This is content we extracted directly from your poster."
               >
@@ -2471,7 +2467,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                   >
                     <UFormField
                       :name="`posterContent.sections.${sIndex}.sectionTitle`"
-                      label="Section Title"
+                      label="Section title"
                       class="flex-1"
                     >
                       <UInput
@@ -2482,7 +2478,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
 
                     <UFormField
                       :name="`posterContent.sections.${sIndex}.sectionContent`"
-                      label="Section Content"
+                      label="Section content"
                       class="flex-1"
                     >
                       <!-- TODO: Add a rich text editor here. -->
@@ -2514,7 +2510,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     variant="outline"
                     color="primary"
                     class="w-full"
-                    label="Add Section"
+                    label="Add section"
                     @click="
                       state.posterContent?.sections?.push({
                         sectionTitle: '',
@@ -2526,7 +2522,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
               </CardCollapsibleContent>
 
               <CardCollapsibleContent
-                title="Table Captions"
+                title="Table captions"
                 :collapse="false"
                 description="These are the table captions that are associated with the poster."
               >
@@ -2538,7 +2534,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                   >
                     <UFormField
                       :name="`tableCaptions.${cIndex}.id`"
-                      label="Table Identifier"
+                      label="Table identifier"
                       class="flex-1"
                     >
                       <UInput
@@ -2549,7 +2545,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
 
                     <UFormField
                       :name="`tableCaptions.${cIndex}.caption`"
-                      label="Table Caption"
+                      label="Table caption"
                       class="flex-1"
                     >
                       <UInput
@@ -2577,7 +2573,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     variant="outline"
                     color="primary"
                     class="w-full"
-                    label="Add Caption"
+                    label="Add caption"
                     @click="
                       state.tableCaptions?.push({
                         id: '',
@@ -2589,7 +2585,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
               </CardCollapsibleContent>
 
               <CardCollapsibleContent
-                title="Image Captions"
+                title="Image captions"
                 :collapse="false"
                 description="These are the image captions that are associated with the poster."
               >
@@ -2601,7 +2597,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                   >
                     <UFormField
                       :name="`imageCaptions.${cIndex}.id`"
-                      label="Image Identifier"
+                      label="Image identifier"
                       class="flex-1"
                     >
                       <UInput
@@ -2612,7 +2608,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
 
                     <UFormField
                       :name="`imageCaptions.${cIndex}.caption`"
-                      label="Image Caption"
+                      label="Image caption"
                       class="flex-1"
                     >
                       <UInput
@@ -2640,7 +2636,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
                     variant="outline"
                     color="primary"
                     class="w-full"
-                    label="Add Image Caption"
+                    label="Add image caption"
                     @click="
                       state.imageCaptions?.push({
                         id: '',
@@ -2660,7 +2656,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
             color="neutral"
             variant="ghost"
             icon="i-lucide-arrow-left"
-            label="Back to bulk import"
+            label="Back to batch"
             :to="bulkImportReturnTo"
             class="w-full sm:w-auto"
           />
@@ -2679,7 +2675,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
               class="w-full"
               variant="outline"
               icon="i-lucide-save"
-              label="Save Changes"
+              label="Save changes"
               type="button"
               size="lg"
               @click="saveDraft"
@@ -2689,7 +2685,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
           <UTooltip
             :text="
               bulkImportReturnTo
-                ? 'Save and return to the bulk import review step'
+                ? 'Save and return to Check each poster'
                 : 'Save your changes and proceed to the publishing step'
             "
             class="min-w-0 flex-1"
@@ -2707,8 +2703,8 @@ const moveCreator = (index: number, direction: "up" | "down") => {
               :trailing="!bulkImportReturnTo"
               :label="
                 bulkImportReturnTo
-                  ? 'Save and return to bulk import'
-                  : 'Save Changes and Continue'
+                  ? 'Save and return to batch'
+                  : 'Save and continue'
               "
               type="submit"
               size="lg"
@@ -2721,50 +2717,20 @@ const moveCreator = (index: number, direction: "up" | "down") => {
         v-model:open="showSectionModal"
         :title="
           pendingUnopened.length > 1
-            ? 'Sections Not Reviewed'
-            : pendingUnopened[0] === 'posterContent'
-              ? 'AI-Extracted Content Not Reviewed'
-              : 'Additional Information Not Reviewed'
+            ? 'Skip these sections?'
+            : 'Skip this section?'
         "
       >
         <template #body>
-          <div class="space-y-4">
-            <UAlert
-              color="warning"
-              variant="subtle"
-              :title="
-                pendingUnopened.length > 1
-                  ? `You haven't opened the Additional Information or Poster Content sections`
-                  : pendingUnopened[0] === 'posterContent'
-                    ? `You haven't opened the Poster Content section`
-                    : `You haven't opened the Additional Information section`
-              "
-              :description="
-                pendingUnopened.length > 1
-                  ? 'These sections contain optional metadata and AI-extracted content from your poster. Reviewing them helps ensure accuracy and makes your poster more FAIR.'
-                  : pendingUnopened[0] === 'posterContent'
-                    ? 'The last section contains text, table captions, and image captions extracted from your poster by AI. Reviewing this content helps ensure accuracy before publishing.'
-                    : 'This section contains optional metadata like abstract, language, domain, and funding information. Providing more detail makes your poster more FAIR.'
-              "
-            />
-
-            <p class="text-sm text-gray-600 dark:text-gray-400">
-              <template v-if="pendingUnopened.length > 1">
-                We recommend expanding both sections and reviewing the content
-                before continuing.
-              </template>
-
-              <template v-else-if="pendingUnopened[0] === 'posterContent'">
-                We recommend expanding the Poster Content section and checking
-                the extracted content before continuing.
-              </template>
-
-              <template v-else>
-                We recommend expanding the Additional Information section and
-                reviewing the fields before continuing.
-              </template>
-            </p>
-          </div>
+          <p class="text-muted text-sm">
+            {{
+              pendingUnopened.length > 1
+                ? "You haven't opened Additional information or Poster content yet."
+                : pendingUnopened[0] === "posterContent"
+                  ? "You haven't checked the AI-extracted poster content yet."
+                  : "You haven't opened Additional information yet."
+            }}
+          </p>
         </template>
 
         <template #footer>
@@ -2775,17 +2741,11 @@ const moveCreator = (index: number, direction: "up" | "down") => {
               @click="reviewSections"
             >
               {{
-                pendingUnopened.length > 1
-                  ? "Review Sections"
-                  : pendingUnopened[0] === "posterContent"
-                    ? "Review Content"
-                    : "Review Section"
+                pendingUnopened.length > 1 ? "Open sections" : "Open section"
               }}
             </UButton>
 
-            <UButton color="primary" @click="continueAnyway">
-              Continue Anyway
-            </UButton>
+            <UButton color="primary" @click="continueAnyway">Skip</UButton>
           </div>
         </template>
       </UModal>

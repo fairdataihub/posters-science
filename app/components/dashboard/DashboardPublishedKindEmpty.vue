@@ -53,9 +53,9 @@ const content = computed(() => {
     case "bulk":
       return {
         icon: "i-lucide-library-big",
-        title: "No bulk uploads yet",
+        title: "No batches yet",
         description:
-          "Share a conference's posters together with a Conference Organizer Submission on Share Posters, and they will appear here.",
+          "Share a conference's posters from Share Posters, and they will appear here.",
         actions: [{ label: "Share Posters", to: "/share" }],
       };
     // Multiple versions

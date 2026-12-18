@@ -81,7 +81,7 @@ async function send() {
   <UModal
     v-model:open="open"
     title="Contact us about your poster data"
-    description="Tell us what's missing or wrong, such as details from your worksheet that didn't come through. We'll review your posters and email you within 7 days."
+    description="Tell us what's missing or wrong, such as details from your spreadsheet that didn't come through. We'll review your posters and email you within 7 days."
     class="max-w-lg"
     :dismissible="!sending"
   >
@@ -94,7 +94,7 @@ async function send() {
             :maxrows="12"
             :maxlength="MAX_MESSAGE_LENGTH"
             autoresize
-            placeholder="e.g. The author affiliations from our worksheet are missing on every poster."
+            placeholder="e.g. The author affiliations from our spreadsheet are missing on every poster."
             class="w-full"
           />
         </UFormField>
@@ -107,7 +107,7 @@ async function send() {
 
         <SubmissionHoldNotice
           v-model:acknowledged="holdAcknowledged"
-          description="Sending this locks your poster data until we've looked into it and emailed you, within 7 days: you can't edit it or continue past Review Posters until then."
+          description="Sending this locks your poster data until we've looked into it and emailed you, within 7 days: you can't edit it or continue past Edit in bulk until then."
         />
       </form>
     </template>

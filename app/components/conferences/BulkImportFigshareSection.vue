@@ -261,9 +261,8 @@ async function publishAll() {
       >
       is a repository where researchers share posters, figures, datasets and
       other outputs. Each poster in this batch is published on your own Figshare
-      account as its own item of type Poster, with a DOI. The whole batch uses
-      one license and one set of categories. Posters are processed one at a
-      time.
+      account with its own DOI. The whole batch uses one license and one set of
+      categories. Posters are processed one at a time.
     </p>
 
     <UiSpinner v-if="statusPending && !status" class="py-8" />

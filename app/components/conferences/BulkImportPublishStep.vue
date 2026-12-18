@@ -302,7 +302,7 @@ async function downloadRow(row: PublishRow) {
 
 async function downloadBulkZip() {
   if (!props.bulkJobId) {
-    throw new Error("Bulk import job is not available.");
+    throw new Error("This batch is not available.");
   }
 
   const response = await fetch(
@@ -561,7 +561,7 @@ async function releaseEmbargoEarly() {
         title: "Files released on Zenodo",
         description:
           result.failed > 0
-            ? `${result.released} poster(s) are now unrestricted. ${result.failed} could not be updated. Try again or wait for the embargo date.`
+            ? `${result.released} posters are now unrestricted. ${result.failed} could not be updated. Try again or wait for the embargo date.`
             : "Downloads are now public for every poster in this batch.",
         color: result.failed > 0 ? "warning" : "success",
       });
@@ -987,8 +987,7 @@ watch(
       v-if="completedItems.length === 0"
       class="text-muted rounded-lg border border-dashed px-4 py-8 text-center text-sm"
     >
-      No completed extractions yet. Finish extraction and Review Posters before
-      submitting to a repository.
+      No posters are ready yet. Finish extraction first.
     </div>
 
     <template v-else>
@@ -1002,16 +1001,11 @@ watch(
         variant="soft"
         icon="i-lucide-triangle-alert"
         title="Batch license missing"
-        description="Return to the license step and set a license. It will be applied when publishing each poster."
+        description="Choose a license on the License step first."
       />
 
       <div class="border-default rounded-xl border p-6">
-        <h3 class="mb-2 text-lg font-semibold">Select a Repository</h3>
-
-        <p class="text-muted mb-6 text-sm">
-          Choose where you would like to archive your posters. Click one of the
-          following options:
-        </p>
+        <h3 class="mb-4 text-lg font-semibold">Repository</h3>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <UButton
@@ -1038,7 +1032,7 @@ watch(
             }}</span>
 
             <UBadge v-if="repo.unavailable" color="warning" variant="subtle">
-              Temporarily Unavailable
+              Temporarily unavailable
             </UBadge>
 
             <FigshareDraftsBadge
@@ -1046,7 +1040,7 @@ watch(
             />
 
             <UBadge v-else-if="!repo.enabled" color="neutral" variant="subtle">
-              Coming Soon
+              Coming soon
             </UBadge>
           </UButton>
         </div>
@@ -1058,10 +1052,10 @@ watch(
       >
         <div class="mb-4 flex items-center gap-2">
           <UIcon name="i-simple-icons-zenodo" class="size-6" />
-          <h3 class="text-lg font-semibold">Archive to Zenodo</h3>
+          <h3 class="text-lg font-semibold">Publish to Zenodo</h3>
         </div>
 
-        <p v-if="showZenodoPublishControls" class="mb-5 text-sm">
+        <p v-if="showZenodoPublishControls" class="text-muted mb-6 text-sm">
           <ULink
             v-if="zenodo.zenodoSiteUrl.value"
             :to="zenodo.zenodoSiteUrl.value"
@@ -1070,114 +1064,118 @@ watch(
             >Zenodo</ULink
           >
           <template v-else>Zenodo</template>
-          is a free general-purpose repository. Each poster in this batch is
-          published as its own record using your batch license ({{
-            licenseForPublish || "not set"
-          }}). Posters are processed one at a time.
+          is an open repository run by CERN where researchers share posters,
+          papers, datasets and software. Each poster gets its own record and
+          DOI, under the {{ licenseForPublish || "batch" }} license.
         </p>
 
-        <ZenodoAccountStatus
-          v-if="showZenodoAccountCard"
-          class="mb-5"
-          :account="zenodo.zenodoAccount.value"
-          :disconnecting="zenodo.zenodoDisconnecting.value"
-          @disconnect="zenodo.handleZenodoDisconnect"
-        />
+        <section v-if="showZenodoConnectPanel" class="space-y-4">
+          <h4 class="text-base font-semibold">
+            {{ zenodo.zenodoTokenExists.value ? "Zenodo account" : "Log in" }}
+          </h4>
 
-        <UFormField
-          v-if="zenodoEmbargoLoaded && showZenodoPublishControls"
-          class="mb-5"
-          label="Put the poster files under a Zenodo embargo?"
-          required
-          description="If yes, each poster's record is published right away, but its files can't be downloaded until the embargo ends (up to 30 days). This is helpful if you want to review your posters on Zenodo before making them available for downloads to others. You can lift the embargo early from this page at any time."
-        >
-          <div class="space-y-3">
-            <URadioGroup
-              v-model="reviewEmbargoChoice"
-              :items="reviewEmbargoItems"
-              value-key="value"
-              label-key="label"
-              :disabled="zenodoEmbargoLocked"
-              :ui="{ fieldset: 'gap-3', item: 'items-start' }"
-            />
+          <ZenodoAccountStatus
+            v-if="showZenodoAccountCard"
+            :account="zenodo.zenodoAccount.value"
+            :disconnecting="zenodo.zenodoDisconnecting.value"
+            @disconnect="zenodo.handleZenodoDisconnect"
+          />
 
-            <UForm
-              v-if="reviewEmbargoChoice === 'yes'"
-              :schema="reviewEmbargoFormSchema"
-              :state="reviewEmbargoFormState"
-              @submit.prevent
+          <ZenodoConnectPanel :zenodo="zenodo" hide-account-status>
+            <section
+              v-if="zenodoEmbargoLoaded && showZenodoPublishControls"
+              class="border-default mt-6 space-y-4 border-t pt-6"
             >
+              <h4 class="text-base font-semibold">Embargo</h4>
+
               <UFormField
-                label="Embargo length"
-                name="reviewEmbargoDays"
+                label="Put the poster files under embargo?"
                 required
-                :description="`Files stay restricted on Zenodo for this many days after you publish. Choose between ${MIN_BULK_IMPORT_REVIEW_EMBARGO_DAYS} and ${MAX_BULK_IMPORT_REVIEW_EMBARGO_DAYS} days.`"
+                description="Files can't be downloaded until the embargo ends (up to 30 days), but the record and DOI are public right away. Useful if you want to check posters on Zenodo first. You can lift it early."
               >
-                <div class="flex items-center gap-2">
-                  <UInputNumber
-                    v-model="reviewEmbargoDays"
-                    :min="MIN_BULK_IMPORT_REVIEW_EMBARGO_DAYS"
-                    :max="MAX_BULK_IMPORT_REVIEW_EMBARGO_DAYS"
-                    :step="1"
-                    class="w-32"
+                <div class="space-y-3">
+                  <URadioGroup
+                    v-model="reviewEmbargoChoice"
+                    :items="reviewEmbargoItems"
+                    value-key="value"
+                    label-key="label"
                     :disabled="zenodoEmbargoLocked"
+                    :ui="{ fieldset: 'gap-3', item: 'items-start' }"
                   />
 
-                  <span class="text-muted text-sm">
-                    {{ reviewEmbargoDays === 1 ? "day" : "days" }}
-                  </span>
+                  <UForm
+                    v-if="reviewEmbargoChoice === 'yes'"
+                    :schema="reviewEmbargoFormSchema"
+                    :state="reviewEmbargoFormState"
+                    @submit.prevent
+                  >
+                    <UFormField
+                      label="Embargo length"
+                      name="reviewEmbargoDays"
+                      required
+                      :description="`${MIN_BULK_IMPORT_REVIEW_EMBARGO_DAYS} to ${MAX_BULK_IMPORT_REVIEW_EMBARGO_DAYS} days after you publish.`"
+                    >
+                      <div class="flex items-center gap-2">
+                        <UInputNumber
+                          v-model="reviewEmbargoDays"
+                          :min="MIN_BULK_IMPORT_REVIEW_EMBARGO_DAYS"
+                          :max="MAX_BULK_IMPORT_REVIEW_EMBARGO_DAYS"
+                          :step="1"
+                          class="w-32"
+                          :disabled="zenodoEmbargoLocked"
+                        />
+
+                        <span class="text-muted text-sm">
+                          {{ reviewEmbargoDays === 1 ? "day" : "days" }}
+                        </span>
+                      </div>
+                    </UFormField>
+                  </UForm>
+
+                  <p v-if="zenodoEmbargoLocked" class="text-muted text-xs">
+                    Locked once the first poster is published.
+                  </p>
                 </div>
               </UFormField>
-            </UForm>
 
-            <p
-              v-if="zenodoEmbargoLocked"
-              class="text-muted text-xs"
+              <UAlert
+                v-if="zenodoFileEmbargoNotice"
+                color="info"
+                variant="subtle"
+                icon="i-lucide-lock"
+                title="Files will be under embargo"
+                :description="zenodoFileEmbargoNotice"
+              />
+            </section>
+
+            <section
+              v-if="showZenodoPublishControls"
+              class="border-default mt-6 space-y-3 border-t pt-6"
             >
-              Embargo settings are locked after the first poster in this batch
-              is published to Zenodo.
-            </p>
-          </div>
-        </UFormField>
+              <h4 class="text-base font-semibold">Publish</h4>
 
-        <UAlert
-          v-if="zenodoFileEmbargoNotice && showZenodoPublishControls"
-          class="mb-5"
-          color="info"
-          variant="subtle"
-          icon="i-lucide-lock"
-          title="Files will be under embargo"
-          :description="zenodoFileEmbargoNotice"
-        />
+              <UButton
+                color="primary"
+                size="lg"
+                icon="i-lucide-upload-cloud"
+                label="Publish all to Zenodo"
+                :loading="batchPublishing"
+                :disabled="
+                  zenodoPaused ||
+                  !licenseForPublish ||
+                  allPublished ||
+                  !zenodoEmbargoReady
+                "
+                @click="publishAllToZenodo"
+              />
 
-        <ZenodoConnectPanel
-          v-if="showZenodoConnectPanel"
-          :zenodo="zenodo"
-          hide-account-status
-        >
-          <div class="flex flex-wrap items-center gap-3">
-            <UButton
-              color="primary"
-              size="lg"
-              icon="i-lucide-upload-cloud"
-              label="Publish all to Zenodo"
-              :loading="batchPublishing"
-              :disabled="
-                zenodoPaused ||
-                !licenseForPublish ||
-                allPublished ||
-                !zenodoEmbargoReady
-              "
-              @click="publishAllToZenodo"
-            />
-          </div>
-
-          <CompletionEmailNotice
-            v-if="batchPublishing"
-            class="mt-2"
-            what="publishing to Zenodo"
-          />
-        </ZenodoConnectPanel>
+              <CompletionEmailNotice
+                v-if="batchPublishing"
+                what="publishing to Zenodo"
+              />
+            </section>
+          </ZenodoConnectPanel>
+        </section>
 
         <UAlert
           v-if="
@@ -1268,20 +1266,19 @@ watch(
       >
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-download" class="size-6" />
-          <h3 class="text-lg font-semibold">Download Files</h3>
+          <h3 class="text-lg font-semibold">Download files</h3>
         </div>
 
         <UAlert
           color="warning"
           variant="subtle"
           icon="i-lucide-info"
-          title="Heads up: poster.json will be incomplete"
-          description="Each downloaded poster.json may have blank identifier and publisher fields until you publish or update metadata on Posters.science."
+          title="Downloaded metadata won't include a DOI or publisher until you publish."
         />
 
         <UCheckbox
           v-model="batchDownloadAcknowledged"
-          label="I understand that my poster.json files may be incomplete"
+          label="I understand the metadata will be incomplete"
         />
 
         <UButton
@@ -1318,7 +1315,7 @@ watch(
               </td>
               <td class="px-4 py-3">
                 <p v-if="!selectedRepository" class="text-muted text-sm">
-                  Select a repository above
+                  Choose a repository above
                 </p>
 
                 <template v-else-if="selectedRepository === 'download'">
