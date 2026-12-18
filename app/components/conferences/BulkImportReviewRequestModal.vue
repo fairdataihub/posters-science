@@ -107,7 +107,7 @@ async function send() {
 
         <SubmissionHoldNotice
           v-model:acknowledged="holdAcknowledged"
-          description="Sending this locks your poster data until we've looked into it and emailed you, within 7 days: you can't edit it or continue past Review Posters until then."
+          description="Sending this locks your poster data until we've looked into it and emailed you, within 7 days: you can't edit it or continue past Edit in bulk until then."
         />
       </form>
     </template>
