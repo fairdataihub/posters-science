@@ -2,7 +2,7 @@
 
 These Terms of Use (the "Terms") govern your access to and use of Posters.science (the "Platform") and related services. By accessing or using the Platform, you agree to be bound by these Terms. If you do not agree to these Terms, you must not use the Platform.
 
-**Note:** Posters.science is a platform for discovering and sharing scientific posters. The Platform does not host poster files directly - it provides metadata, previews, and links to posters archived in external repositories such as Zenodo. The Platform is designed to support responsible sharing and reuse of scientific posters in accordance with FAIR (Findable, Accessible, Interoperable, Reusable) data principles.
+**Note:** Posters.science is a platform for discovering and sharing scientific posters. The Platform does not publish poster files itself - it provides metadata, previews, and links to posters archived in external repositories such as [Zenodo](https://zenodo.org). Files you upload are kept in private storage that only the Platform can access, for extraction and publishing. The Platform is designed to support responsible sharing and reuse of scientific posters in accordance with FAIR (Findable, Accessible, Interoperable, Reusable) data principles.
 
 ## 1. Definitions
 
@@ -33,7 +33,7 @@ Posters.science is designed to make scientific posters more findable, accessible
 
 - Enables researchers to submit posters by uploading a PDF or image, reviewing AI-extracted metadata, and archiving the poster on Zenodo;
 - Automatically discovers and indexes poster records from external repositories using [PosterSentry](https://huggingface.co/fairdataihub/poster-sentry), an AI-powered verification model;
-- Generates a standardized `poster.json` file for each poster record, making posters machine-actionable and FAIR-compliant;
+- Generates a standardized [`poster.json`](https://github.com/fairdataihub/poster-json-schema) file for each poster record, making posters machine-actionable and FAIR-compliant;
 - Allows authors to claim Auto-Indexed Poster Records and to list the posters they have submitted and claimed on an optional Public Profile;
 - Provides a browsable and searchable catalog of scientific poster records; and
 - Aligns with FAIR data principles to improve the long-term visibility and impact of scientific posters.
@@ -73,8 +73,9 @@ If you submit a poster to the Platform, you agree that:
 - You are the author of the poster or have the necessary rights and permissions to share it;
 - You have the right to archive the poster on Zenodo and to make the associated metadata publicly available;
 - The poster and its metadata do not violate any third-party intellectual property rights, confidentiality obligations, or applicable laws;
-- You will provide accurate and complete metadata to support responsible discovery and reuse; and
-- You understand that your poster will be archived on Zenodo and that a `poster.json` file conforming to the Posters.science schema will be generated and made publicly available.
+- You will provide accurate and complete metadata to support responsible discovery and reuse;
+- You understand that your poster will be processed through an AI-based pipeline (see [poster2json](https://github.com/fairdataihub/poster2json)), be archived on Zenodo (unless you choose to download it instead), and that a `poster.json` file conforming to the [Posters.science schema](https://github.com/fairdataihub/poster-json-schema) will be generated and made publicly available. Note that the AI pipeline is run on a local machine at the FAIR Data Innovations Hub. Additionally, the temporary copy of your poster made during extraction is deleted as soon as extraction ends, and no information from your poster will be used to train AI; and
+- If you submit posters on behalf of others, for example as a conference organizer, you confirm that their authors have agreed to their posters and metadata being processed, archived in a public repository, and made publicly available.
 
 ## 6. Acceptable Use
 
@@ -125,13 +126,13 @@ You agree to indemnify, defend, and hold harmless the operators of Posters.scien
 
 ## 13. Third-Party Services
 
-The Platform links to and integrates with third-party services, including Zenodo for poster archiving. We do not control and are not responsible for the content, policies, or practices of any third-party services. Your use of such services is subject to their own terms and policies.
+The Platform links to and integrates with third-party services, including Zenodo for poster archiving, the ORCID and ROR registries for looking up author and organization identifiers, Bunny.net for file storage and delivery, and Resend for sending emails. We do not control and are not responsible for the content, policies, or practices of any third-party services. Your use of such services is subject to their own terms and policies.
 
 ## 14. Changes to These Terms
 
 We may update these Terms from time to time. When we do so, we will update the "last updated" date below. Your continued use of the Platform after changes take effect constitutes your acceptance of the revised Terms.
 
-_Last updated: March 30, 2026_
+_Last updated: December 17, 2026_
 
 ## 15. Contact
 
