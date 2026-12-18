@@ -74,6 +74,10 @@ watch(
     if (was && !uploading) incomingPosterNames.value = [];
   },
 );
+/** The posters from the drop won't upload after all (cancelled): stop matching them. */
+function forgetIncomingPosters() {
+  if (incomingPosterNames.value.length) incomingPosterNames.value = [];
+}
 
 const SHEET_ACCEPT = ".xlsx,.xlsm,.xls,.csv,.tsv";
 
@@ -92,12 +96,15 @@ const rejectionHint = ref<string | null>(null);
 /** Why the sheet was refused and where, shown in the rejection dialog. */
 const rejectionIssues = ref<PosterSheetIssue[]>([]);
 const rejectionOpen = ref(false);
-/** Files left out of an EasyChair CSV export, named in a notice. */
+/** Files left out (of an EasyChair CSV export, or extra workbooks), named in a notice. */
 const leftOutNames = ref<string[]>([]);
 const leftOutOpen = ref(false);
-function notifyLeftOut(names: string[]) {
+/** Why they were left out, when it isn't the EasyChair CSV file list. */
+const leftOutReason = ref<string | null>(null);
+function notifyLeftOut(names: string[], reason: string | null = null) {
   if (!names.length) return;
   leftOutNames.value = names;
+  leftOutReason.value = reason;
   leftOutOpen.value = true;
 }
 /** Long lists show the first few until the organizer asks for the rest. */
@@ -234,7 +241,11 @@ function validate(): string | null {
 
     return null;
   }
-  stepProblem.value = choice.value ? CHOICE_CHECKS[choice.value]() : null;
+  // No platform chosen yet: a worksheet that came in with the posters is
+  // still being read, and continuing now would leave it behind.
+  stepProblem.value = choice.value
+    ? CHOICE_CHECKS[choice.value]()
+    : sheetCheck();
 
   return stepProblem.value;
 }
@@ -267,7 +278,7 @@ function addFromPosters(files: File[], posterFiles: string[] = []) {
   onSheetSelected(files, true);
 }
 
-defineExpose({ validate, addFromPosters });
+defineExpose({ validate, addFromPosters, forgetIncomingPosters });
 
 /**
  * "Send it to us" in the rejection dialog: the refused files go to the team
@@ -749,6 +760,8 @@ function rejectSheet(
 ) {
   sendOffered.value = canSend && !switchTo && files.length > 0;
   unrecognized.value = unknown;
+  // The next file is read as the chosen platform, not detected from this drop.
+  detectPlatform.value = false;
   requestPlatformName.value = "";
   rejectedName.value = name;
   rejectionHint.value = hint ?? null;
@@ -848,6 +861,7 @@ async function mapSheet(
   if (!props.bulkJobId || !sheetFiles.value.length) return;
   if (!recheck) cancelRecheck();
   checkedNamesKey = posterNamesKey.value;
+  const sentNamesKey = checkedNamesKey;
   const sent = [...sheetFiles.value];
   const request = ++mapRequest;
   const detect = detectPlatform.value;
@@ -910,6 +924,8 @@ async function mapSheet(
     // Read and usable: it's used straight away. Remove takes it out.
     result.value = data;
     useSheet();
+    // Posters added or removed while it was read: match against them too.
+    if (posterNamesKey.value !== sentNamesKey) scheduleRecheck();
   } catch (error) {
     // Stale response, or a background re-check failed: leave things as they are.
     if (request !== mapRequest || recheck) return;
@@ -1178,7 +1194,16 @@ function onSheetSelected(dropped: File[], withPosters = false) {
   }
   // Several files only make sense as one export split over CSV/TSV files.
   const split = files.length > 1 && files.every(isCsv);
+  // One workbook at a time: the last one is used, the others are named.
+  if (!split && files.length > 1) {
+    notifyLeftOut(
+      files.slice(0, -1).map((file) => file.name),
+      `Only one Excel workbook can be imported at a time, so we used ${files.at(-1)?.name ?? "the last one"}.`,
+    );
+  }
   sheetFiles.value = split ? files : files.slice(-1);
+  if (withPosters)
+    routedNames.value = sheetFiles.value.map((file) => file.name);
   confirmedName.value = null;
   importSheet(before, dropped.map((file) => file.name).join(" + "));
 }
@@ -1485,17 +1510,21 @@ const posterNamesKey = computed(() =>
 // Poster list the sheet was last mapped against.
 let checkedNamesKey: string | null = null;
 
-// Re-map the sheet when the poster list changes, but only once uploads are done.
-watch([posterNamesKey, () => props.postersUploading], ([key, uploading]) => {
+/** Re-map the sheet against the current posters, once uploads are done. */
+function scheduleRecheck() {
   cancelRecheck();
-  if (uploading || key === checkedNamesKey) return;
+  if (props.postersUploading || posterNamesKey.value === checkedNamesKey)
+    return;
   if (!sheetFiles.value.length || !result.value) return;
   recheckTimer = setTimeout(() => {
     recheckTimer = undefined;
     if (!sheetFiles.value.length || !result.value) return;
     mapSheet(undefined, undefined, true);
   }, RECHECK_DELAY_MS);
-});
+}
+
+// Re-map the sheet when the poster list changes, but only once uploads are done.
+watch([posterNamesKey, () => props.postersUploading], scheduleRecheck);
 
 onBeforeUnmount(cancelRecheck);
 </script>
@@ -2217,7 +2246,7 @@ onBeforeUnmount(cancelRecheck);
       </div>
     </template>
 
-    <!-- Files left out of an EasyChair CSV export -->
+    <!-- Files left out: of an EasyChair CSV export, or extra workbooks -->
     <UModal
       v-model:open="leftOutOpen"
       :title="
@@ -2225,7 +2254,10 @@ onBeforeUnmount(cancelRecheck);
           ? 'This file wasn\'t imported'
           : 'These files weren\'t imported'
       "
-      :description="`Posters.science only accepts these CSV files from an EasyChair export: ${EASYCHAIR_CSV_FILES.slice(0, -1).join(', ')} and ${EASYCHAIR_CSV_FILES.at(-1)}.`"
+      :description="
+        leftOutReason ??
+        `Posters.science only accepts these CSV files from an EasyChair export: ${EASYCHAIR_CSV_FILES.slice(0, -1).join(', ')} and ${EASYCHAIR_CSV_FILES.at(-1)}.`
+      "
       :ui="{ content: 'sm:max-w-md', footer: 'justify-end' }"
     >
       <template #body>

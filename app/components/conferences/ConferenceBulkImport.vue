@@ -435,6 +435,8 @@ async function onPosterFilesSelected(files: File[]) {
     );
 
     if (choice === "cancel") {
+      posterSheetRef.value?.forgetIncomingPosters();
+
       return;
     }
 
@@ -460,12 +462,16 @@ async function onPosterFilesSelected(files: File[]) {
             "The existing files could not be removed from storage.",
           color: "error",
         });
+        posterSheetRef.value?.forgetIncomingPosters();
+
         return;
       }
     }
   }
 
   if (filesToUpload.length === 0) {
+    posterSheetRef.value?.forgetIncomingPosters();
+
     return;
   }
 
