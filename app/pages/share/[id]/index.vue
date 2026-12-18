@@ -2660,7 +2660,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
             color="neutral"
             variant="ghost"
             icon="i-lucide-arrow-left"
-            label="Back to bulk import"
+            label="Back to batch"
             :to="bulkImportReturnTo"
             class="w-full sm:w-auto"
           />
