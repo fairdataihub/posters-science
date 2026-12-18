@@ -1968,7 +1968,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
 
       <div class="space-y-2 text-sm">
         <p v-if="bulkJobId && !reviewHeldAt" class="text-muted">
-          Something from your worksheet missing or wrong?
+          Something from your spreadsheet missing or wrong?
           <UButton
             variant="link"
             color="primary"
@@ -2541,7 +2541,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
     <UModal
       :open="checkInOpen"
       title="Is anything missing from your poster data?"
-      description="Check the spreadsheet before moving on. If details from your worksheet didn't come through or look wrong, let us know and we'll review your posters."
+      description="Check the spreadsheet before moving on. If details from your spreadsheet didn't come through or look wrong, let us know and we'll review your posters."
       class="max-w-md"
       @update:open="(open) => !open && closeCheckIn('dismiss')"
     >
