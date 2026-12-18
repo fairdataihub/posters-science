@@ -1,4 +1,8 @@
-import { parseProfileParam, profilePath } from "#shared/utils/profile";
+import {
+  parseProfileParam,
+  profilePath,
+  userAvatarUrl,
+} from "#shared/utils/profile";
 import {
   collectionSummarySelect,
   publicCollectionWhere,
@@ -122,7 +126,7 @@ export default defineEventHandler(async (event) => {
     affiliation: user.affiliation,
     bio: user.bio,
     // Same avatar the owner sees on their /profile settings page.
-    avatarUrl: `https://api.dicebear.com/9.x/thumbs/svg?seed=${user.id}`,
+    avatarUrl: userAvatarUrl(user.id),
     // An iD linked through ORCID sign-in wins over one typed in Settings.
     orcid: user.linkedAccounts[0]?.providerAccountId ?? (user.orcid || null),
     memberSince: user.created,

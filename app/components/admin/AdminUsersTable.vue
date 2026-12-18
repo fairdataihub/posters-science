@@ -4,6 +4,7 @@ import type { ColumnDef, SortingState } from "@tanstack/vue-table";
 
 import { personNameWords } from "#shared/utils/adminSearch";
 import { orcidUrl } from "#shared/utils/orcid";
+import { userAvatarUrl } from "#shared/utils/profile";
 
 import type {
   AdminUserRow,
@@ -260,10 +261,7 @@ async function deleteUser() {
         <UTable v-model:sorting="sorting" :data="users" :columns="columns">
           <template #name-cell="{ row }">
             <div class="flex items-center gap-2">
-              <UAvatar
-                :src="`https://api.dicebear.com/9.x/shapes/svg?seed=${row.original.id}`"
-                size="sm"
-              />
+              <UAvatar :src="userAvatarUrl(row.original.id)" size="sm" />
 
               <span>
                 <SearchHighlight

@@ -1,4 +1,5 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
+import { userAvatarUrl } from "#shared/utils/profile";
 
 /** The signed-in person's account menu, the avatar dropdown in the site header. */
 export function useAccountMenu() {
@@ -14,7 +15,7 @@ export function useAccountMenu() {
       {
         label: `${user?.value?.givenName} ${user?.value?.familyName}`,
         avatar: {
-          src: `https://api.dicebear.com/9.x/shapes/svg?seed=${user?.value?.id}`,
+          src: userAvatarUrl(user?.value?.id ?? ""),
         },
         type: "label",
       },

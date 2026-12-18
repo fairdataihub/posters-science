@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { NavigationMenuItem } from "@nuxt/ui";
+import { userAvatarUrl } from "#shared/utils/profile";
 
 const { user } = useUserSession();
 const { accountMenuItems: profileDropdownItems, logout } = useAccountMenu();
@@ -217,7 +218,7 @@ const footerItems: NavigationMenuItem[] = [
               <div v-if="loggedIn" class="relative inline-flex">
                 <UButton
                   :avatar="{
-                    src: `https://api.dicebear.com/9.x/shapes/svg?seed=${user?.id}`,
+                    src: userAvatarUrl(user?.id ?? ''),
                   }"
                   size="xl"
                   color="neutral"
@@ -291,7 +292,7 @@ const footerItems: NavigationMenuItem[] = [
             <div v-else class="flex flex-col">
               <div class="flex items-center gap-3 px-3 py-2">
                 <UAvatar
-                  :src="`https://api.dicebear.com/9.x/shapes/svg?seed=${user?.id}`"
+                  :src="userAvatarUrl(user?.id ?? '')"
                   size="md"
                 />
 

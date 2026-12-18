@@ -5,6 +5,7 @@ import { parseApiError } from "~/utils/apiError";
 import {
   PROFILE_AFFILIATION_MAX,
   PROFILE_BIO_MAX,
+  userAvatarUrl,
 } from "#shared/utils/profile";
 import { isValidOrcidChecksum, orcidUrl } from "#shared/utils/orcid";
 import { normalizeOrcid } from "#shared/utils/discoverSearch";
@@ -568,7 +569,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     <template #description>
       <span class="inline-flex items-center gap-2">
         <UAvatar
-          :src="`https://api.dicebear.com/9.x/thumbs/svg?seed=${userData?.id}`"
+          :src="userAvatarUrl(userData?.id ?? '')"
           alt="User avatar"
           size="2xs"
         />
