@@ -37,7 +37,7 @@ const profileItem = computed<NavigationMenuItem>(() => {
   return {
     label: "Private profile",
     icon: "i-lucide-lock",
-    to: "/profile",
+    to: "/settings",
     // Settings is the link for that page.
     active: false,
   };
@@ -49,7 +49,7 @@ const items = computed<NavigationMenuItem[][]>(() => [
     {
       label: "Settings",
       icon: "i-lucide-settings",
-      to: "/profile",
+      to: "/settings",
       exact: true,
     },
   ],

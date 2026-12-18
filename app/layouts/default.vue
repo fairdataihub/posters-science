@@ -95,7 +95,7 @@ const mobileProfileNavItems = computed<NavigationMenuItem[]>(() => [
   {
     icon: "material-symbols:settings",
     label: "Settings",
-    to: "/profile",
+    to: "/settings",
   },
   logoutItem,
 ]);

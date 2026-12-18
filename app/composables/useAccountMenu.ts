@@ -48,7 +48,7 @@ export function useAccountMenu() {
       {
         icon: "material-symbols:settings",
         label: "Settings",
-        to: "/profile",
+        to: "/settings",
       },
       ...(user?.value?.role === "admin"
         ? [
