@@ -715,9 +715,13 @@ async function mapSheet(
     const issues = switchTo ? [] : (data?.data?.issues ?? []);
     // 422 is the API reading the file and refusing it; anything else is the
     // service failing, which a retry fixes. Wrong files are the organizer's.
+    // So is a sheet with every row skipped: it was read, and its decisions
+    // need marking, not a look from us.
     const status = (error as { statusCode?: number })?.statusCode;
+    const skippedRows = switchTo ? [] : (data?.data?.skippedRows ?? []);
     const canSend =
       status === 422 &&
+      !skippedRows.length &&
       !(issues.length && issues.every((issue) => issue.fixable));
     // Leave out files that aren't part of the export and check the rest.
     if (csvMode.value && status === 422 && !switchTo) {
@@ -764,7 +768,7 @@ async function mapSheet(
         : undefined,
       files: sent,
       switchTo: switchTo?.value,
-      skippedRows: switchTo ? [] : (data?.data?.skippedRows ?? []),
+      skippedRows,
     });
   } finally {
     if (request === mapRequest) loading.value = false;
