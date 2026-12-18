@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { z } from "zod";
-import type { FormSubmitEvent } from "#ui/types";
+import type { FormSubmitEvent, NavigationMenuItem } from "#ui/types";
 import { parseApiError } from "~/utils/apiError";
 import {
   PROFILE_AFFILIATION_MAX,
   PROFILE_BIO_MAX,
-  userAvatarUrl,
 } from "#shared/utils/profile";
 import { isValidOrcidChecksum, orcidUrl } from "#shared/utils/orcid";
 import { normalizeOrcid } from "#shared/utils/discoverSearch";
@@ -21,13 +20,13 @@ definePageMeta({
   appShell: true,
 });
 
-const { clear, user } = useUserSession();
+const { clear } = useUserSession();
 
 const ogImage = `https://kalai.fairdataihub.org/api/generate?title=${encodeURIComponent("Settings - Posters.science")}&description=${encodeURIComponent("Manage your account profile and preferences on Posters.science")}&app=posters-science&org=fairdataihub`;
 
 useSeoMeta({
   title: "Settings",
-  description: "Manage your Scholar Data profile and preferences.",
+  description: "Manage your profile, its visibility and your account.",
   ogTitle: "Settings - Posters.science",
   ogDescription:
     "Manage your account profile and preferences on Posters.science.",
@@ -142,12 +141,48 @@ async function showSuggestionsAgain() {
   }
 }
 
-// GET /api/auth/orcid sends people back here with ?orcid=<outcome> after
-// linking.
 const route = useRoute();
 const router = useRouter();
 
+// Sections other pages link to by hash. The page scrolls inside its panel,
+// not the window, so the router can't scroll to them itself.
+const sections = [
+  { id: "profile-details", label: "Profile details", icon: "i-lucide-user" },
+  { id: "visibility", label: "Visibility", icon: "i-lucide-eye" },
+  { id: "account", label: "Account", icon: "i-lucide-key-round" },
+];
+
+const sectionItems = computed<NavigationMenuItem[]>(() =>
+  sections.map((section, index) => ({
+    label: section.label,
+    icon: section.icon,
+    to: { hash: `#${section.id}` },
+    active: route.hash
+      ? route.hash === `#${section.id}` ||
+        (section.id === "profile-details" && route.hash === "#orcid")
+      : index === 0,
+  })),
+);
+
+function scrollToHash(hash: string) {
+  if (!hash) return;
+
+  document
+    .getElementById(hash.slice(1))
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+watch(
+  () => route.hash,
+  (hash) => nextTick(() => scrollToHash(hash)),
+);
+
 onMounted(async () => {
+  scrollToHash(route.hash);
+
+  // GET /api/auth/orcid sends people back here with ?orcid=<outcome> after
+  // linking.
+
   const outcome = route.query.orcid;
 
   if (!isOrcidOutcome(outcome)) return;
@@ -565,165 +600,40 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 </script>
 
 <template>
-  <DashboardPage title="Settings">
-    <template #description>
-      <span class="inline-flex items-center gap-2">
-        <UAvatar
-          :src="userAvatarUrl(userData?.id ?? '')"
-          alt="User avatar"
-          size="2xs"
+  <DashboardPage
+    title="Settings"
+    description="What your profile shows, who can see it, and your account."
+  >
+    <div
+      class="mx-auto w-full max-w-(--ui-container) lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8"
+    >
+      <nav
+        aria-label="Settings sections"
+        class="mb-6 lg:sticky lg:top-0 lg:mb-0 lg:self-start"
+      >
+        <UNavigationMenu
+          :items="sectionItems"
+          orientation="vertical"
+          class="hidden w-full lg:flex"
         />
 
-        {{
-          userData?.givenName || userData?.familyName
-            ? `${userData?.givenName} ${userData?.familyName}`
-            : userData?.id
-        }}
-      </span>
-    </template>
+        <UNavigationMenu
+          :items="sectionItems"
+          class="w-full overflow-x-auto lg:hidden"
+        />
+      </nav>
 
-    <template v-if="user?.role === 'admin'" #actions>
-      <UButton
-        to="/admin"
-        icon="material-symbols:admin-panel-settings"
-        label="Admin Panel"
-        color="neutral"
-        variant="subtle"
-        size="sm"
-      />
-    </template>
+      <div class="min-w-0 space-y-10">
+        <section id="profile-details" class="scroll-mt-4 space-y-4">
+          <div>
+            <h2 class="text-lg font-semibold">Profile details</h2>
 
-    <div class="mx-auto w-full max-w-(--ui-container)">
-      <UPageBody class="mt-0 pb-0">
-        <div class="space-y-6">
-          <!-- Public profile -->
-          <UCard>
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-lg font-semibold">Public profile</h2>
-
-              <UBadge
-                :color="userData?.profilePublic ? 'success' : 'neutral'"
-                variant="subtle"
-                :icon="
-                  userData?.profilePublic
-                    ? 'i-heroicons-globe-alt'
-                    : 'i-heroicons-lock-closed'
-                "
-              >
-                {{ userData?.profilePublic ? "Public" : "Private" }}
-              </UBadge>
-            </div>
-
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{
-                userData?.profilePublic
-                  ? "Anyone with the link can see your name, affiliation, ORCID iD, bio and the posters you have published and claimed. Drafts stay private on your dashboard, and your email address is never shown."
-                  : "Make your profile public to share a page listing the posters you have published and claimed, with your name, affiliation, ORCID iD and bio. Drafts stay private on your dashboard, and your email address is never shown."
-              }}
+            <p class="text-muted text-sm">
+              Shown on your profile to anyone who can see it.
             </p>
+          </div>
 
-            <template v-if="userData?.profilePublic">
-              <div
-                v-if="userData.profilePath"
-                class="mt-4 flex flex-wrap items-center gap-2"
-              >
-                <code
-                  class="rounded bg-gray-100 px-2 py-1 text-sm break-all dark:bg-gray-800"
-                >
-                  {{ publicProfileUrl }}
-                </code>
-
-                <UButton
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  icon="i-lucide-link"
-                  @click="copyProfileLink"
-                >
-                  Copy link
-                </UButton>
-
-                <UButton
-                  :to="userData.profilePath"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  icon="i-heroicons-arrow-top-right-on-square"
-                >
-                  View public profile
-                </UButton>
-              </div>
-
-              <USeparator class="my-4" />
-
-              <div
-                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div>
-                  <p class="text-sm font-medium">Make your profile private</p>
-
-                  <p class="text-muted text-sm">
-                    Only you will see it. Anyone else who opens your link gets a
-                    not found page until you make it public again.
-                  </p>
-                </div>
-
-                <UButton
-                  size="sm"
-                  color="warning"
-                  variant="subtle"
-                  icon="i-heroicons-lock-closed"
-                  class="shrink-0 self-start sm:self-auto"
-                  :loading="publicSaving"
-                  @click="setProfilePublic(false)"
-                >
-                  Make profile private
-                </UButton>
-              </div>
-            </template>
-
-            <div v-else class="mt-4 flex flex-wrap items-center gap-2">
-              <UButton
-                size="sm"
-                color="primary"
-                icon="i-heroicons-globe-alt"
-                :loading="publicSaving"
-                @click="setProfilePublic(true)"
-              >
-                Make profile public
-              </UButton>
-
-              <UButton
-                to="/profile/me"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                icon="i-heroicons-eye"
-              >
-                Preview your profile
-              </UButton>
-            </div>
-
-            <USeparator class="my-4" />
-
-            <USwitch
-              :model-value="userData?.profileShowLikes ?? false"
-              :loading="showLikesSaving"
-              :disabled="showLikesSaving"
-              label="Show my liked posters on my public profile"
-              :description="
-                userData?.profilePublic
-                  ? 'Adds a Liked tab to your profile that anyone with the link can see.'
-                  : 'Adds a Liked tab to your profile once you make it public.'
-              "
-              @update:model-value="setShowLikes"
-            />
-          </UCard>
-
-          <!-- Edit Profile Form -->
           <UCard>
-            <h2 class="mb-6 text-xl font-semibold">Edit profile</h2>
-
             <UForm
               :schema="schema"
               :state="state"
@@ -799,7 +709,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           <!-- ORCID iD: verified through ORCID sign-in, or typed in -->
           <UCard id="orcid">
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-lg font-semibold">ORCID iD</h2>
+              <h3 class="font-semibold">ORCID iD</h3>
 
               <UBadge
                 v-if="linkedOrcid"
@@ -1033,11 +943,100 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
               </div>
             </div>
           </UCard>
+        </section>
 
-          <!-- Account info (read-only) -->
+        <section id="visibility" class="scroll-mt-4 space-y-4">
+          <div>
+            <h2 class="text-lg font-semibold">Visibility</h2>
+
+            <p class="text-muted text-sm">
+              Who can see your profile. Drafts stay private on your dashboard,
+              and your email address is never shown.
+            </p>
+          </div>
+
           <UCard>
-            <h2 class="mb-4 text-lg font-semibold">Account</h2>
+            <USwitch
+              :model-value="userData?.profilePublic ?? false"
+              :loading="publicSaving"
+              :disabled="publicSaving"
+              label="Public profile"
+              :description="
+                userData?.profilePublic
+                  ? 'Anyone with the link can see your profile details and the posters you have published and claimed.'
+                  : 'Only you can see your profile. Turn this on to share a page with your profile details and the posters you have published and claimed.'
+              "
+              @update:model-value="setProfilePublic"
+            />
 
+            <div
+              v-if="userData?.profilePublic && userData.profilePath"
+              class="mt-4 flex flex-wrap items-center gap-2"
+            >
+              <code
+                class="rounded bg-gray-100 px-2 py-1 text-sm break-all dark:bg-gray-800"
+              >
+                {{ publicProfileUrl }}
+              </code>
+
+              <UButton
+                size="sm"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-link"
+                @click="copyProfileLink"
+              >
+                Copy link
+              </UButton>
+
+              <UButton
+                :to="userData.profilePath"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                icon="i-heroicons-arrow-top-right-on-square"
+              >
+                View your profile
+              </UButton>
+            </div>
+
+            <div v-else class="mt-4">
+              <UButton
+                to="/profile/me"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                icon="i-heroicons-eye"
+              >
+                Preview your profile
+              </UButton>
+            </div>
+
+            <USeparator class="my-4" />
+
+            <USwitch
+              :model-value="userData?.profileShowLikes ?? false"
+              :loading="showLikesSaving"
+              :disabled="showLikesSaving"
+              label="Show liked posters"
+              :description="
+                userData?.profilePublic
+                  ? 'Adds a Liked tab to your profile that anyone with the link can see.'
+                  : 'Adds a Liked tab to your profile once you make it public.'
+              "
+              @update:model-value="setShowLikes"
+            />
+          </UCard>
+        </section>
+
+        <section id="account" class="scroll-mt-4 space-y-4">
+          <div>
+            <h2 class="text-lg font-semibold">Account</h2>
+
+            <p class="text-muted text-sm">Only you can see these.</p>
+          </div>
+
+          <UCard>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
                 <label
@@ -1067,13 +1066,10 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
                 </p>
               </div>
             </div>
-          </UCard>
 
-          <!-- Actions -->
-          <UCard>
-            <h2 class="mb-4 text-lg font-semibold">Account actions</h2>
+            <USeparator class="my-4" />
 
-            <div class="flex items-center justify-between gap-4">
+            <div>
               <UModal
                 :title="passwordActionLabel"
                 :description="
@@ -1154,6 +1150,20 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
                   </div>
                 </template>
               </UModal>
+            </div>
+          </UCard>
+
+          <UCard :ui="{ root: 'ring-error/40' }">
+            <div
+              class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <h3 class="text-error font-semibold">Delete account</h3>
+
+                <p class="text-muted text-sm">
+                  Permanently delete your account and everything in it.
+                </p>
+              </div>
 
               <UModal
                 title="Delete account"
@@ -1201,8 +1211,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
               </UModal>
             </div>
           </UCard>
-        </div>
-      </UPageBody>
+        </section>
+      </div>
     </div>
   </DashboardPage>
 </template>
