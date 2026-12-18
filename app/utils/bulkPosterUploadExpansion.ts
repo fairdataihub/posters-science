@@ -15,6 +15,11 @@ export function isPosterWorksheetFile(name: string): boolean {
   return /\.(xlsx|xlsm|xls|csv|tsv)$/i.test(name);
 }
 
+/** Excel's lock file next to an open workbook (~$name.xlsx), not a real file. */
+function isExcelLockFile(name: string): boolean {
+  return /^~\$.*\.(xlsx|xlsm|xls)$/i.test(name);
+}
+
 function posterMimeForFileName(name: string): string {
   const ext = name.trim().toLowerCase().split(".").pop() ?? "";
   return ALLOWED_POSTER_FILE_TYPES[ext] ?? "application/octet-stream";
@@ -26,8 +31,7 @@ function shouldSkipArchivePath(path: string): boolean {
   if (segments.some((segment) => segment === "__MACOSX")) return true;
   const base = segments[segments.length - 1] ?? "";
   if (!base || base === ".DS_Store" || base.startsWith(".")) return true;
-  // Excel's lock file next to an open workbook.
-  if (/^~\$.*\.(xlsx|xlsm|xls)$/i.test(base)) return true;
+  if (isExcelLockFile(base)) return true;
 
   return false;
 }
@@ -349,6 +353,9 @@ export async function expandBulkPosterUploadSelection(
       skipped.push(...fromArchive.skipped);
       continue;
     }
+
+    // Excel's lock file, dropped or in a folder next to an open workbook.
+    if (isExcelLockFile(posterUploadBaseName(file.name))) continue;
 
     if (keepSheets && isPosterWorksheetFile(file.name)) {
       sheets.push(file);
