@@ -252,7 +252,7 @@ const inProgressFilterOptions = computed((): InProgressFilterOption[] => {
     },
     {
       value: "bulk",
-      label: "Bulk uploads",
+      label: "Batches",
       count: bulkSubmissions.value.length,
     },
   ];
@@ -387,7 +387,7 @@ const publishedFilterOptions = computed((): PublishedFilterOption[] => {
     { value: "all", label: "All published" },
     { value: "owned", label: "Shared by you", icon: "i-lucide-upload" },
     { value: "claimed", label: "Claimed", icon: "i-heroicons-hand-raised" },
-    { value: "bulk", label: "Bulk uploads", icon: "i-lucide-library-big" },
+    { value: "bulk", label: "Batches", icon: "i-lucide-library-big" },
     // FEATURE FLAG (versioning)
     ...(versioningEnabled
       ? [
@@ -865,7 +865,7 @@ const publishedTabHasItems = computed(
 const activeTabHasItems = computed(() => activeTabListItems.value.length > 0);
 const activeDashboardDescription = computed(() => {
   if (activeDashboardTab.value === "in-progress") {
-    return "Posters and bulk submissions that still need your attention.";
+    return "Posters and batches that still need your attention.";
   }
 
   // FEATURE FLAG (versioning)
@@ -1728,11 +1728,11 @@ async function deleteBulkImport() {
 
     const kept = result.keptPublishedPosterCount ?? 0;
     toast.add({
-      title: "Bulk submission deleted",
+      title: "Batch deleted",
       description:
         kept > 0
           ? `Draft posters were removed. ${kept === 1 ? "One published poster" : `${kept} published posters`} from this batch remain on your dashboard.`
-          : "Your bulk submission and its draft posters have been removed.",
+          : "Your batch and its draft posters have been removed.",
       color: "success",
     });
 
@@ -1743,7 +1743,7 @@ async function deleteBulkImport() {
     console.error(err);
     toast.add({
       title: "Error",
-      description: "There was a problem deleting this bulk submission.",
+      description: "There was a problem deleting this batch.",
       color: "error",
     });
   } finally {
@@ -3351,7 +3351,7 @@ function posterMenuItems(poster: Poster) {
                             size="sm"
                             icon="i-lucide-library-big"
                             class="max-w-56"
-                            :title="`From the bulk upload ${poster.bulkSubmission.name}`"
+                            :title="`From the batch ${poster.bulkSubmission.name}`"
                           >
                             <span class="truncate">
                               {{ poster.bulkSubmission.name }}
@@ -3870,7 +3870,7 @@ function posterMenuItems(poster: Poster) {
           {{
             activeDashboardTab === "published"
               ? "Your published posters will appear here after your first submission."
-              : "Start sharing a poster or bulk upload. Your drafts will appear here."
+              : "Start sharing a poster or a batch. Your drafts will appear here."
           }}
         </p>
       </NuxtLink>
@@ -4352,21 +4352,21 @@ function posterMenuItems(poster: Poster) {
       </template>
     </UModal>
 
-    <UModal v-model:open="bulkDeleteModalOpen" title="Delete bulk submission">
+    <UModal v-model:open="bulkDeleteModalOpen" title="Delete batch">
       <template #body>
         <p class="text-sm">
           Are you sure you want to delete
           <span class="font-medium">{{
-            bulkToDelete?.name || "this bulk submission"
+            bulkToDelete?.name || "this batch"
           }}</span
           >?
 
           <template v-if="bulkToDelete?.status === 'processing'">
-            Staged files and draft posters from this submission will be removed.
+            Poster files and draft posters in this batch will be removed.
           </template>
 
           <template v-else>
-            Staged poster files for this submission will be removed.
+            Poster files in this batch will be removed.
           </template>
           This cannot be undone.
         </p>
