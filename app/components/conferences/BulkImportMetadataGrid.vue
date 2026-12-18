@@ -839,11 +839,12 @@ onMounted(restoreOpenedSheets);
 // Tabs are marked opened by a watcher after `fullScreen` below: a tab only
 // counts while the spreadsheet editor is open.
 
-/** No tab opened yet: the organizer never opened the spreadsheet editor. */
+/** Spreadsheet not opened on this visit, or no tab opened at all. */
 const unreviewedAllSheets = computed(
   () =>
     unreviewedSheets.value.length > 0 &&
-    unreviewedSheets.value.length === (grid.value?.sheets.length ?? 0),
+    (!spreadsheetOpenedThisVisit.value ||
+      unreviewedSheets.value.length === (grid.value?.sheets.length ?? 0)),
 );
 
 function unopenedSheetNames(): string[] {
@@ -1259,12 +1260,15 @@ function syncScrollLeft(from: HTMLElement | null, to: HTMLElement | null) {
  * summary and an open button) and stops the page behind scrolling.
  */
 const fullScreen = ref(false);
+const spreadsheetOpenedThisVisit = ref(false);
 
 // A tab only counts as opened (see openedSheets) while the editor is open.
 watch(
   [activeSheet, fullScreen],
   ([name, open]) => {
-    if (open) markSheetsOpened([name]);
+    if (!open) return;
+    spreadsheetOpenedThisVisit.value = true;
+    markSheetsOpened([name]);
   },
   { immediate: true },
 );
