@@ -74,8 +74,8 @@ If you submit a poster to the Platform, you agree that:
 - You have the right to archive the poster on Zenodo and to make the associated metadata publicly available;
 - The poster and its metadata do not violate any third-party intellectual property rights, confidentiality obligations, or applicable laws;
 - You will provide accurate and complete metadata to support responsible discovery and reuse;
-- You understand that your poster will be processed through an AI-based pipeline (see [poster2json](https://github.com/fairdataihub/poster2json)), be archived on Zenodo, and that a `poster.json` file conforming to the [Posters.science schema](https://github.com/fairdataihub/poster-json-schema) will be generated and made publicly available. Note that the AI pipeline is run on a local machine at the FAIR Data Innovations Hub. Additionally, the temporary copy of your poster made during extraction is deleted as soon as extraction ends, and no information from your poster will be used to train AI; and
-- If you submit posters on behalf of others, for example as a conference organizer, you confirm that their authors have agreed to their posters and metadata being processed, archived on Zenodo, and made publicly available.
+- You understand that your poster will be processed through an AI-based pipeline (see [poster2json](https://github.com/fairdataihub/poster2json)), be archived on Zenodo (unless you choose to download it instead), and that a `poster.json` file conforming to the [Posters.science schema](https://github.com/fairdataihub/poster-json-schema) will be generated and made publicly available. Note that the AI pipeline is run on a local machine at the FAIR Data Innovations Hub. Additionally, the temporary copy of your poster made during extraction is deleted as soon as extraction ends, and no information from your poster will be used to train AI; and
+- If you submit posters on behalf of others, for example as a conference organizer, you confirm that their authors have agreed to their posters and metadata being processed, archived in a public repository, and made publicly available.
 
 ## 6. Acceptable Use
 

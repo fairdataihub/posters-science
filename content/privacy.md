@@ -11,7 +11,7 @@ We may collect the following types of information when you use Posters.science:
 - **Profile information:** an optional short biography, and your profile settings, such as whether your profile is public and whether it shows the posters you liked.
 - **Claims and likes:** the auto-indexed poster records you claim as one of the authors, and the posters you like.
 - **Anonymous usage analytics:** aggregated, non-personally-identifiable data about how the platform is used, such as page views and general navigation patterns. We use [Umami](https://umami.is), a privacy-focused analytics tool that does not collect personal information, does not use cookies, and does not track users across sites.
-- **Server logs:** our server records events such as signing in and administrative actions, with the time, the action and your user ID, along with any errors. These logs are written to our server's own logs and sent to Logwatch, a log service run by the FAIR Data Innovations Hub, and are used only to keep the platform working and secure.
+- **Server logs:** our server records events such as signing in and administrative actions, with the time, the action and your user ID, along with any errors. It also records the address of each request, with sign-in codes and tokens removed. These logs are written to our server's own logs and sent to Logwatch, a log service run by the FAIR Data Innovations Hub, and are used only to keep the platform working and secure.
 - **Support and feedback:** information you provide if you contact us with questions, feedback, or bug reports (for example via the contact form or GitHub issues).
 
 ## 2. How We Use Your Information
