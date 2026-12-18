@@ -781,9 +781,9 @@ function groupIssuesBySheet(list: GridValidationIssue[]) {
       isTab: tabOrder.includes(name),
       hint:
         name === CONFERENCE_GROUP
-          ? "Fix these on the conference information step."
+          ? "Fix these on the Conference step."
           : name === OTHER_GROUP
-            ? "Fix these in poster previews."
+            ? "Fix these on the next step."
             : undefined,
     }));
 }
@@ -1016,7 +1016,7 @@ async function showValidationOutcome(
         description:
           savedPosterIds.length === 1
             ? "Updated 1 poster."
-            : `Updated ${savedPosterIds.length} poster(s).`,
+            : `Updated ${savedPosterIds.length} posters.`,
         color: "success",
       });
       emit("saved", savedPosterIds);
@@ -1861,7 +1861,7 @@ async function prepareStepTransition(): Promise<boolean> {
           description:
             savedPosterIds.length === 1
               ? "Updated 1 poster."
-              : `Updated ${savedPosterIds.length} poster(s).`,
+              : `Updated ${savedPosterIds.length} posters.`,
           color: "success",
         });
         emit("saved", savedPosterIds);
@@ -1952,29 +1952,14 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
             {{ grid.posters.length === 1 ? "poster" : "posters" }} to review
           </h4>
           <p class="text-muted text-sm">
-            Review the AI-extracted details for each poster before publishing.
+            Check and correct the AI-extracted details for all posters in one
+            spreadsheet. Required fields (<span class="text-error">*</span>) can
+            also be fixed in the next step.
           </p>
         </div>
       </div>
 
       <div class="space-y-2 text-sm">
-        <p>
-          Click <strong class="font-medium">Open poster spreadsheet</strong> to
-          review and edit the extracted information. Fill in required fields
-          (marked <span class="text-error">*</span>) and add any missing
-          information. Use the tabs to navigate sections and add rows where
-          needed.
-        </p>
-        <p>
-          Use <strong class="font-medium">Save draft</strong> or
-          <strong class="font-medium">Close</strong> in the spreadsheet toolbar
-          to save or exit. If you close with unsaved edits, you can save or
-          discard them.
-        </p>
-        <p class="text-muted">
-          You can leave required fields incomplete for now, but they must be
-          completed in the next step before publishing.
-        </p>
         <p v-if="bulkJobId && !reviewHeldAt" class="text-muted">
           Something from your worksheet missing or wrong?
           <UButton
@@ -2005,8 +1990,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       <div v-if="fullScreen" class="border-default shrink-0 border-b pb-4">
         <h3 class="text-lg font-semibold">Poster spreadsheet</h3>
         <p class="text-muted mt-1 text-sm">
-          Edit AI-extracted metadata for every poster. Changes apply when you
-          save a draft or continue to poster previews.
+          Changes apply when you save a draft or continue.
         </p>
       </div>
 
@@ -2389,22 +2373,16 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
     <UModal
       v-model:open="validationModalOpen"
       class="max-w-xl"
-      :title="
-        validationModalMode === 'continue'
-          ? 'Fix metadata before publishing'
-          : 'Metadata needs attention'
-      "
+      title="Some required fields are empty"
       @update:open="(open) => !open && closeValidationModal('dismiss')"
     >
       <template #body>
         <p class="text-muted text-sm">
           <template v-if="validationModalMode === 'continue'">
-            You can open poster previews to edit each poster, but you must fix
-            these issues before submitting the batch.
+            You can continue and fix them on the next step.
           </template>
           <template v-else>
-            Correct the issues below in the grid or use poster previews after
-            you continue.
+            Fix them here, or continue and fix them on the next step.
           </template>
         </p>
         <p class="text-muted mt-3 mb-2 text-xs">
@@ -2467,7 +2445,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
           <UButton
             v-if="validationModalMode === 'continue'"
             color="primary"
-            label="Continue to poster previews"
+            label="Continue"
             @click="closeValidationModal('continue')"
           />
         </div>
@@ -2478,36 +2456,18 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
     <UModal
       v-model:open="unreviewedModalOpen"
       :title="
-        unreviewedAllSheets
-          ? 'Poster Spreadsheet Not Reviewed'
-          : unreviewedSheets.length > 1
-            ? 'Sections Not Reviewed'
-            : 'AI-Extracted Content Not Reviewed'
+        unreviewedAllSheets ? 'Skip the spreadsheet?' : 'Skip these tabs?'
       "
       @update:open="(open) => !open && closeUnreviewedModal('review')"
     >
       <template #body>
-        <div class="space-y-4">
-          <UAlert
-            color="warning"
-            variant="subtle"
-            :title="
-              unreviewedAllSheets
-                ? `You haven't opened the poster spreadsheet yet`
-                : `You haven't opened ${unreviewedSheetsLabel}`
-            "
-            :description="
-              unreviewedAllSheets
-                ? 'It holds the details extracted from your posters by AI. Reviewing them helps ensure accuracy before publishing.'
-                : 'These tabs contain metadata and content extracted from your posters by AI. Reviewing them helps ensure accuracy before publishing.'
-            "
-          />
-
-          <p class="text-muted text-sm">
-            We recommend opening the spreadsheet and checking each section
-            before continuing.
-          </p>
-        </div>
+        <p class="text-muted text-sm">
+          {{
+            unreviewedAllSheets
+              ? "You haven't checked the AI-extracted details yet."
+              : `You haven't opened ${unreviewedSheetsLabel} yet.`
+          }}
+        </p>
       </template>
 
       <template #footer>
@@ -2515,13 +2475,13 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
           <UButton
             variant="outline"
             icon="i-lucide-table-2"
-            label="Open poster spreadsheet"
+            :label="unreviewedAllSheets ? 'Open spreadsheet' : 'Open tabs'"
             @click="closeUnreviewedModal('review')"
           />
 
           <UButton
             color="primary"
-            label="Continue Anyway"
+            label="Skip"
             @click="closeUnreviewedModal('continue')"
           />
         </div>
