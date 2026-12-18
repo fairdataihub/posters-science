@@ -9,12 +9,12 @@ definePageMeta({
 const route = useRoute();
 const { id } = route.params as { id: string };
 
-const ogImage = `https://kalai.fairdataihub.org/api/generate?title=${encodeURIComponent("Submit Poster - Posters.science")}&description=${encodeURIComponent("Archive your scientific poster on a trusted open repository")}&app=posters-science&org=fairdataihub`;
+const ogImage = `https://kalai.fairdataihub.org/api/generate?title=${encodeURIComponent("Publish poster - Posters.science")}&description=${encodeURIComponent("Publish your poster on a trusted open repository")}&app=posters-science&org=fairdataihub`;
 
 useSeoMeta({
-  title: "Submit Poster",
-  description: "Archive your poster on a trusted repository.",
-  ogTitle: "Submit Poster - Posters.science",
+  title: "Publish poster",
+  description: "Publish your poster on a trusted repository.",
+  ogTitle: "Publish poster - Posters.science",
   ogDescription: "Archive your scientific poster on a trusted open repository.",
   ogImage,
 });
@@ -27,14 +27,14 @@ const { data: posterData } = await useFetch(`/api/poster/${id}`, {
 
 <template>
   <DashboardPage
-    title="Submit Poster"
+    title="Publish poster"
     :breadcrumb="[
       ...(posterData?.versionRootId
         ? []
-        : [{ label: 'Upload Poster', to: '/share/new' }]),
-      { label: 'Review Metadata', to: `/share/${id}` },
+        : [{ label: 'Upload poster', to: '/share/new' }]),
+      { label: 'Review details', to: `/share/${id}` },
     ]"
-    description="Submit your poster for publication on a trusted repository."
+    description="Choose where to publish your poster."
   >
     <template #actions>
       <UButton
@@ -42,7 +42,7 @@ const { data: posterData } = await useFetch(`/api/poster/${id}`, {
         icon="i-lucide-arrow-left"
         :to="`/share/${id}`"
       >
-        Back to Edit
+        Back to edit
       </UButton>
     </template>
 
