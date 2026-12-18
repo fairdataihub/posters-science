@@ -149,11 +149,24 @@ export type PosterSheetMappingResult = {
   hints: Record<string, { project_license?: string; doi?: string }>;
   /** Rows left out because they are not accepted posters */
   skipped: { deleted: number; not_accepted: number; talk_only: number };
+  /** Which rows those are, up to 200. Older API versions leave it out. */
+  skipped_rows?: PosterSheetSkippedRow[];
   warnings: PosterSheetWarning[];
   needs_confirmation: boolean;
   ok: boolean;
   /** Field name -> plain description, for the column dropdowns */
   fields: Record<string, string>;
+};
+
+/** A worksheet row left out, and why. */
+export type PosterSheetSkippedRow = {
+  /** The row number in the sheet, counting the header row */
+  row: number;
+  number: string | null;
+  title: string | null;
+  reason: "deleted" | "not_accepted" | "talk_only";
+  /** The Decision, Deleted or submission type value that skipped it */
+  detail: string | null;
 };
 
 /** One row matched to a poster by POST /sheets/match. */

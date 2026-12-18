@@ -53,6 +53,32 @@ const props = defineProps<{
   postersUploading?: boolean;
 }>();
 
+/**
+ * Posters dropped together with the worksheet, named before they start
+ * uploading so the first check already counts them. Cleared once the
+ * uploads finish, when the batch's own list has them.
+ */
+const incomingPosterNames = ref<string[]>([]);
+/** The batch's posters plus any just dropped with the worksheet. */
+const posterNames = computed(() => {
+  const names = new Map<string, string>();
+  for (const name of [...props.posterFileNames, ...incomingPosterNames.value]) {
+    if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+  }
+
+  return [...names.values()];
+});
+watch(
+  () => props.postersUploading,
+  (uploading, was) => {
+    if (was && !uploading) incomingPosterNames.value = [];
+  },
+);
+/** The posters from the drop won't upload after all (cancelled): stop matching them. */
+function forgetIncomingPosters() {
+  if (incomingPosterNames.value.length) incomingPosterNames.value = [];
+}
+
 const SHEET_ACCEPT = ".xlsx,.xlsm,.xls,.csv,.tsv";
 
 const uploadRef = ref<{ clearFiles: () => void } | null>(null);
@@ -70,12 +96,15 @@ const rejectionHint = ref<string | null>(null);
 /** Why the sheet was refused and where, shown in the rejection dialog. */
 const rejectionIssues = ref<PosterSheetIssue[]>([]);
 const rejectionOpen = ref(false);
-/** Files left out of an EasyChair CSV export, named in a notice. */
+/** Files left out (of an EasyChair CSV export, or extra workbooks), named in a notice. */
 const leftOutNames = ref<string[]>([]);
 const leftOutOpen = ref(false);
-function notifyLeftOut(names: string[]) {
+/** Why they were left out, when it isn't the EasyChair CSV file list. */
+const leftOutReason = ref<string | null>(null);
+function notifyLeftOut(names: string[], reason: string | null = null) {
   if (!names.length) return;
   leftOutNames.value = names;
+  leftOutReason.value = reason;
   leftOutOpen.value = true;
 }
 /** Long lists show the first few until the organizer asks for the rest. */
@@ -86,7 +115,10 @@ const shownIssues = computed(() =>
     ? rejectionIssues.value
     : rejectionIssues.value.slice(0, ISSUES_SHOWN),
 );
-/** Send it to us asks for the email only once it's chosen. */
+/**
+ * The Send it to us form: open from the start for a worksheet we don't know,
+ * behind a button for a file that is only missing something.
+ */
 const sendPanelOpen = ref(false);
 /**
  * Send it to us (and the note about it) is offered only for a file that may
@@ -100,6 +132,14 @@ const rejectedFiles = ref<File[]>([]);
  * API's detected_format), offered as a switch in the rejection dialog.
  */
 const suggestedPlatform = ref<SheetPlatform | null>(null);
+/**
+ * The refused file isn't a worksheet we know: no platform matched it, or it
+ * has none of the chosen platform's headers. The dialog then skips the
+ * missing columns and offers to ask us to support its platform.
+ */
+const unrecognized = ref(false);
+/** The platform named when sending an unrecognized worksheet to us. */
+const requestPlatformName = ref("");
 
 /**
  * Conference platform the sheet was exported from. Only EasyChair and Curious
@@ -111,11 +151,19 @@ const PLATFORM_OPTIONS: { label: string; value: SheetPlatform }[] = [
   { label: "EasyChair", value: "easychair" },
   { label: "Curious", value: "curious" },
 ];
+/** The platform a sheet matched, from the API's template id. */
+function templatePlatform(id: string | null | undefined): SheetPlatform | null {
+  if (id === "easychair") return "easychair";
+  if (id === "curious" || id?.startsWith("curious-")) return "curious";
+
+  return null;
+}
 /**
- * The cards: a supported platform, another platform, or no worksheet. The
- * drop zone shows once a supported platform is picked.
+ * The cards: a supported platform or another platform. Choosing is optional:
+ * with no worksheet the organizer just continues. The drop zone shows once a
+ * supported platform is picked.
  */
-type SheetChoice = SheetPlatform | "other" | "skip";
+type SheetChoice = SheetPlatform | "other";
 const choice = ref<SheetChoice | undefined>(undefined);
 type ChoiceCard = { label: string; description: string; value: SheetChoice };
 /** Radio list groups: supported platforms first, then the fallbacks. */
@@ -136,18 +184,13 @@ const CHOICE_GROUPS: { label: string; options: ChoiceCard[] }[] = [
     ],
   },
   {
-    label: "Other options",
+    label: "Not listed",
     options: [
       {
         label: "Other platform",
         description:
           "Send us your worksheets and we'll look into an integration for your platform",
         value: "other",
-      },
-      {
-        label: "Skip this step",
-        description: "We'll read the details from your posters",
-        value: "skip",
       },
     ],
   },
@@ -158,17 +201,16 @@ const platform = computed<SheetPlatform>(() =>
 
 /**
  * What each card needs before Save and continue, as a problem message or
- * null. Every card passes for now; add a card's own rules to its entry.
+ * null. A card with nothing added passes: no worksheet is fine.
  */
-/** A supported platform needs its sheet added and confirmed. */
+/** A supported platform's sheet, once added, has to finish importing. */
 function sheetCheck(): string | null {
-  if (confirmedName.value) return null;
-  const name = PLATFORM_OPTIONS.find((o) => o.value === choice.value)?.label;
+  if (confirmedName.value || !sheetFiles.value.length) return null;
   if (loading.value) return "Wait for your worksheet to finish reading.";
   if (csvMode.value && !hasMainCsv.value)
-    return "Add submission.csv to continue, or choose Skip this step.";
+    return "Add submission.csv, or remove the CSV files to continue without a worksheet.";
 
-  return `Add your ${name} worksheet, or choose Skip this step.`;
+  return "Remove your worksheet to continue without one, or add a corrected one.";
 }
 
 const CHOICE_CHECKS: Record<SheetChoice, () => string | null> = {
@@ -176,9 +218,8 @@ const CHOICE_CHECKS: Record<SheetChoice, () => string | null> = {
   curious: sheetCheck,
   other: () =>
     otherFiles.value.length
-      ? "Choose Send it to us to send your worksheets, or choose Skip this step."
-      : "Add your worksheets and send them to us, or choose Skip this step.",
-  skip: () => null,
+      ? "Send your worksheets to us, or remove them to continue without a worksheet."
+      : null,
 };
 /** Why Save and continue was refused, shown under the cards. */
 const stepProblem = ref<string | null>(null);
@@ -200,14 +241,44 @@ function validate(): string | null {
 
     return null;
   }
+  // No platform chosen yet: a worksheet that came in with the posters is
+  // still being read, and continuing now would leave it behind.
   stepProblem.value = choice.value
     ? CHOICE_CHECKS[choice.value]()
-    : "Choose an option to continue.";
+    : sheetCheck();
 
   return stepProblem.value;
 }
 
-defineExpose({ validate });
+/** Worksheet files that came in with the posters, named in a note. */
+const routedNames = ref<string[]>([]);
+/** Read the next sheet as whichever platform it matches. */
+const detectPlatform = ref(false);
+/**
+ * How the platform was set when the organizer didn't choose it: recognized
+ * from the worksheet's headers, or EasyChair because CSV files are its export.
+ */
+const foundBy = ref<"headers" | "csv" | null>(null);
+
+/**
+ * Worksheet files dropped with the posters. With no platform chosen yet, the
+ * sheet is read as whichever one it matches; CSV files are EasyChair's.
+ * posterFiles: the posters from the same drop, not uploading yet.
+ */
+function addFromPosters(files: File[], posterFiles: string[] = []) {
+  if (!files.length || heldAt.value) return;
+  incomingPosterNames.value = posterFiles;
+  if (choice.value !== "easychair" && choice.value !== "curious") {
+    choice.value = files.every(isCsv) ? "easychair" : undefined;
+    detectPlatform.value = !choice.value;
+    foundBy.value = choice.value ? "csv" : "headers";
+  } else {
+    foundBy.value = null;
+  }
+  onSheetSelected(files, true);
+}
+
+defineExpose({ validate, addFromPosters, forgetIncomingPosters });
 
 /**
  * "Send it to us" in the rejection dialog: the refused files go to the team
@@ -268,17 +339,21 @@ onBeforeUnmount(() => {
   if (holdTimer) clearInterval(holdTimer);
 });
 
-/** The email we'll use about sent worksheets, confirmed before sending. */
+/** The email we'll use about sent worksheets; the account email to start. */
 const { user: sessionUser } = useUserSession();
 const contactEmail = ref(sessionUser.value?.emailAddress ?? "");
-const contactConfirmed = ref(false);
 /** They read that sending locks the batch (SubmissionHoldNotice). */
 const holdAcknowledged = ref(false);
 const contactReady = computed(
   () =>
     holdAcknowledged.value &&
-    contactConfirmed.value &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.value.trim()),
+);
+/** Send it to us in the rejection dialog: every required field is filled. */
+const canSendToTeam = computed(
+  () =>
+    contactReady.value &&
+    (!unrecognized.value || !!requestPlatformName.value.trim()),
 );
 
 /** Other platform card. Sends the files the same way as Send it to us. */
@@ -289,10 +364,18 @@ const tooManyOtherFiles = computed(
   () => otherFiles.value.length > MAX_CONFERENCE_WORKSHEET_FILES,
 );
 
-/** From the rejection dialog: the refused files and why they were refused. */
+/**
+ * From the rejection dialog: the refused files and why they were refused.
+ * An unrecognized worksheet goes as a request to support its platform.
+ */
 function sendToTeam() {
+  if (!canSendToTeam.value) return;
+
   return sendWorksheets({
-    platform: platformLabel.value,
+    platform: unrecognized.value
+      ? requestPlatformName.value.trim()
+      : platformLabel.value,
+    source: unrecognized.value ? "other_platform" : undefined,
     files: rejectedFiles.value,
     // The team sees the file name even when it was the only one. A wrong
     // platform has no list: the hint is the reason.
@@ -396,22 +479,53 @@ const dropDescription = computed(() =>
  * What each platform's sheet should look like, shown above the drop zone.
  * Kept in line with the extraction API's templates (sheet_mapper.TEMPLATES).
  */
+/** Headers that do the same thing, and what that is, in plain words. */
+type HeaderInfo = { names: string[]; use: string };
+type ExpectedFile = {
+  name: string;
+  required: boolean;
+  /** What the file adds, in one line. */
+  about: string;
+  /** The sheet the headers are on, for a workbook. */
+  sheet?: string;
+  /** Headers the file must have, in the export's order. */
+  headers: HeaderInfo[];
+  /** Headers read when they're there. */
+  optional?: HeaderInfo[];
+};
 type FileOption = {
   label: string;
   icon: string;
   /** One Excel file (any name), or CSV files known by name. */
   kind: "excel" | "csv";
-  /**
-   * columns: the file's first columns, as in a real export, to recognize it
-   * by; more: it has other columns after them.
-   */
-  files: {
-    name: string;
-    required: boolean;
-    columns: string[];
-    more: boolean;
-  }[];
+  files: ExpectedFile[];
 };
+
+const NOT_SAVED = "Read, not saved";
+const EASYCHAIR_SUBMISSION_HEADERS: HeaderInfo[] = [
+  {
+    names: ["#"],
+    use: "Submission number. A poster file whose name starts with it, like 17.pdf or 17_smith.pdf, gets this row",
+  },
+  { names: ["Title"], use: "Poster title" },
+  { names: ["Authors"], use: "Author names" },
+  { names: ["Submitted", "Last updated"], use: "Not used" },
+  { names: ["Keywords"], use: "Keywords, one per line" },
+  {
+    names: ["Decision"],
+    use: "Only accepted submissions are used; the rest are skipped",
+  },
+  { names: ["Abstract"], use: "Abstract" },
+];
+const EASYCHAIR_SUBMISSION_OPTIONAL: HeaderInfo[] = [
+  { names: ["Track name"], use: "Added to the keywords" },
+  {
+    names: ["Form fields"],
+    use: "Your submission form's answers: DOI and code links become related links, a license is suggested, and talk-only submissions are skipped",
+  },
+  { names: ["Deleted"], use: "Deleted submissions are skipped" },
+  { names: ["Track #", "Notified", "Reviews sent"], use: "Not used" },
+];
 const PLATFORM_EXPECTATIONS: Record<
   SheetPlatform,
   {
@@ -431,8 +545,11 @@ const PLATFORM_EXPECTATIONS: Record<
           {
             name: "EasyChair_conference_data.xlsx",
             required: true,
-            columns: ["#", "title", "authors"],
-            more: true,
+            about:
+              "EasyChair's Conference data download. We read each submission from its Submissions sheet, and author details from its Authors sheet.",
+            sheet: "Submissions",
+            headers: EASYCHAIR_SUBMISSION_HEADERS,
+            optional: EASYCHAIR_SUBMISSION_OPTIONAL,
           },
         ],
       },
@@ -444,26 +561,58 @@ const PLATFORM_EXPECTATIONS: Record<
           {
             name: "submission.csv",
             required: true,
-            columns: ["#", "title", "authors"],
-            more: true,
+            about:
+              "Your submissions, one row each. It's the only CSV file you need.",
+            headers: EASYCHAIR_SUBMISSION_HEADERS,
+            optional: EASYCHAIR_SUBMISSION_OPTIONAL,
           },
           {
             name: "author.csv",
             required: false,
-            columns: ["submission #", "first name", "last name"],
-            more: true,
+            about: "Each author's name, affiliation and ORCID iD.",
+            headers: [
+              {
+                names: ["submission #"],
+                use: "The submission the author is on",
+              },
+              { names: ["first name", "last name"], use: "Author name" },
+              { names: ["affiliation"], use: "Author affiliation" },
+            ],
+            optional: [
+              {
+                names: ["Web page"],
+                use: "The author's ORCID iD, when it's an orcid.org link",
+              },
+              {
+                names: ["email", "country", "person #", "corresponding?"],
+                use: NOT_SAVED,
+              },
+            ],
           },
           {
             name: "submission_topic.csv",
             required: false,
-            columns: ["submission #", "topic"],
-            more: false,
+            about:
+              "The topics picked for each submission, added to its keywords.",
+            headers: [
+              {
+                names: ["submission #"],
+                use: "The submission the topic is on",
+              },
+              { names: ["topic"], use: "Added to the keywords" },
+            ],
           },
           {
             name: "topics.csv",
             required: false,
-            columns: ["topic", "header?"],
-            more: false,
+            about: "Your conference's topic list, to leave out group headings.",
+            headers: [
+              { names: ["topic"], use: "Topic name" },
+              {
+                names: ["header?"],
+                use: "Marks group headings, which aren't used as keywords",
+              },
+            ],
           },
         ],
       },
@@ -479,8 +628,24 @@ const PLATFORM_EXPECTATIONS: Record<
           {
             name: "Curious_poster_information.xlsx",
             required: true,
-            columns: ["Position", "Track", "Title"],
-            more: true,
+            about: "Curious's poster information template, one row per poster.",
+            headers: [
+              {
+                names: ["Position"],
+                use: "Poster number. A poster file whose name starts with it can get this row",
+              },
+              { names: ["Track"], use: "Added to the keywords" },
+              { names: ["Title"], use: "Poster title" },
+              { names: ["Authors"], use: "Author names" },
+              { names: ["Contact Author", "Contact E-Mail"], use: NOT_SAVED },
+              { names: ["Affiliation"], use: "Author affiliations" },
+              { names: ["Abstract"], use: "Abstract" },
+              { names: ["Website"], use: "Added as a related link" },
+              {
+                names: ["LinkedIn", "Instagram", "Bluesky", "X", "Comment"],
+                use: NOT_SAVED,
+              },
+            ],
           },
         ],
       },
@@ -489,6 +654,26 @@ const PLATFORM_EXPECTATIONS: Record<
   },
 };
 const expectations = computed(() => PLATFORM_EXPECTATIONS[platform.value]);
+
+/** Every header name, in order. */
+function headerNames(headers: HeaderInfo[]) {
+  return headers.flatMap((header) => header.names);
+}
+
+/** Whether a header row has any header the chosen platform's files use. */
+function hasPlatformHeaders(found: string[]) {
+  const known = new Set(
+    expectations.value.fileOptions.flatMap((option) =>
+      option.files.flatMap((file) =>
+        headerNames([...file.headers, ...(file.optional ?? [])]).map((name) =>
+          name.toLowerCase(),
+        ),
+      ),
+    ),
+  );
+
+  return found.some((header) => known.has(header.trim().toLowerCase()));
+}
 
 /**
  * "author.csv · Row 1", or null when it isn't at one place. The file is left
@@ -558,6 +743,7 @@ function rejectSheet(
     files,
     switchTo,
     canSend = true,
+    unknown = false,
   }: {
     hint?: string;
     /** The refused files, kept for Send it to us and the platform switch. */
@@ -568,9 +754,15 @@ function rejectSheet(
      * file types or files) or should just retry: no Send it to us then.
      */
     canSend?: boolean;
+    /** Not a worksheet we know (see `unrecognized`). */
+    unknown?: boolean;
   },
 ) {
   sendOffered.value = canSend && !switchTo && files.length > 0;
+  unrecognized.value = unknown;
+  // The next file is read as the chosen platform, not detected from this drop.
+  detectPlatform.value = false;
+  requestPlatformName.value = "";
   rejectedName.value = name;
   rejectionHint.value = hint ?? null;
   // A hint that says it all (the wrong platform) needs no list under it.
@@ -591,7 +783,7 @@ function rejectSheet(
   suggestedPlatform.value = switchTo ?? null;
   rejectedFiles.value = files;
   sendError.value = null;
-  sendPanelOpen.value = false;
+  sendPanelOpen.value = unknown;
   holdAcknowledged.value = false;
   showAllIssues.value = false;
   sheetFiles.value = before.files;
@@ -607,6 +799,37 @@ const suggestedLabel = computed(
     "",
 );
 
+const rejectionTitle = computed(() => {
+  const many = rejectedFiles.value.length > 1;
+  if (unrecognized.value)
+    return many
+      ? "We don't recognize these files"
+      : "We don't recognize this worksheet";
+
+  if (suggestedLabel.value && !many)
+    return `This looks like ${/^[aeiou]/i.test(suggestedLabel.value) ? "an" : "a"} ${suggestedLabel.value} worksheet`;
+
+  return many
+    ? "We couldn't use these files"
+    : `We couldn't use ${rejectedName.value || "this file"}`;
+});
+const rejectionDescription = computed(() => {
+  if (unrecognized.value) {
+    const name = rejectedName.value || "This file";
+    const known =
+      choice.value === "easychair" || choice.value === "curious"
+        ? `doesn't have the headers ${platformArticle.value} ${platformLabel.value} export has`
+        : "doesn't look like an EasyChair or Curious export";
+
+    return `${name} ${known}.`;
+  }
+
+  return (
+    rejectionHint.value ??
+    `Fix ${rejectionIssues.value.length === 1 ? "this" : "these"} and add the ${rejectedFiles.value.length > 1 ? "files" : "file"} again.`
+  );
+});
+
 /** Try the refused files again as the platform they look like. */
 function switchPlatform() {
   const target = suggestedPlatform.value;
@@ -620,10 +843,10 @@ function switchPlatform() {
   importSheet(before, files.map((file) => file.name).join(" + "));
 }
 
-/** Give up on the worksheet: details come from the posters (Skip this step). */
+/** Give up on the worksheet: details come from the posters. */
 function continueWithoutSheet() {
   removeSheet();
-  choice.value = "skip";
+  choice.value = undefined;
 }
 
 // Bumped on every map request and on remove; stale responses are ignored.
@@ -638,14 +861,17 @@ async function mapSheet(
   if (!props.bulkJobId || !sheetFiles.value.length) return;
   if (!recheck) cancelRecheck();
   checkedNamesKey = posterNamesKey.value;
+  const sentNamesKey = checkedNamesKey;
   const sent = [...sheetFiles.value];
   const request = ++mapRequest;
+  const detect = detectPlatform.value;
+  detectPlatform.value = false;
   loading.value = true;
   try {
     const form = new FormData();
     for (const file of sheetFiles.value) form.append("sheet", file, file.name);
-    form.append("file_names", JSON.stringify(props.posterFileNames));
-    form.append("format", platform.value);
+    form.append("file_names", JSON.stringify(posterNames.value));
+    if (!detect) form.append("format", platform.value);
     const data = await $fetch<PosterSheetMappingResult>(
       `/api/bulk-poster-submissions/${props.bulkJobId}/poster-sheet`,
       { method: "POST", body: form },
@@ -673,9 +899,33 @@ async function mapSheet(
 
       return;
     }
+    // Dropped with the posters: the platform is the one the sheet matched.
+    if (detect) {
+      const matched = templatePlatform(data.template.id);
+      if (!matched) {
+        rejectSheet(
+          "We couldn't tell which platform this worksheet is from.",
+          [],
+          before,
+          name,
+          {
+            hint: "We couldn't tell which platform this worksheet is from.",
+            files: sent,
+            unknown: true,
+          },
+        );
+
+        return;
+      }
+      choice.value = matched;
+    }
+    if (!recheck && !detect && foundBy.value === "headers")
+      foundBy.value = null;
     // Read and usable: it's used straight away. Remove takes it out.
     result.value = data;
     useSheet();
+    // Posters added or removed while it was read: match against them too.
+    if (posterNamesKey.value !== sentNamesKey) scheduleRecheck();
   } catch (error) {
     // Stale response, or a background re-check failed: leave things as they are.
     if (request !== mapRequest || recheck) return;
@@ -705,12 +955,22 @@ async function mapSheet(
     // The other platform's missing columns aren't worth reading when the
     // dialog offers to switch: one line says what's wrong.
     const issues = switchTo ? [] : (data?.data?.issues ?? []);
+    // None of the chosen platform's headers: likely not its export at all,
+    // so a list of missing columns would only confuse.
+    const unknown =
+      data?.data?.code === "format_mismatch" &&
+      !switchTo &&
+      issues.length > 0 &&
+      issues.every(
+        (issue) => issue.missing.length && !hasPlatformHeaders(issue.found),
+      );
     // 422 is the API reading the file and refusing it; anything else is the
     // service failing, which a retry fixes. Wrong files are the organizer's.
     const status = (error as { statusCode?: number })?.statusCode;
     const canSend =
-      status === 422 &&
-      !(issues.length && issues.every((issue) => issue.fixable));
+      unknown ||
+      (status === 422 &&
+        !(issues.length && issues.every((issue) => issue.fixable)));
     // Leave out files that aren't part of the export and check the rest.
     if (csvMode.value && status === 422 && !switchTo) {
       const named = sent.filter(
@@ -756,6 +1016,7 @@ async function mapSheet(
         : undefined,
       files: sent,
       switchTo: switchTo?.value,
+      unknown,
     });
   } finally {
     if (request === mapRequest) loading.value = false;
@@ -889,8 +1150,13 @@ const filesHeading = computed(() => {
   return "Files added";
 });
 
-function onSheetSelected(dropped: File[]) {
+function onSheetSelected(dropped: File[], withPosters = false) {
   if (!dropped.length) return;
+  // Added under a card: the platform is the one chosen, unless these are
+  // more files for a CSV export that came in with the posters.
+  if (!withPosters && !(csvMode.value && dropped.every(isCsv)))
+    foundBy.value = null;
+  routedNames.value = withPosters ? dropped.map((file) => file.name) : [];
   // We keep the files ourselves, so the next drop starts empty.
   uploadRef.value?.clearFiles();
   const before = snapshot();
@@ -928,7 +1194,16 @@ function onSheetSelected(dropped: File[]) {
   }
   // Several files only make sense as one export split over CSV/TSV files.
   const split = files.length > 1 && files.every(isCsv);
+  // One workbook at a time: the last one is used, the others are named.
+  if (!split && files.length > 1) {
+    notifyLeftOut(
+      files.slice(0, -1).map((file) => file.name),
+      `Only one Excel workbook can be imported at a time, so we used ${files.at(-1)?.name ?? "the last one"}.`,
+    );
+  }
   sheetFiles.value = split ? files : files.slice(-1);
+  if (withPosters)
+    routedNames.value = sheetFiles.value.map((file) => file.name);
   confirmedName.value = null;
   importSheet(before, dropped.map((file) => file.name).join(" + "));
 }
@@ -980,7 +1255,7 @@ function useSheet() {
     pairs: result.value.pairs ?? [],
     hints: result.value.hints,
     titleMatches: {},
-    browserFileNames: [...props.posterFileNames],
+    browserFileNames: [...posterNames.value],
     orcidLookups: readPendingPosterSheet(props.bulkJobId)?.orcidLookups,
   });
   confirmedName.value = sheetName.value;
@@ -1004,9 +1279,7 @@ const postersWithoutRow = computed<string[] | null>(() => {
     (mapped.pairs ?? []).map((pair) => pair.file_name.toLowerCase()),
   );
 
-  return props.posterFileNames.filter(
-    (name) => !linked.has(name.toLowerCase()),
-  );
+  return posterNames.value.filter((name) => !linked.has(name.toLowerCase()));
 });
 
 /**
@@ -1015,13 +1288,13 @@ const postersWithoutRow = computed<string[] | null>(() => {
  */
 const rowsWithoutPoster = computed(() => {
   const mapped = result.value;
-  if (!mapped?.match_rows?.length || !props.posterFileNames.length) {
+  if (!mapped?.match_rows?.length || !posterNames.value.length) {
     return null;
   }
   const linked = new Set(
     (mapped.pairs ?? []).map((pair) => pair.file_name.toLowerCase()),
   );
-  const allLinked = props.posterFileNames.every((name) =>
+  const allLinked = posterNames.value.every((name) =>
     linked.has(name.toLowerCase()),
   );
 
@@ -1053,11 +1326,147 @@ const posterCountNote = computed(() => {
     return `We couldn't find a poster for ${one ? "1 row" : `${leftover.length} rows`} in your worksheet, so ${one ? "it" : "they"} won't be used. If you meant to include ${one ? "that poster" : "those posters"}, add ${one ? "it" : "them"} above.`;
   }
 
-  const uploaded = props.posterFileNames.length;
+  const uploaded = posterNames.value.length;
   const inSheet = sheetRowCount.value;
   if (!uploaded || !inSheet || uploaded === inSheet) return null;
 
   return `Your worksheet has ${inSheet} ${inSheet === 1 ? "row" : "rows"} for ${posters(uploaded)}. Once the posters are read, we'll match rows to posters by title. Posters without a row use details extracted from the poster, and rows without a poster won't be used.`;
+});
+
+/** Poster fields a worksheet column can fill, in plain words. */
+const FIELD_LABELS: Record<string, string> = {
+  title: "Title",
+  authors: "Authors",
+  affiliations: "Affiliations",
+  abstract: "Abstract",
+  keywords: "Keywords",
+  track: "Track (as a keyword)",
+  language: "Language",
+  domain: "Research field",
+  website: "Website (as a related link)",
+  doi: "DOI",
+};
+/** Fields a worksheet has that the poster record keeps no place for. */
+const NOT_SAVED_FIELDS = new Set([
+  "contact_name",
+  "contact_email",
+  "social",
+  "comment",
+]);
+
+/**
+ * What we read from the imported worksheet, shown under it: the platform and
+ * how we knew it, where the rows are, how they link to posters, the fields
+ * they fill and the rows left out. Null after a reload, when only the rows
+ * are kept.
+ */
+const importSummary = computed(() => {
+  const mapped = result.value;
+  if (!mapped?.ok || !confirmedName.value) return null;
+
+  const fills = [
+    ...new Set(
+      mapped.mapping.flatMap((column) =>
+        column.stored && column.field && FIELD_LABELS[column.field]
+          ? [FIELD_LABELS[column.field]!]
+          : [],
+      ),
+    ),
+  ];
+  const notSaved = mapped.mapping
+    .filter((column) => column.field && NOT_SAVED_FIELDS.has(column.field))
+    .map((column) => column.column);
+
+  const authorsFrom = !mapped.authors_table
+    ? null
+    : csvMode.value
+      ? "author.csv"
+      : `the ${mapped.authors_table} sheet`;
+  const readFrom = [
+    csvMode.value
+      ? (mainCsvFile.value?.name ?? mapped.sheet_name)
+      : `${mapped.sheet_name} sheet`,
+    `headers in row ${mapped.header_row}`,
+  ].join(", ");
+
+  const link = mapped.file_column;
+  const waiting = mapped.match_rows.length;
+  const linkText = !link
+    ? "No header names the poster files, so we'll match rows to posters by title once the posters are read."
+    : link.method === "number"
+      ? `By the number in the "${link.column}" column: a poster file whose name starts with it, like 17.pdf or 17_smith.pdf, gets that row.`
+      : `By the poster file names in the "${link.column}" column.`;
+  const waitingText =
+    link && waiting
+      ? `${waiting === 1 ? "1 row isn't" : `${waiting} rows aren't`} linked to a file yet. We'll match ${waiting === 1 ? "it" : "them"} by title once the posters are read.`
+      : null;
+
+  const skippedParts = (
+    [
+      [mapped.skipped.not_accepted, "not accepted"],
+      [mapped.skipped.deleted, "deleted"],
+      [mapped.skipped.talk_only, "talk only"],
+    ] as const
+  )
+    .filter(([count]) => count > 0)
+    .map(([count, why]) => `${count} ${why}`);
+  const skippedTotal =
+    mapped.skipped.not_accepted +
+    mapped.skipped.deleted +
+    mapped.skipped.talk_only;
+  const skippedRows = (mapped.skipped_rows ?? []).map((row) => ({
+    row: row.row,
+    poster: [row.number ? `#${row.number}` : null, row.title]
+      .filter(Boolean)
+      .join(" "),
+    why:
+      row.reason === "not_accepted"
+        ? `not accepted (${row.detail ? `decision: ${row.detail}` : "no decision"})`
+        : row.reason === "talk_only"
+          ? "talk only"
+          : "deleted",
+  }));
+
+  const missing = postersWithoutRow.value;
+  const rows = sheetRowCount.value;
+
+  return {
+    platform: `${platformLabel.value}, ${
+      foundBy.value === "headers"
+        ? "recognized from its headers"
+        : foundBy.value === "csv"
+          ? "since CSV files are EasyChair's export"
+          : "as you chose"
+    }`,
+    readFrom: authorsFrom
+      ? `${readFrom}. Author details from ${authorsFrom}.`
+      : readFrom,
+    linkText,
+    waitingText,
+    fills,
+    notSaved,
+    skipped: skippedTotal
+      ? `${skippedTotal} ${skippedTotal === 1 ? "row" : "rows"}: ${skippedParts.join(", ")}`
+      : null,
+    skippedRows,
+    skippedUnlisted: skippedRows.length ? skippedTotal - skippedRows.length : 0,
+    stats: [
+      {
+        label: rows === 1 ? "Row in your worksheet" : "Rows in your worksheet",
+        value: rows,
+      },
+      { label: "Linked to a poster file", value: mapped.pairs?.length ?? 0 },
+      missing
+        ? {
+            label:
+              missing.length === 1
+                ? "Poster not in your worksheet"
+                : "Posters not in your worksheet",
+            value: missing.length,
+          }
+        : { label: "Rows to match by title", value: waiting },
+    ],
+  };
 });
 
 function removeSheet() {
@@ -1071,6 +1480,9 @@ function removeSheet() {
   confirmedName.value = null;
   rejectionIssues.value = [];
   rejectionOpen.value = false;
+  routedNames.value = [];
+  detectPlatform.value = false;
+  foundBy.value = null;
   uploadRef.value?.clearFiles();
 }
 
@@ -1090,7 +1502,7 @@ function cancelRecheck() {
 
 // Sorted so a file moving from "uploading" to "stored" doesn't look like a change.
 const posterNamesKey = computed(() =>
-  props.posterFileNames
+  posterNames.value
     .map((name) => name.toLowerCase())
     .sort()
     .join("\n"),
@@ -1098,17 +1510,21 @@ const posterNamesKey = computed(() =>
 // Poster list the sheet was last mapped against.
 let checkedNamesKey: string | null = null;
 
-// Re-map the sheet when the poster list changes, but only once uploads are done.
-watch([posterNamesKey, () => props.postersUploading], ([key, uploading]) => {
+/** Re-map the sheet against the current posters, once uploads are done. */
+function scheduleRecheck() {
   cancelRecheck();
-  if (uploading || key === checkedNamesKey) return;
+  if (props.postersUploading || posterNamesKey.value === checkedNamesKey)
+    return;
   if (!sheetFiles.value.length || !result.value) return;
   recheckTimer = setTimeout(() => {
     recheckTimer = undefined;
     if (!sheetFiles.value.length || !result.value) return;
     mapSheet(undefined, undefined, true);
   }, RECHECK_DELAY_MS);
-});
+}
+
+// Re-map the sheet when the poster list changes, but only once uploads are done.
+watch([posterNamesKey, () => props.postersUploading], scheduleRecheck);
 
 onBeforeUnmount(cancelRecheck);
 </script>
@@ -1117,7 +1533,10 @@ onBeforeUnmount(cancelRecheck);
   <div
     class="space-y-4 rounded-lg border border-gray-200 p-4 dark:border-gray-800"
   >
-    <h4 class="text-sm font-semibold">Poster worksheets</h4>
+    <h4 class="flex items-center gap-2 text-sm font-semibold">
+      Poster worksheets
+      <UBadge color="neutral" variant="subtle" size="sm" label="Optional" />
+    </h4>
 
     <!-- Held: the team has the worksheet; the batch waits on this step -->
     <div
@@ -1175,7 +1594,7 @@ onBeforeUnmount(cancelRecheck);
         "
         :description="
           releasedReason === 'unsupported_platform'
-            ? `If our email says we now support your platform, add your worksheet below under that option. Otherwise choose Skip this step, and we'll read the details from your posters.`
+            ? `If our email says we now support your platform, add your worksheet below under that option. Otherwise just continue, and we'll read the details from your posters.`
             : 'Add your worksheet again below, using the option from our email.'
         "
         close
@@ -1189,14 +1608,23 @@ onBeforeUnmount(cancelRecheck);
       >
         <legend class="mb-3 text-sm">
           <span class="font-medium">
-            Do you have poster worksheets from a conference platform?
+            Do you have a poster worksheet from your conference platform?
           </span>
 
           <span class="text-muted mt-1 block">
-            If you have a worksheet from a conference platform, choose the
-            platform to fill in your poster details from it. If yours isn't
-            listed, choose Other platform and we'll help. No worksheet? Skip
-            this step.
+            A worksheet fills in each poster's title, authors and other details.
+            Choose your platform to see the files it needs. If yours isn't
+            listed, choose Other platform and we'll help. Already dropped it
+            with your posters? We add it here for you.
+          </span>
+
+          <span class="mt-2 flex items-center gap-1.5">
+            <UIcon
+              name="i-lucide-arrow-right"
+              class="text-primary size-4 shrink-0"
+            />
+            No worksheet? Just continue, and we'll read the details from your
+            posters.
           </span>
         </legend>
 
@@ -1256,6 +1684,51 @@ onBeforeUnmount(cancelRecheck);
         Remove your worksheet files to choose a different option.
       </p>
 
+      <!-- Undo a platform choice; set apart from the cards so it's easy to spot -->
+      <div
+        v-if="choice && !confirmedName && !sheetFiles.length"
+        class="border-default bg-elevated/50 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-3"
+      >
+        <p class="flex items-center gap-2 text-sm font-medium">
+          <UIcon name="i-lucide-file-x" class="text-muted size-5 shrink-0" />
+          No worksheet after all?
+        </p>
+
+        <UButton
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-x"
+          label="Clear choice, I don't have a worksheet"
+          @click="choice = undefined"
+        />
+      </div>
+
+      <!-- Worksheet files that came in with the posters -->
+      <div
+        v-if="routedNames.length && sheetFiles.length && !confirmedName"
+        class="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2 text-sm dark:border-sky-900 dark:bg-sky-950/20"
+        role="status"
+      >
+        <UIcon
+          :name="loading ? 'i-lucide-loader-circle' : 'i-lucide-info'"
+          class="size-4 shrink-0 text-sky-600 dark:text-sky-400"
+          :class="{ 'animate-spin': loading }"
+        />
+
+        <span class="min-w-0 flex-1">
+          <span class="font-medium">{{ routedNames.join(", ") }}</span>
+          {{
+            loading
+              ? routedNames.length === 1
+                ? "came in with your posters. Reading it…"
+                : "came in with your posters. Reading them…"
+              : routedNames.length === 1
+                ? "came in with your posters, so we added it here."
+                : "came in with your posters, so we added them here."
+          }}
+        </span>
+      </div>
+
       <p
         v-if="stepProblem"
         class="text-error flex items-center gap-2 text-sm"
@@ -1265,12 +1738,19 @@ onBeforeUnmount(cancelRecheck);
         {{ stepProblem }}
       </p>
 
-      <!-- Other platform: send the worksheets to the team (holds the batch) -->
+      <!-- Other platform: send the worksheets to the team (holds the batch).
+           No worksheet to send? Clear the choice, or just continue. -->
       <div
         v-if="choice === 'other' && !confirmedName"
-        class="border-default bg-elevated/40 space-y-3 rounded-lg border p-3 text-sm"
+        class="border-default bg-elevated/40 space-y-4 rounded-lg border p-3 text-sm sm:p-4"
       >
-        <form class="space-y-2" @submit.prevent="sendOtherPlatform">
+        <p>
+          Send us your worksheet and we'll look into supporting your platform.
+          Nothing to send? Just Save and Continue, and we'll read each poster's
+          details from the poster.
+        </p>
+
+        <form class="space-y-3" @submit.prevent="sendOtherPlatform">
           <UFormField label="Conference platform" required>
             <UInput
               v-model="otherPlatformName"
@@ -1304,11 +1784,7 @@ onBeforeUnmount(cancelRecheck);
             </UiFileUpload>
           </UFormField>
 
-          <WorksheetContactEmail
-            v-model:email="contactEmail"
-            v-model:confirmed="contactConfirmed"
-            help="We'll get back to you here within 7 days."
-          />
+          <WorksheetContactEmail v-model:email="contactEmail" />
 
           <SubmissionHoldNotice
             v-model:acknowledged="holdAcknowledged"
@@ -1328,40 +1804,142 @@ onBeforeUnmount(cancelRecheck);
               !contactReady
             "
           />
+
+          <p v-if="sendError" class="text-error" role="alert">
+            {{ sendError }}
+          </p>
         </form>
-
-        <p v-if="sendError" class="text-error" role="alert">
-          {{ sendError }}
-        </p>
       </div>
 
-      <!-- The worksheet in use -->
-      <div
+      <!-- The worksheet in use, and what we read from it -->
+      <section
         v-if="confirmedName"
-        class="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50/60 px-3 py-2 text-sm dark:border-green-900 dark:bg-green-950/20"
+        class="overflow-hidden rounded-lg border border-green-200 bg-green-50/60 text-sm dark:border-green-900 dark:bg-green-950/20"
+        aria-label="Worksheet imported"
       >
-        <UIcon
-          name="i-lucide-circle-check"
-          class="text-success size-4 shrink-0"
-        />
+        <div class="flex items-center gap-2 px-3 py-2">
+          <UIcon
+            name="i-lucide-circle-check"
+            class="text-success size-4 shrink-0"
+          />
 
-        <span class="min-w-0 flex-1 truncate" :title="confirmedName">
-          <span class="font-medium">{{ confirmedName }}</span>
-          imported
-          <template v-if="sheetRowCount">
-            · {{ sheetRowCount }}
-            {{ sheetRowCount === 1 ? "poster" : "posters" }}
-          </template>
-        </span>
+          <span class="min-w-0 flex-1" :title="confirmedName">
+            <span class="font-medium [overflow-wrap:anywhere]">
+              {{ confirmedName }}
+            </span>
+            {{
+              routedNames.length
+                ? "came in with your posters and was imported"
+                : "imported"
+            }}
+            <template v-if="choice === 'easychair' || choice === 'curious'">
+              as {{ platformArticle }} {{ platformLabel }} worksheet
+            </template>
+          </span>
 
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          label="Remove"
-          @click="removeSheet"
-        />
-      </div>
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            label="Remove"
+            @click="removeSheet"
+          />
+        </div>
+
+        <div
+          v-if="importSummary"
+          class="space-y-3 border-t border-green-200 bg-white/70 p-3 dark:border-green-900 dark:bg-neutral-900/40"
+        >
+          <dl class="grid grid-cols-3 gap-2">
+            <div
+              v-for="stat in importSummary.stats"
+              :key="stat.label"
+              class="border-default bg-default rounded-md border px-3 py-2"
+            >
+              <dt class="text-muted text-xs">{{ stat.label }}</dt>
+
+              <dd class="text-highlighted text-lg font-semibold">
+                {{ stat.value }}
+              </dd>
+            </div>
+          </dl>
+
+          <dl class="grid gap-x-4 gap-y-2 sm:grid-cols-[10rem_1fr]">
+            <dt class="text-muted font-medium">Platform</dt>
+
+            <dd>{{ importSummary.platform }}</dd>
+
+            <dt class="text-muted font-medium">Read from</dt>
+
+            <dd>{{ importSummary.readFrom }}</dd>
+
+            <dt class="text-muted font-medium">How rows find posters</dt>
+
+            <dd>
+              {{ importSummary.linkText }}
+              <span v-if="importSummary.waitingText" class="text-muted block">
+                {{ importSummary.waitingText }}
+              </span>
+            </dd>
+
+            <template v-if="importSummary.fills.length">
+              <dt class="text-muted font-medium">Fills in</dt>
+
+              <dd class="flex flex-wrap gap-1">
+                <UBadge
+                  v-for="field in importSummary.fills"
+                  :key="field"
+                  color="success"
+                  variant="subtle"
+                  :label="field"
+                />
+              </dd>
+            </template>
+
+            <template v-if="importSummary.notSaved.length">
+              <dt class="text-muted font-medium">Read, not saved</dt>
+
+              <dd>{{ importSummary.notSaved.join(", ") }}</dd>
+            </template>
+
+            <template v-if="importSummary.skipped">
+              <dt class="text-muted font-medium">Skipped</dt>
+
+              <dd>
+                {{ importSummary.skipped }}
+
+                <ul
+                  v-if="importSummary.skippedRows.length"
+                  class="mt-1 max-h-40 space-y-0.5 overflow-y-auto text-xs"
+                >
+                  <li
+                    v-for="row in importSummary.skippedRows"
+                    :key="row.row"
+                    class="flex gap-2"
+                  >
+                    <span class="text-muted w-14 shrink-0 tabular-nums">
+                      Row {{ row.row }}
+                    </span>
+
+                    <span class="min-w-0 truncate" :title="row.poster">
+                      {{ row.poster || "No title" }}
+                    </span>
+
+                    <span class="text-muted shrink-0"> · {{ row.why }} </span>
+                  </li>
+                </ul>
+
+                <p
+                  v-if="importSummary.skippedUnlisted > 0"
+                  class="text-muted mt-1 text-xs"
+                >
+                  And {{ importSummary.skippedUnlisted }} more.
+                </p>
+              </dd>
+            </template>
+          </dl>
+        </div>
+      </section>
 
       <!-- Posters and rows don't line up: one line, plus the posters without
            a row when that's already certain -->
@@ -1514,32 +2092,74 @@ onBeforeUnmount(cancelRecheck);
                           :label="file.required ? 'Required' : 'Optional'"
                         />
 
-                        <span
-                          class="flex w-full flex-wrap items-center gap-1 pl-6"
-                          :aria-label="`Headers: ${file.columns.join(', ')}${file.more ? ', and more' : ''}`"
-                        >
-                          <span class="text-muted text-xs" aria-hidden="true">
-                            Headers:
-                          </span>
+                        <div class="w-full space-y-2 pl-6">
+                          <p class="text-muted">{{ file.about }}</p>
 
-                          <span
-                            v-for="column in file.columns"
-                            :key="column"
-                            class="bg-elevated text-muted rounded px-1 py-px font-mono text-[11px] leading-4 ring-1 ring-gray-200 dark:ring-gray-700"
-                            aria-hidden="true"
-                          >
-                            {{ column }}
-                          </span>
+                          <div class="flex flex-wrap items-center gap-1">
+                            <span class="text-muted text-xs font-medium">
+                              {{
+                                file.sheet
+                                  ? `${file.sheet} sheet headers:`
+                                  : "Headers:"
+                              }}
+                            </span>
 
-                          <span
-                            v-if="file.more"
-                            class="text-muted text-xs"
-                            title="More headers follow"
-                            aria-hidden="true"
+                            <code
+                              v-for="header in headerNames(file.headers)"
+                              :key="header"
+                              class="bg-elevated text-highlighted rounded px-1.5 py-0.5 font-mono text-xs ring-1 ring-gray-200 dark:ring-gray-700"
+                            >
+                              {{ header }}
+                            </code>
+                          </div>
+
+                          <details
+                            class="text-xs"
+                            :open="csvMode && file.required && !hasMainCsv"
                           >
-                            …
-                          </span>
-                        </span>
+                            <summary
+                              class="text-primary cursor-pointer font-medium select-none"
+                            >
+                              What each header is for
+                            </summary>
+
+                            <dl
+                              class="mt-2 grid grid-cols-[minmax(5rem,auto)_1fr] gap-x-3 gap-y-1.5"
+                            >
+                              <template
+                                v-for="header in file.headers"
+                                :key="header.names.join()"
+                              >
+                                <dt class="font-mono">
+                                  {{ header.names.join(", ") }}
+                                </dt>
+
+                                <dd class="text-muted">{{ header.use }}</dd>
+                              </template>
+                            </dl>
+
+                            <template v-if="file.optional?.length">
+                              <p class="mt-3 font-medium">
+                                Optional headers, read when they're there
+                              </p>
+
+                              <dl
+                                class="mt-1.5 grid grid-cols-[minmax(5rem,auto)_1fr] gap-x-3 gap-y-1.5"
+                              >
+                                <template
+                                  v-for="header in file.optional"
+                                  :key="header.names.join()"
+                                >
+                                  <dt class="font-mono">
+                                    {{ header.names.join(", ") }}
+                                  </dt>
+
+                                  <dd class="text-muted">{{ header.use }}</dd>
+                                </template>
+                              </dl>
+                            </template>
+                          </details>
+                        </div>
                       </template>
                     </li>
                   </ul>
@@ -1626,7 +2246,7 @@ onBeforeUnmount(cancelRecheck);
       </div>
     </template>
 
-    <!-- Files left out of an EasyChair CSV export -->
+    <!-- Files left out: of an EasyChair CSV export, or extra workbooks -->
     <UModal
       v-model:open="leftOutOpen"
       :title="
@@ -1634,7 +2254,10 @@ onBeforeUnmount(cancelRecheck);
           ? 'This file wasn\'t imported'
           : 'These files weren\'t imported'
       "
-      :description="`Posters.science only accepts these CSV files from an EasyChair export: ${EASYCHAIR_CSV_FILES.slice(0, -1).join(', ')} and ${EASYCHAIR_CSV_FILES.at(-1)}.`"
+      :description="
+        leftOutReason ??
+        `Posters.science only accepts these CSV files from an EasyChair export: ${EASYCHAIR_CSV_FILES.slice(0, -1).join(', ')} and ${EASYCHAIR_CSV_FILES.at(-1)}.`
+      "
       :ui="{ content: 'sm:max-w-md', footer: 'justify-end' }"
     >
       <template #body>
@@ -1665,87 +2288,152 @@ onBeforeUnmount(cancelRecheck);
     <!-- Why the sheet was refused, and where -->
     <UModal
       v-model:open="rejectionOpen"
-      :title="
-        rejectedFiles.length > 1
-          ? 'We couldn\'t use these files'
-          : `We couldn't use ${rejectedName || 'this file'}`
-      "
-      :description="
-        rejectionHint ??
-        `Fix ${rejectionIssues.length === 1 ? 'this' : 'these'} and add the ${rejectedFiles.length > 1 ? 'files' : 'file'} again.`
-      "
+      :title="rejectionTitle"
+      :description="rejectionDescription"
       :ui="{
-        content: 'sm:max-w-xl',
+        content: 'sm:max-w-2xl',
         footer: 'justify-end',
         body:
-          rejectionIssues.length || sendOffered || sendError ? '' : 'hidden',
+          (rejectionIssues.length && !unrecognized) || sendOffered || sendError
+            ? ''
+            : 'hidden',
       }"
     >
       <template #body>
-        <ul
-          v-if="rejectionIssues.length"
-          class="divide-default divide-y text-sm"
-        >
-          <li
-            v-for="(issue, index) in shownIssues"
-            :key="index"
-            class="py-2 first:pt-0 last:pb-0"
-          >
-            <p class="break-words">
-              <span v-if="issuePlace(issue)" class="text-muted font-medium">
-                {{ issuePlace(issue) }}:
-              </span>
-              {{ issue.message }}
-            </p>
-
-            <p
-              v-if="issue.missing.length"
-              class="mt-1 font-mono text-xs break-words text-red-700 dark:text-red-300"
+        <template v-if="rejectionIssues.length && !unrecognized">
+          <ul class="divide-default divide-y text-sm">
+            <li
+              v-for="(issue, index) in shownIssues"
+              :key="index"
+              class="py-3 first:pt-0 last:pb-0"
             >
-              {{ issue.missing.join(", ") }}
-            </p>
-          </li>
-        </ul>
+              <p
+                v-if="issuePlace(issue)"
+                class="text-highlighted flex items-center gap-1.5 font-semibold"
+              >
+                <UIcon
+                  name="i-lucide-file-spreadsheet"
+                  class="text-muted size-4 shrink-0"
+                  aria-hidden="true"
+                />
+                {{ issuePlace(issue) }}
+              </p>
 
-        <UButton
-          v-if="rejectionIssues.length > ISSUES_SHOWN && !showAllIssues"
-          variant="link"
-          color="neutral"
-          size="sm"
-          class="mt-1 px-0"
-          :label="`Show ${rejectionIssues.length - ISSUES_SHOWN} more`"
-          @click="showAllIssues = true"
-        />
+              <p class="mt-1 break-words">{{ issue.message }}</p>
 
-        <!-- A file straight from the platform that still fails is ours to fix. -->
-        <template v-if="sendOffered">
-          <USeparator
-            label="Exported it straight from the platform?"
-            :class="rejectionIssues.length ? 'mt-5' : ''"
-          />
+              <div
+                v-if="issue.missing.length"
+                class="mt-2 flex flex-wrap items-center gap-1.5"
+              >
+                <span class="text-muted text-xs font-medium">
+                  Missing headers:
+                </span>
 
-          <p class="text-muted mt-3 text-sm">
-            If you exported this worksheet from {{ platformLabel }} and it still
-            won't import, send it to the Posters.science team and we'll look
-            into it. Your batch will be on hold on this step while we do (up to
-            7 days), and we'll email you when you can continue.
-          </p>
+                <code
+                  v-for="column in issue.missing"
+                  :key="column"
+                  class="rounded bg-red-50 px-1.5 py-0.5 font-mono text-sm text-red-700 ring-1 ring-red-200 dark:bg-red-950/30 dark:text-red-300 dark:ring-red-900"
+                >
+                  {{ column }}
+                </code>
+              </div>
+            </li>
+          </ul>
 
-          <WorksheetContactEmail
-            v-if="sendPanelOpen"
-            v-model:email="contactEmail"
-            v-model:confirmed="contactConfirmed"
-            help=""
-            class="mt-3"
-          />
-
-          <SubmissionHoldNotice
-            v-if="sendPanelOpen"
-            v-model:acknowledged="holdAcknowledged"
-            description="Sending your worksheet locks this batch on this step until we've looked into it and emailed you, within 7 days."
-            class="mt-3"
+          <UButton
+            v-if="rejectionIssues.length > ISSUES_SHOWN && !showAllIssues"
+            variant="link"
+            color="neutral"
+            size="sm"
+            class="mt-1 px-0"
+            :label="`Show ${rejectionIssues.length - ISSUES_SHOWN} more`"
+            @click="showAllIssues = true"
           />
         </template>
+
+        <!-- A file straight from the platform that still fails is ours to
+             fix; a worksheet we don't know asks us to support its platform. -->
+        <section
+          v-if="sendOffered"
+          class="border-default bg-elevated/40 rounded-lg border p-4 text-sm"
+          :class="rejectionIssues.length && !unrecognized ? 'mt-5' : ''"
+          aria-labelledby="send-worksheet-heading"
+        >
+          <h3
+            id="send-worksheet-heading"
+            class="text-highlighted flex items-center gap-2 font-medium"
+          >
+            <UIcon
+              name="i-lucide-send"
+              class="text-muted size-4 shrink-0"
+              aria-hidden="true"
+            />
+            {{
+              unrecognized
+                ? "From another conference platform?"
+                : `Exported it straight from ${platformLabel}?`
+            }}
+          </h3>
+
+          <p class="text-muted mt-1">
+            {{
+              unrecognized
+                ? "Send it to us and we'll look into supporting your platform."
+                : sendPanelOpen
+                  ? "If it still won't import, send it to us and we'll look into it."
+                  : "If it still won't import, send it to us and we'll look into it. Your batch waits on this step until we email you, within 7 days."
+            }}
+          </p>
+
+          <form
+            v-if="sendPanelOpen"
+            class="mt-4 space-y-3"
+            @submit.prevent="sendToTeam"
+          >
+            <UFormField
+              v-if="unrecognized"
+              label="Conference platform"
+              required
+            >
+              <UInput
+                v-model="requestPlatformName"
+                placeholder="e.g. Oxford Abstracts, ConfTool"
+                :maxlength="100"
+                required
+                class="w-full"
+              />
+            </UFormField>
+
+            <WorksheetContactEmail v-model:email="contactEmail" />
+
+            <SubmissionHoldNotice
+              v-model:acknowledged="holdAcknowledged"
+              description="Sending your worksheet locks this batch on this step until we've looked into it and emailed you, within 7 days."
+            />
+
+            <div class="flex justify-end">
+              <UButton
+                type="submit"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-send"
+                label="Send it to us"
+                :loading="sendingToTeam"
+                :disabled="!canSendToTeam"
+              />
+            </div>
+          </form>
+
+          <UButton
+            v-else
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-send"
+            label="Send it to us"
+            class="mt-3"
+            @click="sendPanelOpen = true"
+          />
+        </section>
 
         <p v-if="sendError" class="text-error mt-2 text-sm" role="alert">
           {{ sendError }}
@@ -1753,37 +2441,18 @@ onBeforeUnmount(cancelRecheck);
       </template>
 
       <template #footer="{ close }">
-        <div class="flex w-full flex-wrap items-stretch justify-end gap-2">
+        <div class="flex w-full flex-wrap justify-end gap-2 sm:flex-nowrap">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             label="Continue without a worksheet"
             @click="continueWithoutSheet"
           />
 
           <UButton
-            v-if="sendOffered && !sendPanelOpen"
-            color="neutral"
-            variant="outline"
-            label="Send it to us"
-            @click="sendPanelOpen = true"
-          />
-
-          <UButton
-            v-if="sendOffered && sendPanelOpen"
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-send"
-            label="Send"
-            :loading="sendingToTeam"
-            :disabled="!contactReady"
-            @click="sendToTeam"
-          />
-
-          <UButton
             v-if="suggestedPlatform"
             color="primary"
-            :label="`Use as ${suggestedLabel}`"
+            :label="`Switch to ${suggestedLabel}`"
             @click="switchPlatform"
           />
 
