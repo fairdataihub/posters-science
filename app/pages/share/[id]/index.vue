@@ -801,7 +801,7 @@ async function onError(event: {
   if (hiddenConferenceError) {
     toast.add({
       title: "Batch conference information needs fixing",
-      description: `${hiddenConferenceError.message ?? "A conference field is invalid."} Fix it on the batch's Conference Information step.`,
+      description: `${hiddenConferenceError.message ?? "A conference field is invalid."} Fix it on the batch's Conference step.`,
       color: "error",
       icon: "material-symbols:error",
     });

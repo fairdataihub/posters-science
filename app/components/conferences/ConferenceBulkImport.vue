@@ -1242,7 +1242,7 @@ async function removeAllStagedPosters() {
     applyBatchStateFromJob(job);
     toast.add({
       title: "All posters removed",
-      description: "Every staged poster file was deleted from this import.",
+      description: "Every poster file was deleted from this batch.",
       color: "success",
     });
   } catch (error) {
@@ -2181,7 +2181,7 @@ function requireCompletedExtractions(): boolean {
   toast.add({
     title: "No extracted posters",
     description:
-      "No posters in this batch have finished extraction. Go back to the AI poster extraction step.",
+      "No posters in this batch have finished extraction. Go back to the Extract details step.",
     color: "warning",
   });
 
@@ -2251,7 +2251,7 @@ function requireExtractedPosters(): BulkImportStepBlock | null {
   return {
     title: "Extract new posters first",
     description:
-      "You added poster files after the last extraction run. Open the AI poster extraction step to process them.",
+      "You added poster files after the last extraction run. Open the Extract details step to process them.",
     openInstead: "submit",
   };
 }
@@ -2318,9 +2318,9 @@ defineStepHandlers({
       (canContinueFromPreviewStep.value
         ? null
         : {
-            title: "Complete poster previews first",
+            title: "Some posters need fixes",
             description:
-              "Open the poster previews step and fix required metadata on every poster.",
+              "Fix the required fields on the Check each poster step first.",
           }),
     open: syncSubmitStepBatchProgress,
   },
