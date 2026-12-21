@@ -1,26 +1,25 @@
 <script setup lang="ts">
-import type { RouteLocationRaw } from "vue-router";
 import {
   FIGSHARE_AFFILIATIONS_MAX,
   FIGSHARE_AUTHORS_MAX,
+  FIGSHARE_DESCRIPTION_MAX,
   FIGSHARE_FUNDING_MAX,
   FIGSHARE_KEYWORDS_MAX,
   FIGSHARE_LIST_FIELDS,
+  FIGSHARE_TEXT_FIELDS,
+  FIGSHARE_TITLE_MAX,
   type FigshareExtras,
+  type FigshareLimitField,
   type FigshareListField,
 } from "#shared/utils/figshareLimits";
-import FigshareLimitsList from "~/components/share/FigshareLimitsList.vue";
 
-// Lists posters over Figshare's limits. Opened with v-model it blocks
-// publishing; opened with ask() it goes through one type of entry at a time,
-// and the user continues, edits, or previews the extras and deletes them.
+// Goes through posters over Figshare's limits one type of entry at a time.
+// The user continues, edits, or previews list extras and deletes them.
 const props = defineProps<{
   posters: {
     id: number | string;
     name?: string;
-    overLimit: string[];
     extras?: FigshareExtras[];
-    editTo?: RouteLocationRaw;
   }[];
   /** Where the metadata is edited, for the wording. */
   editPlace?: "page" | "worksheet";
@@ -29,15 +28,25 @@ const props = defineProps<{
 const emit = defineEmits<{ remove: [fields: FigshareListField[]] }>();
 
 const place = computed(() => props.editPlace ?? "page");
-const open = defineModel<boolean>("open", { default: false });
-const step = ref<"blocked" | "ask" | "preview">("blocked");
+const open = ref(false);
+const step = ref<"ask" | "preview">("ask");
 let removed: FigshareListField[] = [];
 let resolveAsk: ((removed: FigshareListField[] | null) => void) | null = null;
 
 const FIELDS: Record<
-  FigshareListField,
-  { one: string; many: string; over: string; rule: string; tip: string }
+  FigshareLimitField,
+  { one: string; many: string; over: string; rule?: string; tip?: string }
 > = {
+  title: {
+    one: "title",
+    many: "titles",
+    over: `a title longer than ${FIGSHARE_TITLE_MAX.toLocaleString("en-US")} characters`,
+  },
+  description: {
+    one: "description",
+    many: "descriptions",
+    over: `a description longer than ${FIGSHARE_DESCRIPTION_MAX.toLocaleString("en-US")} characters`,
+  },
   authors: {
     one: "author",
     many: "authors",
@@ -69,7 +78,7 @@ const FIELDS: Record<
 };
 
 const sections = computed(() =>
-  FIGSHARE_LIST_FIELDS.flatMap((field) => {
+  [...FIGSHARE_TEXT_FIELDS, ...FIGSHARE_LIST_FIELDS].flatMap((field) => {
     const groups = props.posters.flatMap((poster) =>
       (poster.extras ?? [])
         .filter((extra) => extra.field === field)
@@ -94,11 +103,13 @@ const sections = computed(() =>
 );
 
 const current = computed(() => sections.value[0]);
+const isText = computed(() =>
+  (FIGSHARE_TEXT_FIELDS as readonly string[]).includes(
+    current.value?.field ?? "",
+  ),
+);
 
 const title = computed(() => {
-  if (step.value === "blocked") {
-    return "Remove the extra entries before publishing to Figshare";
-  }
   if (!current.value) return "Metadata above Figshare limits";
 
   const { field } = current.value;
@@ -127,9 +138,9 @@ function answer(proceed: boolean) {
 
 /** Deletes the previewed extras, then asks about the next type or continues. */
 async function removeCurrent() {
-  if (!current.value) return;
+  if (!current.value || isText.value) return;
 
-  const { field } = current.value;
+  const field = current.value.field as FigshareListField;
 
   removed.push(field);
   emit("remove", [field]);
@@ -156,7 +167,7 @@ const options = computed(() => {
       ? `${label} in total, from the end of each list`
       : `the last ${count === 1 ? one : label}`;
 
-  return [
+  const shared = [
     {
       label: "I'm not publishing on Figshare",
       description: `Save and continue. You can disregard ${sections.value.length > 1 ? "these messages" : "this message"}.`,
@@ -164,9 +175,17 @@ const options = computed(() => {
     },
     {
       label: `Edit the metadata on this ${place.value}`,
-      description: `Close this popup and remove the extra ${many} yourself.`,
+      description: isText.value
+        ? `Close this popup and shorten the ${overCount.value === 1 ? one : many} yourself.`
+        : `Close this popup and remove the extra ${many} yourself.`,
       select: () => answer(false),
     },
+  ];
+
+  if (isText.value) return shared;
+
+  return [
+    ...shared,
     {
       label: `Help me delete the extra ${many}`,
       description: `We'll suggest removing ${suggestion}. You'll be asked to confirm before anything is deleted.`,
@@ -242,6 +261,9 @@ defineExpose({ ask });
             overCount === 1 ? "This poster has" : `${overCount} posters have`
           }}
           {{ FIELDS[current.field].over }}, which is above Figshare's limit.
+          <template v-if="isText && overCount === 1">
+            It's currently {{ current.groups[0]?.items[0] }}.
+          </template>
         </p>
 
         <ul
@@ -261,37 +283,31 @@ defineExpose({ ask });
               variant="outline"
               size="sm"
               class="shrink-0"
-              :label="`${group.items.length} extra`"
+              :label="isText ? group.items[0] : `${group.items.length} extra`"
             />
           </li>
         </ul>
 
-        <p>
+        <p v-if="isText">
+          If you plan to publish somewhere other than Figshare (e.g. Zenodo),
+          you can continue. Otherwise, the
+          {{
+            overCount === 1
+              ? `${FIELDS[current.field].one} needs`
+              : `${FIELDS[current.field].many} need`
+          }}
+          to be shortened first.
+        </p>
+
+        <p v-else>
           If you plan to publish somewhere other than Figshare (e.g. Zenodo),
           you can continue. Otherwise, the extra
           {{ FIELDS[current.field].many }} need to be removed first.
         </p>
       </div>
-
-      <template v-else-if="step === 'blocked'">
-        <p class="text-sm">
-          {{
-            posters.length === 1
-              ? "This poster has"
-              : `${posters.length} posters have`
-          }}
-          metadata above Figshare's limits. Remove the extra entries below, then
-          publish again.
-        </p>
-
-        <FigshareLimitsList
-          class="mt-4 max-h-[30vh] text-sm"
-          :posters="posters"
-        />
-      </template>
     </template>
 
-    <template v-if="step !== 'blocked'" #footer>
+    <template #footer>
       <div v-if="step === 'ask'" class="flex w-full flex-col gap-2">
         <UButton
           v-for="option in options"

@@ -496,6 +496,8 @@ const figshareLists = computed(() => {
           awardTitle: row.award_title,
           row,
         })),
+        title: about.get(id)?.[0]?.title,
+        description: about.get(id)?.[0]?.description,
       },
     };
   });
