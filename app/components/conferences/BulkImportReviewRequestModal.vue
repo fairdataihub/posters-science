@@ -4,7 +4,7 @@ import SubmissionHoldNotice from "~/components/conferences/SubmissionHoldNotice.
 import { parseApiError } from "~/utils/apiError";
 
 /**
- * Contact us from the Edit in bulk spreadsheet: the organizer tells the team
+ * Contact us from the Review posters spreadsheet: the organizer tells the team
  * what's missing or mapped wrong in their poster data, and which email to
  * reply to. Sending puts the batch on hold for review: it stays on this step
  * with its poster data locked until the team releases it. Opened from the
@@ -107,7 +107,7 @@ async function send() {
 
         <SubmissionHoldNotice
           v-model:acknowledged="holdAcknowledged"
-          description="Sending this locks your poster data until we've looked into it and emailed you, within 7 days: you can't edit it or continue past Edit in bulk until then."
+          description="Sending this locks your poster data until we've looked into it and emailed you, within 7 days: you can't edit it or continue past Review posters until then."
         />
       </form>
     </template>

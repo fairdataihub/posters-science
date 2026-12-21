@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Shown in every form that puts a batch on a submission hold (worksheets sent
- * to the team, or Contact us from the Edit in bulk spreadsheet), before it
+ * to the team, or Contact us from the Review posters spreadsheet), before it
  * is sent. The organizer ticks the box to say they understand the submission
  * locks until we've looked into it; the form's send button waits for it.
  */

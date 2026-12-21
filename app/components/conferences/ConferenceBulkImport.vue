@@ -2288,7 +2288,7 @@ defineStepHandlers({
         : {
             title: "Some posters need fixes",
             description:
-              "Fix the required fields on the Review posters step first.",
+              "Fix the required fields on the Final check step first.",
           }),
     open: syncSubmitStepBatchProgress,
   },
@@ -3217,7 +3217,7 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 id="bulk-workbook-heading" class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Edit in bulk
+              Step {{ currentStepNumber }}: Review posters
             </h3>
           </div>
 
@@ -3262,7 +3262,7 @@ async function startImport() {
               id="bulk-poster-previews-heading"
               class="text-base font-semibold"
             >
-              Step {{ currentStepNumber }}: Review posters
+              Step {{ currentStepNumber }}: Final check
             </h3>
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
