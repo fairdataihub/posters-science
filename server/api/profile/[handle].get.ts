@@ -125,7 +125,7 @@ export default defineEventHandler(async (event) => {
     familyName: user.familyName,
     affiliation: user.affiliation,
     bio: user.bio,
-    // Same avatar the owner sees on their /profile settings page.
+    // Same avatar the owner sees in the account menu.
     avatarUrl: userAvatarUrl(user.id),
     // An iD linked through ORCID sign-in wins over one typed in Settings.
     orcid: user.linkedAccounts[0]?.providerAccountId ?? (user.orcid || null),
