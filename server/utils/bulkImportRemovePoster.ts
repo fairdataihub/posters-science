@@ -95,7 +95,7 @@ function resolveRemovals(
     if (!createdEntry && !stagedEntry) {
       throw createError({
         statusCode: 404,
-        statusMessage: "Poster file not found in this import",
+        statusMessage: "Poster file not found in this batch",
       });
     }
 
@@ -164,7 +164,7 @@ export async function removePostersFromBulkImportJob(
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -300,7 +300,7 @@ export async function discardFailedBulkExtractions(
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 

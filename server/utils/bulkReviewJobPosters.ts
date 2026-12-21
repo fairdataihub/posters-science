@@ -26,7 +26,7 @@ export async function loadBulkReviewJobPosters(
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -34,7 +34,7 @@ export async function loadBulkReviewJobPosters(
   if (ordered.length === 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: "This bulk import has no posters yet.",
+      statusMessage: "This batch has no posters yet.",
     });
   }
 
@@ -93,7 +93,7 @@ export async function loadBulkReviewJobPosters(
   if (orderedPosters.length === 0) {
     throw createError({
       statusCode: 404,
-      statusMessage: "No poster records found for this bulk import.",
+      statusMessage: "No poster records found for this batch.",
     });
   }
 
