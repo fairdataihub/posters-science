@@ -1967,7 +1967,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
 
       <div class="space-y-2 text-sm">
         <p v-if="bulkJobId && !reviewHeldAt" class="text-muted">
-          Something from your spreadsheet missing or wrong?
+          Are any poster details missing or wrong?
           <UButton
             variant="link"
             color="primary"
@@ -2462,7 +2462,9 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
     <UModal
       v-model:open="unreviewedModalOpen"
       :title="
-        unreviewedAllSheets ? 'Skip the spreadsheet?' : 'Skip these tabs?'
+        unreviewedAllSheets
+          ? 'Skip the poster spreadsheet?'
+          : 'Skip these tabs?'
       "
       @update:open="(open) => !open && closeUnreviewedModal('dismiss')"
     >
@@ -2481,7 +2483,9 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
           <UButton
             variant="outline"
             icon="i-lucide-table-2"
-            :label="unreviewedAllSheets ? 'Open spreadsheet' : 'Open tabs'"
+            :label="
+              unreviewedAllSheets ? 'Open poster spreadsheet' : 'Open tabs'
+            "
             @click="closeUnreviewedModal('review')"
           />
 
@@ -2540,7 +2544,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
     <UModal
       :open="checkInOpen"
       title="Is anything missing from your poster data?"
-      description="Check the spreadsheet before moving on. If details from your spreadsheet didn't come through or look wrong, let us know and we'll review your posters."
+      description="Check the poster spreadsheet before moving on. If any details are missing or wrong, including ones from a file you uploaded, let us know and we'll review your posters."
       class="max-w-md"
       @update:open="(open) => !open && closeCheckIn('dismiss')"
     >
