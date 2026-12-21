@@ -661,7 +661,6 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
                   label="Affiliation"
                   name="affiliation"
                   class="md:col-span-2"
-                  help="Shown on your public profile."
                 >
                   <UInput
                     v-model="state.affiliation"
@@ -676,7 +675,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
                   label="Bio"
                   name="bio"
                   class="md:col-span-2"
-                  :help="`Shown on your public profile. ${state.bio.length}/${PROFILE_BIO_MAX} characters.`"
+                  :help="`${state.bio.length}/${PROFILE_BIO_MAX} characters.`"
                 >
                   <UTextarea
                     v-model="state.bio"
