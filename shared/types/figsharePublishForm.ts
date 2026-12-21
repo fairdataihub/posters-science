@@ -49,6 +49,8 @@ export type FigshareFormStatus = {
   licenses?: FigshareLicenseOption[];
   categories?: FigshareCategoryOption[];
   suggestedLicenseId?: number | null;
+  /** Categories to start the form with; the user can change them. */
+  suggestedCategoryIds?: number[];
 };
 
 /** GET /api/release/figshare: the form for one poster. */
@@ -56,7 +58,6 @@ export type FigsharePosterFormStatus = FigshareFormStatus & {
   familyRepository: "zenodo" | "figshare" | null;
   isVersion: boolean;
   linked: { articleId: number; status: string; url: string | null } | null;
-  suggestedCategoryIds?: number[];
   missing?: string[];
 };
 
