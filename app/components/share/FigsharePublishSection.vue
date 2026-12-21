@@ -4,7 +4,6 @@ import { FIGSHARE_LOCAL_LIVE_NOTICE } from "#shared/utils/maintenance";
 import type { FigsharePosterFormStatus } from "#shared/types/figsharePublishForm";
 import FigshareAccountConnect from "~/components/share/FigshareAccountConnect.vue";
 import FigshareItemChoices from "~/components/share/FigshareItemChoices.vue";
-import FigshareLimitsModal from "~/components/share/FigshareLimitsModal.vue";
 import { parseApiError } from "~/utils/apiError";
 import {
   publishPosterViaFigshareStream,
@@ -54,7 +53,6 @@ watch(
 
 const missing = computed(() => status.value?.missing ?? []);
 const overLimit = computed(() => status.value?.overLimit ?? []);
-const limitsModalOpen = ref(false);
 
 const underReview = computed(() => status.value?.linked?.status === "review");
 const isFigshareVersion = computed(
@@ -66,6 +64,7 @@ const readyToPublish = computed(
     !!status.value?.connected &&
     !status.value.optionsError &&
     missing.value.length === 0 &&
+    overLimit.value.length === 0 &&
     !!selectedLicenseId.value &&
     selectedCategoryIds.value.length > 0,
 );
@@ -164,12 +163,7 @@ function handleEvent(event: FigshareStreamEvent) {
 }
 
 async function publish() {
-  if (overLimit.value.length > 0) {
-    limitsModalOpen.value = true;
-
-    return;
-  }
-  if (!selectedLicenseId.value) return;
+  if (!readyToPublish.value || !selectedLicenseId.value) return;
 
   resetPublish();
   publishing.value = true;
@@ -486,6 +480,29 @@ async function publish() {
           </template>
         </UAlert>
 
+        <UAlert
+          v-if="overLimit.length > 0"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          class="mb-4"
+          title="Above Figshare's limits"
+        >
+          <template #description>
+            <p>Shorten or remove these before publishing to Figshare.</p>
+
+            <ul class="list-inside list-disc">
+              <li v-for="item in overLimit" :key="item">{{ item }}</li>
+            </ul>
+          </template>
+
+          <template #actions>
+            <UButton size="xs" variant="outline" :to="`/share/${posterId}`">
+              Edit metadata
+            </UButton>
+          </template>
+        </UAlert>
+
         <p v-if="isFigshareVersion" class="text-muted mb-4 text-sm">
           This will be published as a new version of your poster's existing
           Figshare item. Figshare numbers its versions itself.
@@ -510,7 +527,7 @@ async function publish() {
           <UButton
             color="primary"
             size="lg"
-            :disabled="!readyToPublish && overLimit.length === 0"
+            :disabled="!readyToPublish"
             @click="publish"
           >
             {{
@@ -522,11 +539,6 @@ async function publish() {
             }}
           </UButton>
         </div>
-
-        <FigshareLimitsModal
-          v-model:open="limitsModalOpen"
-          :posters="[{ id: posterId, overLimit, editTo: `/share/${posterId}` }]"
-        />
       </template>
     </template>
   </div>

@@ -8,7 +8,7 @@ import type {
 } from "#shared/types/figsharePublishForm";
 import FigshareAccountConnect from "~/components/share/FigshareAccountConnect.vue";
 import FigshareItemChoices from "~/components/share/FigshareItemChoices.vue";
-import FigshareLimitsModal from "~/components/share/FigshareLimitsModal.vue";
+import FigshareLimitsList from "~/components/share/FigshareLimitsList.vue";
 import CompletionEmailNotice from "~/components/share/CompletionEmailNotice.vue";
 import { parseApiError } from "~/utils/apiError";
 import { publishPosterViaFigshareStream } from "~/utils/figsharePublishStream";
@@ -116,7 +116,6 @@ const postersOverLimit = computed(() =>
       : [];
   }),
 );
-const limitsModalOpen = ref(false);
 
 const anyUnderReview = computed(() =>
   unpublishedRows.value.some(
@@ -162,18 +161,13 @@ const readyToPublish = computed(
     !status.value.optionsError &&
     !licenseUnavailable.value &&
     postersMissingDetails.value.length === 0 &&
+    postersOverLimit.value.length === 0 &&
     unpublishedRows.value.length > 0 &&
     !!selectedLicenseId.value &&
     selectedCategoryIds.value.length > 0,
 );
 
 async function publishAll() {
-  if (postersOverLimit.value.length > 0) {
-    limitsModalOpen.value = true;
-
-    return;
-  }
-
   const licenseId = selectedLicenseId.value;
 
   if (!readyToPublish.value || publishing.value || !licenseId) return;
@@ -430,6 +424,24 @@ async function publishAll() {
           </template>
         </UAlert>
 
+        <UAlert
+          v-if="postersOverLimit.length > 0"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          class="mb-4"
+          title="Some posters are above Figshare's limits"
+        >
+          <template #description>
+            <p>Shorten or remove these before publishing to Figshare.</p>
+
+            <FigshareLimitsList
+              class="mt-2 max-h-[30vh]"
+              :posters="postersOverLimit"
+            />
+          </template>
+        </UAlert>
+
         <FigshareItemChoices
           v-model:category-ids="selectedCategoryIds"
           v-model:license-id="selectedLicenseId"
@@ -454,7 +466,7 @@ async function publishAll() {
             size="lg"
             icon="i-lucide-upload-cloud"
             :loading="publishing"
-            :disabled="!readyToPublish && postersOverLimit.length === 0"
+            :disabled="!readyToPublish"
             @click="publishAll"
           >
             {{
@@ -470,11 +482,6 @@ async function publishAll() {
             what="publishing to Figshare"
           />
         </div>
-
-        <FigshareLimitsModal
-          v-model:open="limitsModalOpen"
-          :posters="postersOverLimit"
-        />
 
         <UAlert
           v-if="draftsCreated > 0 && !publishing"
