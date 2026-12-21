@@ -53,7 +53,7 @@ export default defineEventHandler(async (event) => {
   const alreadyMade = (collectionId: string) =>
     createError({
       statusCode: 409,
-      statusMessage: "This bulk upload already has a collection",
+      statusMessage: "This batch already has a collection",
       data: { reason: "exists", collectionId },
     });
 
@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
     if (!batch) {
       throw createError({
         statusCode: 404,
-        statusMessage: "Bulk upload not found",
+        statusMessage: "Batch not found",
       });
     }
 
