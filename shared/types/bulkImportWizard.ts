@@ -35,7 +35,7 @@ export const BULK_IMPORT_WIZARD_STEPS: BulkImportWizardStepDefinition[] = [
   {
     id: "review",
     label: "Review posters",
-    task: "Check and correct the AI-extracted details for all posters in one spreadsheet. Required fields (*) can also be fixed in the next step, but it may be more convenient to review and address issues in the spreadsheet interface on this step.",
+    task: "Check and correct the AI-extracted details for all posters in one spreadsheet. Required fields (*) can also be fixed in the next step, but it's quicker to fix them here.",
   },
   {
     id: "preview",
