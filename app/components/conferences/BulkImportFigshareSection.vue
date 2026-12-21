@@ -72,8 +72,8 @@ const licenseUnavailable = computed(
 
 const licenseHelp = computed(() =>
   batchLicense.value
-    ? `Applies to every poster in this upload. Matched to the batch license (${batchLicense.value}). Changing it here also changes each poster's license.`
-    : "Applies to every poster in this upload.",
+    ? `Applies to every poster in this batch. Matched to the batch license (${batchLicense.value}). Changing it here also changes each poster's license.`
+    : "Applies to every poster in this batch.",
 );
 
 const postersById = computed(
@@ -406,7 +406,7 @@ async function publishAll() {
           v-model:license-id="selectedLicenseId"
           :licenses="status.licenses ?? []"
           :categories="status.categories ?? []"
-          category-help="Applies to every poster in this upload. Pick the closest fields. Figshare requires at least one."
+          category-help="Applies to every poster in this batch. Pick the closest fields. Figshare requires at least one."
           :license-help="licenseHelp"
           :disabled="publishing || licenseUnavailable"
         />
