@@ -1078,20 +1078,29 @@ const posterCountNote = computed(() => {
 const IMPORT_IT = "To import it, mark it accepted and add the worksheet again.";
 
 /**
+ * A decision word after "not" or "never" ("not rejected", "not under
+ * review"), which then means the opposite. "Not yet reviewed" is still open
+ * and "not accepted" is a no, so those don't match.
+ */
+const NEGATED_DECISION =
+  /\b(?:not|never)\s+(?:(?!accept|yet\b)\w+\s+)?(?:withdr|cancel|reject|declin|pending|undecided|review|wait ?list|on hold|tentative)\w*/g;
+
+/**
  * Why a skipped row's decision left it out, as a label and a sentence.
  * Follows how the extraction API reads the Decision column: a final no
  * (rejected, declined, withdrawn, cancelled, not accepted), still open
  * (pending, under review, "accept?"), or blank. Blank and open values are
  * only skipped once another row says accept, so their sentences say so.
+ * Negated words are dropped first: "not rejected" just doesn't say accept.
  */
 function decisionReason(decision: string) {
-  const value = decision.toLowerCase();
-  if (!value) {
+  if (!decision) {
     return {
       why: "No decision",
       explain: `Other rows say accept, but this one is blank. ${IMPORT_IT}`,
     };
   }
+  const value = decision.toLowerCase().replace(NEGATED_DECISION, " ");
   if (/withdr/.test(value)) {
     return {
       why: "Withdrawn",
