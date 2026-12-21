@@ -15,6 +15,7 @@ const PROTECTED_ROUTES = [
   "/organizations",
   "/profile",
   "/reset-password",
+  "/settings",
   "/share",
   "/share/new",
   "/share/new-bulk",
