@@ -31,11 +31,15 @@ function openFeedback() {
 }
 
 const headerItems = computed<NavigationMenuItem[]>(() => [
-  {
-    label: "Dashboard",
-    to: "/dashboard",
-    active: route.path.startsWith("/dashboard"),
-  },
+  ...(user.value
+    ? [
+        {
+          label: "Dashboard",
+          to: "/dashboard",
+          active: route.path.startsWith("/dashboard"),
+        },
+      ]
+    : []),
   {
     label: "Find Posters",
     to: "/discover",
