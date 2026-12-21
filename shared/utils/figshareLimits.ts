@@ -3,6 +3,8 @@ export const FIGSHARE_AUTHORS_MAX = 100;
 export const FIGSHARE_AFFILIATIONS_MAX = 10;
 export const FIGSHARE_KEYWORDS_MAX = 100;
 export const FIGSHARE_FUNDING_MAX = 100;
+export const FIGSHARE_TITLE_MAX = 1000;
+export const FIGSHARE_DESCRIPTION_MAX = 20_000;
 
 type LimitCreator = {
   name?: string | null;
@@ -22,6 +24,8 @@ export type FigshareLimitLists = {
   creators?: LimitCreator[] | null;
   subjects?: (string | null | undefined)[] | null;
   fundingReferences?: LimitFunding[] | null;
+  title?: string | null;
+  description?: string | null;
 };
 
 export const FIGSHARE_LIST_FIELDS = [
@@ -32,9 +36,14 @@ export const FIGSHARE_LIST_FIELDS = [
 ] as const;
 export type FigshareListField = (typeof FIGSHARE_LIST_FIELDS)[number];
 
+// Too long to send, but only the author can shorten them.
+export const FIGSHARE_TEXT_FIELDS = ["title", "description"] as const;
+export type FigshareTextField = (typeof FIGSHARE_TEXT_FIELDS)[number];
+export type FigshareLimitField = FigshareTextField | FigshareListField;
+
 /** Entries past a limit, by name. `author` is set for affiliations. */
 export type FigshareExtras = {
-  field: FigshareListField;
+  field: FigshareLimitField;
   author?: string;
   items: string[];
 };
@@ -111,9 +120,31 @@ const splitKeywords = <T>(subjects?: T[] | null) =>
 const splitFunding = <T extends LimitFunding>(funding?: T[] | null) =>
   splitAtLimit(funding, FIGSHARE_FUNDING_MAX, fundingName);
 
-/** What trimFigshareLists would delete. */
+const TEXT_MAX: Record<FigshareTextField, number> = {
+  title: FIGSHARE_TITLE_MAX,
+  description: FIGSHARE_DESCRIPTION_MAX,
+};
+
+/** Title and description lengths past Figshare's limits. */
+function longTexts(lists: FigshareLimitLists) {
+  return FIGSHARE_TEXT_FIELDS.flatMap((field) => {
+    const length = clean(lists[field]).length;
+
+    return length > TEXT_MAX[field]
+      ? [{ field, length, max: TEXT_MAX[field] }]
+      : [];
+  });
+}
+
+const withCommas = (n: number) => n.toLocaleString("en-US");
+
+/** What trimFigshareLists would delete, and text only the author can shorten. */
 export function figshareExtras(lists: FigshareLimitLists): FigshareExtras[] {
   const extras: FigshareExtras[] = [
+    ...longTexts(lists).map(({ field, length }) => ({
+      field,
+      items: [`${withCommas(length)} characters`],
+    })),
     {
       field: "authors",
       items: splitAuthors(lists.creators).extra.map(authorName),
@@ -181,6 +212,13 @@ export function figshareOverLimits(lists: FigshareLimitLists): string[] {
 
   keywords.delete("");
 
+  for (const { field, length, max } of longTexts(lists)) {
+    const name = field === "title" ? "Title" : "Description";
+
+    over.push(
+      `${name} of ${withCommas(length)} characters (Figshare's limit is ${withCommas(max)})`,
+    );
+  }
   if (authors > FIGSHARE_AUTHORS_MAX) {
     over.push(
       `${authors} authors (Figshare's limit is ${FIGSHARE_AUTHORS_MAX})`,

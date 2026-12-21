@@ -1,7 +1,11 @@
 import type { PosterMetadata } from "#shared/generated/client";
 import { isValidOrcidChecksum } from "#shared/utils/orcid";
 import { isValidRorIdFormat } from "#shared/utils/ror";
-import { figshareOverLimits } from "#shared/utils/figshareLimits";
+import {
+  FIGSHARE_DESCRIPTION_MAX,
+  FIGSHARE_TITLE_MAX,
+  figshareOverLimits,
+} from "#shared/utils/figshareLimits";
 import spdxLicenses from "../../app/assets/data/licenses.json";
 import type {
   FigshareArticlePayload,
@@ -20,8 +24,6 @@ import type {
 
 // ArticleCreate limits in the Figshare API spec.
 export const FIGSHARE_TITLE_MIN = 3;
-export const FIGSHARE_TITLE_MAX = 1000;
-export const FIGSHARE_DESCRIPTION_MAX = 20_000;
 
 type DbCreator = {
   name?: string;
@@ -609,6 +611,8 @@ export function buildFigshareArticle(
       creators,
       subjects: meta.subjects,
       fundingReferences: funding,
+      title: poster.title,
+      description: poster.description,
     }),
     dropped,
   };

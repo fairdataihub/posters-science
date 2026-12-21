@@ -328,4 +328,24 @@ assert.equal(
 assert.equal(figshareApiBase(""), "https://api.figshare.com/v3");
 assert.equal(figshareApiBase(undefined), "https://api.figshare.com/v3");
 
+// Title and description: reported, never trimmed for the author.
+const longText = {
+  title: "t".repeat(1001),
+  description: "d".repeat(20_000),
+};
+assert.deepEqual(figshareOverLimits(longText), [
+  "Title of 1,001 characters (Figshare's limit is 1,000)",
+]);
+assert.deepEqual(
+  figshareExtras({ ...longText, description: "d".repeat(20_001) }),
+  [
+    { field: "title", items: ["1,001 characters"] },
+    { field: "description", items: ["20,001 characters"] },
+  ],
+);
+assert.deepEqual(
+  figshareOverLimits({ title: ` ${"t".repeat(1000)} `, description: "" }),
+  [],
+);
+
 console.log("All Figshare v3 checks passed.");
