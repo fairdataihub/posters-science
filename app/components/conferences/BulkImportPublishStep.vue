@@ -227,7 +227,6 @@ function selectRepository(repo: (typeof repositories.value)[number]) {
   selectedRepository.value = repo.id;
 }
 
-const batchDownloadAcknowledged = ref(false);
 const batchDownloadingAll = ref(false);
 const rowDownloadingIds = ref<Set<string>>(new Set());
 
@@ -1276,17 +1275,11 @@ watch(
           title="Downloaded metadata won't include a DOI or publisher until you publish."
         />
 
-        <UCheckbox
-          v-model="batchDownloadAcknowledged"
-          label="I understand the metadata will be incomplete"
-        />
-
         <UButton
           color="primary"
           size="lg"
           icon="i-lucide-download"
           :loading="batchDownloadingAll"
-          :disabled="!batchDownloadAcknowledged"
           @click="downloadAllLocally"
         >
           Download all as one ZIP
@@ -1325,7 +1318,6 @@ watch(
                     size="sm"
                     icon="i-lucide-download"
                     label="Download"
-                    :disabled="!batchDownloadAcknowledged"
                     :loading="isRowDownloading(row)"
                     @click="downloadRow(row)"
                   />

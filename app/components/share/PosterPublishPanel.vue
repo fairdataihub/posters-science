@@ -132,7 +132,6 @@ watch(figshareOff, (off) => {
 
 // Download state
 const isDownloading = ref(false);
-const downloadAcknowledged = ref(false);
 
 async function downloadMetadata() {
   isDownloading.value = true;
@@ -1010,17 +1009,11 @@ async function handleArchive() {
           title="Downloaded metadata won't include a DOI, license or publisher until you publish."
         />
 
-        <UCheckbox
-          v-model="downloadAcknowledged"
-          label="I understand the metadata will be incomplete"
-        />
-
         <UButton
           color="primary"
           size="lg"
           icon="i-lucide-download"
           :loading="isDownloading"
-          :disabled="!downloadAcknowledged"
           @click="downloadMetadata"
         >
           Download my files
