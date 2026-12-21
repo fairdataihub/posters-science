@@ -3,6 +3,7 @@ import type {
   PosterSheetColumnMapping,
   PosterSheetIssue,
   PosterSheetMappingResult,
+  PosterSheetSkipped,
   PosterSheetSkippedRow,
 } from "#shared/types/posterSheetMapping";
 import type {
@@ -537,12 +538,21 @@ function rowLabel(issue: PosterSheetIssue) {
 const confirmedName = ref<string | null>(
   readPendingPosterSheet(props.bulkJobId)?.sheetFileName ?? null,
 );
+/**
+ * The imported sheet's skipped rows and why. Kept with the stored sheet, as
+ * its mapping result isn't, so a reload still lists them.
+ */
+const keptSkipped = ref<PosterSheetSkipped | null>(
+  readPendingPosterSheet(props.bulkJobId)?.skipped ?? null,
+);
 
 // The stored copy wins over this browser's cache (another device, a reload).
 onMounted(async () => {
   const pending = await loadPendingPosterSheet(props.bulkJobId);
-  if (!sheetFiles.value.length)
+  if (!sheetFiles.value.length) {
     confirmedName.value = pending?.sheetFileName ?? null;
+    keptSkipped.value = pending?.skipped ?? null;
+  }
 });
 
 /** What the sheet step looked like before a drop, to go back to if refused. */
@@ -1005,6 +1015,18 @@ function removeFile(name: string) {
 /** Keep the imported worksheet for the metadata step. */
 function useSheet() {
   if (!props.bulkJobId || !result.value?.ok || !sheetFiles.value.length) return;
+  // Only what the skipped rows box shows: the counts and rows, the columns
+  // they name and whether any row said accept.
+  const skipped: PosterSheetSkipped = {
+    skipped: result.value.skipped,
+    skipped_rows: result.value.skipped_rows,
+    mapping: result.value.mapping
+      .filter(({ field }) => field === "decision" || field === "deleted")
+      .map(({ column, field }) => ({ column, field })),
+    warnings: result.value.warnings.filter(
+      ({ code }) => code === "no_decisions",
+    ),
+  };
   void writePendingPosterSheet(props.bulkJobId, {
     sheetFileName: sheetName.value,
     confirmedAt: new Date().toISOString(),
@@ -1016,7 +1038,9 @@ function useSheet() {
     titleMatches: {},
     browserFileNames: [...props.posterFileNames],
     orcidLookups: readPendingPosterSheet(props.bulkJobId)?.orcidLookups,
+    skipped,
   });
+  keptSkipped.value = skipped;
   confirmedName.value = sheetName.value;
 }
 
@@ -1230,7 +1254,7 @@ function skippedRowPoster(row: PosterSheetSkippedRow) {
  * up to 200 rows; older versions send only the counts.
  */
 const skippedSummary = computed(() => {
-  const mapped = result.value;
+  const mapped = keptSkipped.value;
   const counts = mapped?.skipped;
   if (!mapped || !counts) return null;
   const total = counts.not_accepted + counts.deleted + counts.talk_only;
@@ -1307,6 +1331,7 @@ function removeSheet() {
   sheetFiles.value = [];
   result.value = null;
   confirmedName.value = null;
+  keptSkipped.value = null;
   rejectionIssues.value = [];
   rejectionSkippedRows.value = [];
   rejectionOpen.value = false;

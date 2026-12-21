@@ -169,6 +169,18 @@ export type PosterSheetSkippedRow = {
   detail: string | null;
 };
 
+/**
+ * An imported sheet's skipped rows, kept with it (PendingPosterSheet) so they
+ * are listed again after a reload: the counts and rows, the Decision and
+ * Deleted columns they name, and the no_decisions warning.
+ */
+export type PosterSheetSkipped = Pick<
+  PosterSheetMappingResult,
+  "skipped" | "skipped_rows" | "warnings"
+> & {
+  mapping: Pick<PosterSheetColumnMapping, "column" | "field">[];
+};
+
 /** One row matched to a poster by POST /sheets/match. */
 export type PosterSheetTitleMatch = {
   row_key: string;
@@ -245,4 +257,6 @@ export type PendingPosterSheet = {
   titleMatchChecked?: string;
   /** ORCID iD found, or "", per author looked up (by name and affiliations). */
   orcidLookups?: Record<string, string>;
+  /** Rows left out of the import and why; sheets kept before this have none. */
+  skipped?: PosterSheetSkipped;
 };
