@@ -142,7 +142,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     }
 
     if (reason === "signed_in") {
-      await navigateTo("/profile#orcid");
+      await navigateTo("/settings#orcid");
 
       return;
     }
@@ -298,7 +298,7 @@ async function resendVerification() {
         >
           <template #actions>
             <UButton
-              :to="{ path: '/login', query: { redirect: '/profile#orcid' } }"
+              :to="{ path: '/login', query: { redirect: '/settings#orcid' } }"
               color="info"
               variant="solid"
               size="xs"

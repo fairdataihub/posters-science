@@ -9,47 +9,18 @@ defineProps<{
   collapsed?: boolean;
 }>();
 
-// Lazy so it never holds up the page.
-const { data: profileSettings } = useFetch("/api/user", { lazy: true });
-
-// A public profile opens in a new tab, so the page you're on stays put. A
-// private one leads to Settings, where it can be made public.
-const profileItem = computed<NavigationMenuItem>(() => {
-  const settings = profileSettings.value;
-
-  if (!settings) {
-    return {
-      label: "Public profile",
-      icon: "i-lucide-globe",
-      disabled: true,
-    };
-  }
-
-  if (settings.profilePublic && settings.profilePath) {
-    return {
-      label: "Public profile",
-      icon: "i-lucide-globe",
-      to: settings.profilePath,
-      target: "_blank",
-    };
-  }
-
-  return {
-    label: "Private profile",
-    icon: "i-lucide-lock",
-    to: "/profile",
-    // Settings is the link for that page.
-    active: false,
-  };
-});
-
 const items = computed<NavigationMenuItem[][]>(() => [
   [
-    profileItem.value,
+    {
+      // Your own profile page, public or private.
+      label: "Your profile",
+      icon: "i-lucide-circle-user",
+      to: "/profile/me",
+    },
     {
       label: "Settings",
       icon: "i-lucide-settings",
-      to: "/profile",
+      to: "/settings",
       exact: true,
     },
   ],

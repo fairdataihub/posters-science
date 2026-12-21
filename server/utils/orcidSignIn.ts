@@ -134,7 +134,7 @@ export function orcidOutcomePath(
   outcome: OrcidOutcome,
   redirect?: string,
 ) {
-  if (intent === "link") return `/profile?orcid=${outcome}#orcid`;
+  if (intent === "link") return `/settings?orcid=${outcome}#orcid`;
 
   const params = new URLSearchParams({ orcid: outcome });
 

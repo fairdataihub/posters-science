@@ -224,8 +224,8 @@ useSeoMeta({
               onClick: makeProfilePublic,
             },
             {
-              label: 'Settings',
-              to: '/profile',
+              label: 'Visibility settings',
+              to: '/settings#visibility',
               color: 'neutral',
               variant: 'outline',
               icon: 'i-heroicons-cog-6-tooth',
@@ -259,7 +259,7 @@ useSeoMeta({
 
                 <UButton
                   v-if="profile.isOwner"
-                  to="/profile"
+                  to="/settings#profile-details"
                   size="sm"
                   color="neutral"
                   variant="subtle"
@@ -293,34 +293,21 @@ useSeoMeta({
         <section class="space-y-6">
           <div
             v-if="profile.isOwner"
-            class="border-default bg-default flex flex-col gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
+            class="border-default bg-default flex items-start gap-3 rounded-lg border p-4"
           >
-            <div class="flex items-start gap-3">
-              <UIcon
-                name="i-lucide-layout-dashboard"
-                class="text-primary mt-0.5 size-5 shrink-0"
-              />
-
-              <div>
-                <p class="text-sm font-medium">Looking for your drafts?</p>
-
-                <p class="text-muted text-sm">
-                  Drafts and posters you are still preparing stay private on
-                  your dashboard. They are added here once they are published.
-                  Only you can see this note.
-                </p>
-              </div>
-            </div>
-
-            <UButton
-              to="/dashboard"
-              size="sm"
-              color="neutral"
-              variant="outline"
-              trailing-icon="i-heroicons-arrow-right"
-              label="Go to dashboard"
-              class="shrink-0 self-start sm:self-auto"
+            <UIcon
+              name="i-heroicons-eye"
+              class="text-primary mt-0.5 size-5 shrink-0"
             />
+
+            <div>
+              <p class="text-sm font-medium">This is how others see you</p>
+
+              <p class="text-muted text-sm">
+                Posters show here once they are published or claimed. Only you
+                can see this note.
+              </p>
+            </div>
           </div>
 
           <UTabs

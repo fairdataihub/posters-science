@@ -27,7 +27,7 @@ if (data.value?.path) {
       :actions="[
         {
           label: 'Go to settings',
-          to: '/profile',
+          to: '/settings',
           color: 'neutral',
           variant: 'subtle',
         },
