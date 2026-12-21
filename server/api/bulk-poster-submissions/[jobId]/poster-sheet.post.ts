@@ -198,11 +198,15 @@ export default defineEventHandler(
         // The format check says which columns are missing and, when the
         // sheet is the other known format, which one to choose. Issues say
         // where each problem is (file, sheet, row) for the rejection dialog.
+        // A sheet with every row skipped says which rows and why.
         data: {
           code: body?.code ?? null,
           missingColumns: body?.missing_columns ?? [],
           detectedFormat: body?.detected_format ?? null,
           issues: Array.isArray(body?.issues) ? body.issues : [],
+          skippedRows: Array.isArray(body?.skipped_rows)
+            ? body.skipped_rows
+            : [],
         },
       });
     }
