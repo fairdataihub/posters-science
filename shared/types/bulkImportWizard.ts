@@ -39,7 +39,7 @@ export const BULK_IMPORT_WIZARD_STEPS: BulkImportWizardStepDefinition[] = [
   },
   {
     id: "preview",
-    label: "Check each poster",
+    label: "Review posters",
     task: "Use Edit poster to fix any poster that needs it.",
   },
   {

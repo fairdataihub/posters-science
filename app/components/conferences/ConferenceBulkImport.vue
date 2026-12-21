@@ -2288,7 +2288,7 @@ defineStepHandlers({
         : {
             title: "Some posters need fixes",
             description:
-              "Fix the required fields on the Check each poster step first.",
+              "Fix the required fields on the Review posters step first.",
           }),
     open: syncSubmitStepBatchProgress,
   },
@@ -3262,7 +3262,7 @@ async function startImport() {
               id="bulk-poster-previews-heading"
               class="text-base font-semibold"
             >
-              Step {{ currentStepNumber }}: Check each poster
+              Step {{ currentStepNumber }}: Review posters
             </h3>
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}

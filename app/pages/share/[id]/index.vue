@@ -2685,7 +2685,7 @@ const moveCreator = (index: number, direction: "up" | "down") => {
           <UTooltip
             :text="
               bulkImportReturnTo
-                ? 'Save and return to Check each poster'
+                ? 'Save and return to Review posters'
                 : 'Save your changes and proceed to the publishing step'
             "
             class="min-w-0 flex-1"
