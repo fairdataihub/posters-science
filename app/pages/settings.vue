@@ -144,35 +144,32 @@ async function showSuggestionsAgain() {
 const route = useRoute();
 const router = useRouter();
 
-// Sections other pages link to by hash. The page scrolls inside its panel,
-// not the window, so the router can't scroll to them itself.
+// The open section follows the URL hash, so other pages can link to one.
 const sections = [
   { id: "profile-details", label: "Profile details" },
   { id: "visibility", label: "Visibility" },
   { id: "account", label: "Account" },
 ];
 
-const activeSection = computed(
-  () =>
-    sections.find((section) => route.hash === `#${section.id}`)?.id ??
-    "profile-details",
-);
+const activeSection = ref("profile-details");
 
-function scrollToHash(hash: string) {
-  if (!hash) return;
+async function openHash(hash: string) {
+  const id = hash.slice(1);
+  const isSection = sections.some((section) => section.id === id);
+  activeSection.value = isSection ? id : "profile-details";
+  if (!id) return;
 
+  // The page scrolls inside its panel, so the router can't scroll it.
+  await nextTick();
   document
-    .getElementById(hash.slice(1))
-    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: isSection ? "auto" : "smooth" });
 }
 
-watch(
-  () => route.hash,
-  (hash) => nextTick(() => scrollToHash(hash)),
-);
+watch(() => route.hash, openHash);
 
 onMounted(async () => {
-  scrollToHash(route.hash);
+  void openHash(route.hash);
 
   // GET /api/auth/orcid sends people back here with ?orcid=<outcome> after
   // linking.
@@ -627,8 +624,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         </ul>
       </nav>
 
-      <div class="min-w-0 space-y-10">
-        <section id="profile-details" class="scroll-mt-4 space-y-4">
+      <div class="min-w-0">
+        <section
+          v-show="activeSection === 'profile-details'"
+          id="profile-details"
+          class="scroll-mt-4 space-y-4"
+        >
           <div>
             <h2 class="text-lg font-semibold">Profile details</h2>
 
@@ -948,7 +949,11 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           </UCard>
         </section>
 
-        <section id="visibility" class="scroll-mt-4 space-y-4">
+        <section
+          v-show="activeSection === 'visibility'"
+          id="visibility"
+          class="scroll-mt-4 space-y-4"
+        >
           <div>
             <h2 class="text-lg font-semibold">Visibility</h2>
 
@@ -1032,7 +1037,11 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           </UCard>
         </section>
 
-        <section id="account" class="scroll-mt-4 space-y-4">
+        <section
+          v-show="activeSection === 'account'"
+          id="account"
+          class="scroll-mt-4 space-y-4"
+        >
           <div>
             <h2 class="text-lg font-semibold">Account</h2>
 
