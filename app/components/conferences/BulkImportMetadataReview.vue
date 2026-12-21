@@ -483,7 +483,7 @@ function previewValidationLines(): string[] {
     const detail =
       (validation?.issues[0] &&
         strictIssueMessage(validation.issues[0].path, validation.issues[0].message)) ??
-      "Required metadata is incomplete.";
+      "Required fields are missing.";
     return `${label}: ${detail}`;
   });
 }
@@ -511,7 +511,7 @@ function previewValidationGroups(): PreviewValidationGroup[] {
       {
         posterId: item.posterId,
         fileName: item.fileName?.trim() || `Poster ${item.posterId}`,
-        issues: messages.length ? messages : ["Required metadata is incomplete."],
+        issues: messages.length ? messages : ["Required fields are missing."],
         editPath: props.bulkImportJobId
           ? sharePosterEditPath(item.posterId, {
               bulkImportJobId: props.bulkImportJobId,
@@ -587,7 +587,7 @@ onUnmounted(() => {
       color="error"
       variant="soft"
       icon="i-lucide-circle-alert"
-      title="Could not check required metadata"
+      title="Could not check required fields"
       description="The posters' required fields could not be checked."
       :actions="[{ label: 'Retry', onClick: () => loadSummaries() }]"
     />
@@ -675,7 +675,7 @@ onUnmounted(() => {
             "
             name="i-lucide-circle-alert"
             class="text-error mt-0.5 size-4 shrink-0"
-            aria-label="Required metadata incomplete"
+            aria-label="Required fields missing"
           />
           <UIcon
             v-else-if="
@@ -684,7 +684,7 @@ onUnmounted(() => {
             "
             name="i-lucide-circle-check"
             class="text-success mt-0.5 size-4 shrink-0"
-            aria-label="Required metadata complete"
+            aria-label="Required fields complete"
           />
         </button>
       </nav>
