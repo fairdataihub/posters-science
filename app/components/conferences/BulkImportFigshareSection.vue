@@ -367,7 +367,7 @@ async function publishAll() {
               ? `Your Figshare account doesn't offer this batch's license (${batchLicense})`
               : 'This batch has no license yet'
           "
-          description="Choose one Figshare offers, such as CC BY 4.0, on the Conference and license step, or publish this batch to Zenodo instead."
+          description="Choose one Figshare offers, such as CC BY 4.0, on the License step, or publish this batch to Zenodo instead."
         />
 
         <UAlert

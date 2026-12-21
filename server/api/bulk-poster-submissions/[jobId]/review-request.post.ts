@@ -6,7 +6,7 @@ const MAX_MESSAGE_LENGTH = 2000;
 
 /**
  * The organizer asks the team about their poster data from the Review posters
- * spreadsheet (step 4): something missing or mapped wrong. Puts the batch on a
+ * spreadsheet (step 5): something missing or mapped wrong. Puts the batch on a
  * data_review hold (it stays on that step with its poster data locked until an
  * admin releases it in Admin > Submission holds) and pings the team on Slack.
  */
