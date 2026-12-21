@@ -781,7 +781,7 @@ function groupIssuesBySheet(list: GridValidationIssue[]) {
       isTab: tabOrder.includes(name),
       hint:
         name === CONFERENCE_GROUP
-          ? "Fix these on the Conference step."
+          ? "Fix these on the Conference and license step."
           : name === OTHER_GROUP
             ? "Fix these on the next step."
             : undefined,

@@ -1001,7 +1001,7 @@ watch(
         variant="soft"
         icon="i-lucide-triangle-alert"
         title="Batch license missing"
-        description="Choose a license on the License step first."
+        description="Choose a license on the Conference and license step first."
       />
 
       <div class="border-default rounded-xl border p-6">

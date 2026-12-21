@@ -41,7 +41,7 @@ function validateSummaryForSubmit(summary: BulkImportSubmissionSummary | null) {
     throw createError({
       statusCode: 400,
       statusMessage: "Choose a license first",
-      message: "Choose a license on the License step first.",
+      message: "Choose a license on the Conference and license step first.",
     });
   }
 
@@ -53,7 +53,7 @@ function validateSummaryForSubmit(summary: BulkImportSubmissionSummary | null) {
     throw createError({
       statusCode: 400,
       statusMessage: "Conference information is incomplete",
-      message: "Add the conference name and year on the Conference step first.",
+      message: "Add the conference name and year on the Conference and license step first.",
     });
   }
 
