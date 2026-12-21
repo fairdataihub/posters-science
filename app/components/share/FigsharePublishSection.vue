@@ -201,9 +201,8 @@ async function publish() {
         class="text-primary underline"
         >Figshare</ULink
       >
-      is a repository where researchers share posters, figures, datasets and
-      other outputs. Your poster is published on your own Figshare account with
-      a DOI.
+      is a repository where researchers share posters, figures and datasets.
+      Your poster is published on your own Figshare account with a DOI.
     </p>
 
     <UiSpinner v-if="statusPending && !status" class="py-8" />
@@ -241,6 +240,10 @@ async function publish() {
     />
 
     <template v-else-if="status">
+      <h4 class="mb-4 text-base font-semibold">
+        {{ status.connected ? "Figshare account" : "Log in" }}
+      </h4>
+
       <FigshareAccountConnect
         :status="status"
         :authorize-query="{ posterId }"
@@ -433,7 +436,7 @@ async function publish() {
           icon="i-lucide-flask-conical"
           class="mb-4"
           title="Test site: nothing is published to Figshare"
-          description="Here the button creates your poster's Figshare item as a private draft with its metadata and files, then stops. Only you can see the draft, and you can delete it on Figshare. Real publishing happens only on posters.science."
+          description="This creates a private draft of your poster, with its metadata and files. Only you can see the draft, and you can delete it on Figshare."
         />
 
         <UAlert
@@ -453,7 +456,7 @@ async function publish() {
           icon="i-lucide-hourglass"
           class="mb-4"
           title="Waiting for your institution's review"
-          description="This poster was submitted to your institution's Figshare and is waiting for its review. Publish again to check whether it is public yet; nothing is sent to Figshare twice."
+          description="Your institution is reviewing this poster. Publish again to check whether it's public yet. Nothing is sent twice."
         />
 
         <UAlert
@@ -472,32 +475,40 @@ async function publish() {
 
           <template #actions>
             <UButton size="xs" variant="outline" :to="`/share/${posterId}`">
-              Edit metadata
+              Edit poster
             </UButton>
           </template>
         </UAlert>
 
         <p v-if="isFigshareVersion" class="text-muted mb-4 text-sm">
-          This will be published as a new version of your poster's existing
-          Figshare item. Figshare numbers its versions itself.
+          This will be a new version of your poster's existing Figshare item.
         </p>
 
-        <FigshareItemChoices
-          v-model:category-ids="selectedCategoryIds"
-          v-model:license-id="selectedLicenseId"
-          :licenses="status.licenses ?? []"
-          :categories="status.categories ?? []"
-        />
+        <section class="border-default mt-6 space-y-4 border-t pt-6">
+          <h4 class="text-base font-semibold">Categories and license</h4>
 
-        <p class="text-muted mt-5 max-w-xl text-xs">
-          Figshare has no fields for affiliations, language, funder identifiers
-          or most conference details. The conference goes into the description,
-          and everything else stays in poster.json, which is uploaded with your
-          poster. Once published, a Figshare item can't be deleted, only updated
-          with new versions.
-        </p>
+          <FigshareItemChoices
+            v-model:category-ids="selectedCategoryIds"
+            v-model:license-id="selectedLicenseId"
+            :licenses="status.licenses ?? []"
+            :categories="status.categories ?? []"
+          />
 
-        <div class="mt-6">
+          <p class="text-muted text-sm">
+            Figshare has no fields for some details, such as affiliations and
+            funder IDs. The full details go in poster.json, uploaded with your
+            poster.
+          </p>
+        </section>
+
+        <section class="border-default mt-6 space-y-3 border-t pt-6">
+          <h4 class="text-base font-semibold">Publish</h4>
+
+          <p v-if="!status.draftOnly" class="text-sm">
+            Once published, your poster can't be deleted from Figshare, only
+            updated with new versions.
+          </p>
+
           <UButton
             color="primary"
             size="lg"
@@ -512,7 +523,7 @@ async function publish() {
                   : "Publish to Figshare"
             }}
           </UButton>
-        </div>
+        </section>
       </template>
     </template>
   </div>
