@@ -3,7 +3,7 @@ export default defineNuxtRouteMiddleware((to, _from) => {
 
   if (!loggedIn.value) {
     return navigateTo(
-      `/login${to ? "?redirect=" + encodeURIComponent(to.path) : ""}`,
+      `/login${to ? "?redirect=" + encodeURIComponent(to.fullPath) : ""}`,
     );
   }
 });
