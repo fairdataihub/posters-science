@@ -4,7 +4,6 @@ import * as z from "zod";
 export type BulkImportWizardStep =
   | "upload"
   | "conference"
-  | "license"
   | "submit"
   | "review"
   | "preview"
@@ -25,13 +24,8 @@ export const BULK_IMPORT_WIZARD_STEPS: BulkImportWizardStepDefinition[] = [
   },
   {
     id: "conference",
-    label: "Conference",
-    task: "These details apply to every poster in the batch.",
-  },
-  {
-    id: "license",
-    label: "License",
-    task: "One license applies to every poster.",
+    label: "Conference and license",
+    task: "These details and the license apply to every poster in the batch.",
   },
   {
     id: "submit",
@@ -90,6 +84,8 @@ export function normalizeBulkImportWizardStep(
   step: string | undefined | null,
 ): BulkImportWizardStep | undefined {
   if (!step) return undefined;
+  // Batches saved on the old License step open on the step it joined.
+  if (step === "license") return "conference";
   // Unknown steps return undefined, so callers fall back to the first step.
   if (BULK_IMPORT_WIZARD_STEP_SET.has(step)) {
     return step as BulkImportWizardStep;

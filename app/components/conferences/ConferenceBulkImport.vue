@@ -503,12 +503,12 @@ const canProceedFromReview = computed(() => {
 const reviewBlockedMessage = computed(() => {
   const statuses = new Set(submissionRows.value.map((row) => row.status));
   if (statuses.has("missing_license") || statuses.has("invalid_license")) {
-    return "Choose a license on the License step first.";
+    return "Choose a license on the Conference and license step first.";
   }
   if (statuses.has("missing_file") || submissionRows.value.length === 0) {
     return "Add poster files on the Upload step first.";
   }
-  return "Go back to the License step and save it first.";
+  return "Go back to the Conference and license step and save it first.";
 });
 
 const conferenceIdentifierTypeOptions = identifierTypes.map((entry) => ({
@@ -593,7 +593,7 @@ async function validateStepForm(form: StepForm | null, valid: boolean) {
 const licenseFormState = reactive({ uniformLicense });
 
 /**
- * Saves the conference or license (the server merges it into the job summary)
+ * Saves the conference and license (the server merges it into the job summary)
  * and returns the summary as it was before, to tell whether it changed.
  */
 async function mergeJobSubmissionSummary(
@@ -1952,66 +1952,37 @@ async function saveUploadStep(): Promise<boolean> {
 }
 
 async function saveConferenceStep(): Promise<boolean> {
-  const valid = await validateStepForm(
+  // Both forms are checked, so every missing field shows at once.
+  const conferenceValid = await validateStepForm(
     conferenceFormRef.value,
     conferenceFormSchema.safeParse(conferenceForm).success,
   );
-  if (!valid) {
-    if (bulkImportConferenceYearMismatch(conferenceForm)) {
-      toast.add({
-        title: "Conference dates don't match the year",
-        description: `The start date must be in ${conferenceForm.conferenceYear}.`,
-        color: "warning",
-      });
-    }
-
-    return false;
+  const licenseValid = await validateStepForm(
+    licenseFormRef.value,
+    licenseStepComplete.value,
+  );
+  if (!conferenceValid && bulkImportConferenceYearMismatch(conferenceForm)) {
+    toast.add({
+      title: "Conference dates don't match the year",
+      description: `The start date must be in ${conferenceForm.conferenceYear}.`,
+      color: "warning",
+    });
   }
+  if (!conferenceValid || !licenseValid) return false;
 
   const conference = bulkImportConferenceFromForm(conferenceForm);
-  if (!conference || !jobId.value) return true;
-
-  let previous: BulkImportSubmissionSummary | undefined;
-  try {
-    previous = await mergeJobSubmissionSummary({ conference });
-  } catch (error) {
-    toast.add({
-      title: "Could not save conference information",
-      description:
-        fetchErrorDescription(error) ?? "Try again before continuing.",
-      color: "error",
-    });
-
-    return false;
-  }
-
-  // Posters already extracted pick up the changed conference.
-  if (
-    batchMetadataApplyPending.value ||
-    JSON.stringify(previous?.conference) !== JSON.stringify(conference)
-  ) {
-    await reapplyBatchMetadataAfterEdit();
-  }
-
-  return true;
-}
-
-async function saveLicenseStep(): Promise<boolean> {
-  if (
-    !(await validateStepForm(licenseFormRef.value, licenseStepComplete.value))
-  ) {
-    return false;
-  }
-
   const license = uniformLicense.value.trim();
-  if (!license || !jobId.value) return true;
+  if (!conference || !license || !jobId.value) return true;
 
   let previous: BulkImportSubmissionSummary | undefined;
   try {
-    previous = await mergeJobSubmissionSummary({ uniformLicense: license });
+    previous = await mergeJobSubmissionSummary({
+      conference,
+      uniformLicense: license,
+    });
   } catch (error) {
     toast.add({
-      title: "Could not save license",
+      title: "Could not save the conference and license",
       description:
         fetchErrorDescription(error) ?? "Try again before continuing.",
       color: "error",
@@ -2020,9 +1991,10 @@ async function saveLicenseStep(): Promise<boolean> {
     return false;
   }
 
-  // Posters already extracted pick up the changed license.
+  // Posters already extracted pick up the changes.
   if (
     batchMetadataApplyPending.value ||
+    JSON.stringify(previous?.conference) !== JSON.stringify(conference) ||
     previous?.uniformLicense?.trim() !== license
   ) {
     await reapplyBatchMetadataAfterEdit();
@@ -2267,14 +2239,10 @@ defineStepHandlers({
     save: saveUploadStep,
   },
   conference: {
-    isComplete: () => conferenceStepComplete.value,
+    isComplete: () =>
+      conferenceStepComplete.value && licenseStepComplete.value,
     open: stopBatchExtractionPolling,
     save: saveConferenceStep,
-  },
-  license: {
-    isComplete: () => licenseStepComplete.value,
-    open: stopBatchExtractionPolling,
-    save: saveLicenseStep,
   },
   submit: {
     isComplete: () => canProceedFromReview.value,
@@ -2729,12 +2697,14 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Conference
+              Step {{ currentStepNumber }}: Conference and license
             </h3>
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
             </p>
           </div>
+
+          <h4 class="text-base font-semibold">Conference</h4>
 
           <UForm
             ref="conferenceFormRef"
@@ -2869,99 +2839,72 @@ async function startImport() {
               </UFormField>
             </template>
           </UForm>
-        </div>
 
-        <div
-          class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-6 dark:border-gray-800"
-        >
-          <UButton
-            color="neutral"
-            variant="subtle"
-            icon="i-lucide-arrow-left"
-            label="Back"
-            @click="backStep()"
-          />
-          <UButton
-            color="primary"
-            icon="i-lucide-arrow-right"
-            trailing
-            label="Save and continue"
-            :loading="stepTransitionPending"
-            @click="continueStep()"
-          />
-        </div>
-      </template>
+          <section class="border-default space-y-4 border-t pt-6">
+            <div>
+              <h4 class="text-base font-semibold">License</h4>
+              <p class="mt-1 text-sm font-medium">
+                You need permission from each poster's authors to share it under
+                this license.
+              </p>
+              <p class="text-muted mt-1 text-sm">
+                Not sure which license to pick? Compare common licenses at
+                <ULink
+                  to="https://choosealicense.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-primary font-medium hover:underline"
+                >
+                  choosealicense.com</ULink
+                >.
+              </p>
+            </div>
 
-      <template v-else-if="currentStep === 'license'">
-        <div class="space-y-4">
-          <div>
-            <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: License
-            </h3>
-            <p class="text-muted mt-1 text-sm">
-              {{ currentStepTask }}
-            </p>
-            <p class="mt-2 text-sm font-medium">
-              You need permission from each poster's authors to share it under
-              this license.
-            </p>
-            <p class="text-muted mt-2 text-sm">
-              Not sure which license to pick? Compare common licenses at
-              <ULink
-                to="https://choosealicense.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-primary font-medium hover:underline"
-              >
-                choosealicense.com</ULink
-              >.
-            </p>
-          </div>
-
-          <UForm
-            ref="licenseFormRef"
-            :schema="licenseFormSchema"
-            :state="licenseFormState"
-            @submit.prevent
-          >
-            <UFormField
-              label="License for all posters"
-              name="uniformLicense"
-              required
+            <UForm
+              ref="licenseFormRef"
+              :schema="licenseFormSchema"
+              :state="licenseFormState"
+              @submit.prevent
             >
-              <USelectMenu
-                v-model="licenseFormState.uniformLicense"
-                :items="uniformLicenseSelectItems"
-                value-key="value"
-                searchable
-                :search-input="{
-                  placeholder: 'Search licenses…',
-                  icon: 'i-lucide-search',
-                }"
-                placeholder="Choose a license…"
-                class="w-full"
-                :virtualize="true"
+              <UFormField
+                label="License for all posters"
+                name="uniformLicense"
+                required
               >
-                <!-- Opens the license page without selecting the option. -->
-                <template #item-trailing="{ item }">
-                  <a
-                    v-if="typeof item === 'object' && item.url"
-                    :href="item.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="text-muted hover:text-primary ms-auto flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-xs font-medium whitespace-nowrap hover:underline"
-                    :aria-label="`View the ${item.label} license (opens in a new tab)`"
-                    @click.stop
-                    @pointerdown.stop
-                    @pointerup.stop
-                  >
-                    View license
-                    <UIcon name="i-lucide-external-link" class="size-3.5" />
-                  </a>
-                </template>
-              </USelectMenu>
-            </UFormField>
-          </UForm>
+                <USelectMenu
+                  v-model="licenseFormState.uniformLicense"
+                  :items="uniformLicenseSelectItems"
+                  value-key="value"
+                  searchable
+                  :search-input="{
+                    placeholder: 'Search licenses…',
+                    icon: 'i-lucide-search',
+                  }"
+                  placeholder="Choose a license…"
+                  class="w-full"
+                  :virtualize="true"
+                >
+                  <!-- Opens the license page without selecting the option. -->
+                  <template #item-trailing="{ item }">
+                    <a
+                      v-if="typeof item === 'object' && item.url"
+                      :href="item.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="text-muted hover:text-primary ms-auto flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-xs font-medium whitespace-nowrap hover:underline"
+                      :aria-label="`View the ${item.label} license (opens in a new tab)`"
+                      @click.stop
+                      @pointerdown.stop
+                      @pointerup.stop
+                    >
+                      View license
+                      <UIcon name="i-lucide-external-link" class="size-3.5" />
+                    </a>
+                  </template>
+                </USelectMenu>
+              </UFormField>
+            </UForm>
+          </section>
         </div>
 
         <div
