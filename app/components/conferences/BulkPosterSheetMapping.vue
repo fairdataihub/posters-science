@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  PosterSheetColumnMapping,
   PosterSheetIssue,
   PosterSheetMappingResult,
   PosterSheetSkippedRow,
@@ -73,6 +74,19 @@ const rejectionHint = ref<string | null>(null);
 const rejectionIssues = ref<PosterSheetIssue[]>([]);
 /** A sheet refused because every row was skipped: which rows and why. */
 const rejectionSkippedRows = ref<PosterSheetSkippedRow[]>([]);
+/** A sheet's Decision and Deleted columns, which skipped rows are named by. */
+type SkipColumns = Pick<PosterSheetColumnMapping, "column" | "field">[];
+/**
+ * A refused sheet comes back without its mapping, but an EasyChair export
+ * always uses these names. On a Curious sheet they're columns the organizer
+ * added, named as they chose, so their names aren't known.
+ */
+const EASYCHAIR_SKIP_COLUMNS: SkipColumns = [
+  { field: "decision", column: "Decision" },
+  { field: "deleted", column: "Deleted" },
+];
+/** The refused sheet's Decision and Deleted columns, when known. */
+const rejectionSkipColumns = ref<SkipColumns>([]);
 const rejectionOpen = ref(false);
 /** Files left out of an EasyChair CSV export, named in a notice. */
 const leftOutNames = ref<string[]>([]);
@@ -563,6 +577,7 @@ function rejectSheet(
     switchTo,
     canSend = true,
     skippedRows = [],
+    skipColumns = [],
   }: {
     hint?: string;
     /** The refused files, kept for Send it to us and the platform switch. */
@@ -570,6 +585,8 @@ function rejectSheet(
     switchTo?: SheetPlatform | null;
     /** Every row was skipped: list them so the organizer can check why. */
     skippedRows?: PosterSheetSkippedRow[];
+    /** The columns those rows were skipped by, when their names are known. */
+    skipColumns?: SkipColumns;
     /**
      * False when the organizer can fix it themselves (the wrong platform,
      * file types or files) or should just retry: no Send it to us then.
@@ -596,6 +613,7 @@ function rejectSheet(
           },
         ];
   rejectionSkippedRows.value = skippedRows;
+  rejectionSkipColumns.value = skipColumns;
   suggestedPlatform.value = switchTo ?? null;
   rejectedFiles.value = files;
   sendError.value = null;
@@ -647,13 +665,14 @@ async function mapSheet(
   if (!recheck) cancelRecheck();
   checkedNamesKey = posterNamesKey.value;
   const sent = [...sheetFiles.value];
+  const format = platform.value;
   const request = ++mapRequest;
   loading.value = true;
   try {
     const form = new FormData();
     for (const file of sheetFiles.value) form.append("sheet", file, file.name);
     form.append("file_names", JSON.stringify(props.posterFileNames));
-    form.append("format", platform.value);
+    form.append("format", format);
     const data = await $fetch<PosterSheetMappingResult>(
       `/api/bulk-poster-submissions/${props.bulkJobId}/poster-sheet`,
       { method: "POST", body: form },
@@ -770,6 +789,7 @@ async function mapSheet(
       files: sent,
       switchTo: switchTo?.value,
       skippedRows,
+      skipColumns: format === "easychair" ? EASYCHAIR_SKIP_COLUMNS : [],
     });
   } finally {
     if (request === mapRequest) loading.value = false;
@@ -1140,19 +1160,20 @@ function decisionReason(decision: string) {
 /**
  * Why a worksheet row was skipped, as a label and a sentence on the cause
  * and any fix, and the cell that decided it, in the sheet's own terms
- * (Decision column: "reject"). Without the mapping (a refused sheet)
- * EasyChair's header names are used, the only supported platform with these
- * columns.
+ * (Decision column: "reject"). A column whose name isn't known (a refused
+ * Curious sheet, see EASYCHAIR_SKIP_COLUMNS) isn't named: only its value is
+ * shown.
  */
-function skippedRowReason(
-  row: PosterSheetSkippedRow,
-  mapping: PosterSheetMappingResult["mapping"] = [],
-) {
-  const header = (field: string, fallback: string) =>
-    mapping.find((column) => column.field === field)?.column || fallback;
+function skippedRowReason(row: PosterSheetSkippedRow, mapping: SkipColumns) {
+  const header = (field: string) =>
+    mapping.find((column) => column.field === field)?.column || null;
   const value = row.detail?.trim() ?? "";
-  const cell = (column: string) =>
-    `${column} column: ${value ? `"${value}"` : "blank"}`;
+  const cell = (column: string | null) =>
+    column
+      ? `${column} column: ${value ? `"${value}"` : "blank"}`
+      : value
+        ? `"${value}"`
+        : "Blank";
 
   if (row.reason === "talk_only") {
     return {
@@ -1162,9 +1183,19 @@ function skippedRowReason(
     };
   }
   if (row.reason === "deleted") {
-    const column = header("deleted", "Deleted");
+    const column = header("deleted");
+    // Without the column's name, the cell may still say which it is.
+    const withdrawn = /withdr/i.test(column ?? value);
+    if (!column && !withdrawn) {
+      return {
+        why: "Deleted or withdrawn",
+        explain:
+          "The worksheet marks it deleted or withdrawn, so it won't be presented.",
+        cell: cell(column),
+      };
+    }
 
-    return /withdr/i.test(column)
+    return withdrawn
       ? {
           why: "Withdrawn",
           explain: "The submission was withdrawn, so it won't be presented.",
@@ -1180,7 +1211,7 @@ function skippedRowReason(
 
   return {
     ...decisionReason(value),
-    cell: cell(header("decision", "Decision")),
+    cell: cell(header("decision")),
   };
 }
 
@@ -1254,9 +1285,18 @@ const rejectionSkipped = computed(() =>
   rejectionSkippedRows.value.map((row) => ({
     row: row.row,
     poster: skippedRowPoster(row),
-    ...skippedRowReason(row),
+    ...skippedRowReason(row, rejectionSkipColumns.value),
   })),
 );
+
+/** The refused sheet's Decision column by name, or described if unknown. */
+const rejectionDecisionColumn = computed(() => {
+  const column = rejectionSkipColumns.value.find(
+    ({ field }) => field === "decision",
+  )?.column;
+
+  return column ? `The ${column} column` : "Your worksheet's decision column";
+});
 
 function removeSheet() {
   // Drop any pending or in-flight map so it can't bring the sheet back.
@@ -1950,9 +1990,9 @@ onBeforeUnmount(cancelRecheck);
         <!-- Every row was skipped: which rows, and the value that left each out -->
         <template v-if="rejectionSkipped.length">
           <p class="text-muted mt-4 text-sm">
-            The Decision column shows whether the conference accepted each
-            submission. Rows it marks rejected or withdrawn are never imported,
-            and neither are deleted submissions or talks.
+            {{ rejectionDecisionColumn }} shows whether the conference accepted
+            each submission. Rows it marks rejected or withdrawn are never
+            imported, and neither are deleted submissions or talks.
             {{
               rejectionSkipped.length >= SKIPPED_ROWS_LISTED
                 ? `The first ${SKIPPED_ROWS_LISTED} rows:`
