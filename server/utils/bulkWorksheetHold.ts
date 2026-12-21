@@ -26,9 +26,9 @@ const HELD_ON_STEP: Record<WorksheetHoldReason, string> = {
 
 const HELD_MESSAGE: Record<WorksheetHoldReason, string> = {
   unsupported_platform:
-    "We're setting up your worksheet. You can continue once it's ready.",
+    "We're setting up your spreadsheet. You can continue once it's ready.",
   worksheet_error:
-    "We're setting up your worksheet. You can continue once it's ready.",
+    "We're setting up your spreadsheet. You can continue once it's ready.",
   data_review:
     "We're reviewing your poster data. You can continue once we've emailed you.",
 };

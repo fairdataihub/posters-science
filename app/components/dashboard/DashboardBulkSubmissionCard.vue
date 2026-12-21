@@ -148,7 +148,7 @@ const holdNote = computed(() => {
     return "We're reviewing your poster data and will email you within 7 days";
   }
 
-  return "We're looking into issues with your worksheet";
+  return "We're looking into issues with your spreadsheet";
 });
 
 const description = computed(() => {

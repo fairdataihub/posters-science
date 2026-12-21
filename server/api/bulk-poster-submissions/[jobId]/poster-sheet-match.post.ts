@@ -112,7 +112,7 @@ export default defineEventHandler(
       throw createError({
         statusCode: 502,
         statusMessage:
-          "We couldn't reach the worksheet service. Try again in a moment.",
+          "We couldn't reach the spreadsheet service. Try again in a moment.",
       });
     }
 

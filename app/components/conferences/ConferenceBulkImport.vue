@@ -1335,7 +1335,7 @@ const overallProgress = computed(() => {
 const overallProgressLabel = computed(() => {
   const lookup = orcidLookup.value;
   if (lookup) {
-    return `Looking up ORCID iDs for your worksheet authors (${lookup.done} of ${lookup.total})`;
+    return `Looking up ORCID iDs for the authors in your spreadsheet (${lookup.done} of ${lookup.total})`;
   }
 
   return orcidLookupDone.value
@@ -1674,7 +1674,7 @@ const submitStepIntro = computed(() => {
     return "Retry the failed posters, or continue without them. Posters that still fail will be removed from the batch.";
   }
   if (orcidLookup.value) {
-    return "Looking up ORCID iDs for your worksheet authors…";
+    return "Looking up ORCID iDs for the authors in your spreadsheet…";
   }
   return "Extraction is complete. You can continue to the next step.";
 });
@@ -1927,7 +1927,7 @@ async function saveUploadStep(): Promise<boolean> {
   const worksheetProblem = posterSheetRef.value?.validate() ?? null;
   if (worksheetProblem) {
     toast.add({
-      title: "Poster worksheets",
+      title: "Conference platform spreadsheets",
       description: worksheetProblem,
       color: "warning",
     });
@@ -2036,14 +2036,14 @@ async function runWorksheetOrcidLookup() {
   if (found) {
     toast.add({
       title: "ORCID iDs found",
-      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for worksheet authors.`,
+      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for the authors in your spreadsheet.`,
       color: "info",
     });
   }
   if (failed) {
     toast.add({
       title: "Some ORCID iD lookups didn't finish",
-      description: `We couldn't look up ${failed} worksheet author${failed === 1 ? "" : "s"}. Use Find ORCID on a cell, or open Extract details again to retry.`,
+      description: `We couldn't look up ${failed} author${failed === 1 ? "" : "s"} from your spreadsheet. Use Find ORCID on a cell, or open Extract details again to retry.`,
       color: "warning",
     });
   }
@@ -2212,7 +2212,7 @@ function requireWorksheetOrcidLookup(): BulkImportStepBlock | null {
   return {
     title: "ORCID iDs still to look up",
     description:
-      "Some worksheet authors have not been looked up yet. This finishes on the Extract details step.",
+      "Some authors from your spreadsheet have not been looked up yet. This finishes on the Extract details step.",
     openInstead: "submit",
   };
 }
@@ -3474,7 +3474,7 @@ async function startImport() {
 
   <UModal
     v-model:open="previewValidationModalOpen"
-    title="Fix metadata before publishing"
+    title="Some posters need fixes"
     class="max-w-xl"
   >
     <template #body>
@@ -3497,7 +3497,7 @@ async function startImport() {
         class="border-default max-h-[min(24rem,55vh)] overflow-y-auto overscroll-y-contain rounded-md border p-3"
         tabindex="0"
         role="region"
-        aria-label="Posters with incomplete metadata"
+        aria-label="Posters with missing fields"
       >
         <section
           v-for="group in previewValidationGroups"
