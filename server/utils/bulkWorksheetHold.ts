@@ -11,7 +11,7 @@ import prisma from "~~/server/utils/prisma";
  * - worksheet holds: the organizer sent a refused worksheet or an unsupported
  *   platform's to the team. The batch stays on the first step.
  * - data_review: the organizer asked the team about their poster data from
- *   the Review Posters spreadsheet. The batch stays on that step and its
+ *   the Edit in bulk spreadsheet. The batch stays on that step and its
  *   poster data can't be edited while the team reviews it.
  * Skipped with the in-memory job repository (tests), which has no database to
  * hold the flag.

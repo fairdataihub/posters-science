@@ -1,5 +1,5 @@
 /**
- * Keeping unsaved Review Posters grid edits across a reload. The grid holds
+ * Keeping unsaved Edit in bulk grid edits across a reload. The grid holds
  * rows per tab; each row has a poster_id and a client-only _key.
  */
 

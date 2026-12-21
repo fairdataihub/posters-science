@@ -1,7 +1,7 @@
 /**
  * Why a whole batch is held. Worksheet holds (unsupported_platform,
  * worksheet_error) keep it on the first step; data_review (the organizer asked
- * us about their poster data from the Review Posters spreadsheet) keeps it on
+ * us about their poster data from the Edit in bulk spreadsheet) keeps it on
  * that step with editing locked.
  */
 export type WorksheetHoldReason =

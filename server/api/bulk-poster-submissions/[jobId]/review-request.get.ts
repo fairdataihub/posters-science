@@ -2,7 +2,7 @@ import type { WorksheetHoldStatus } from "#shared/types/bulkWorksheetHold";
 import { requireOwnedBulkJob } from "~~/server/utils/bulkPosterSheetPending";
 import { holdStatus } from "~~/server/utils/bulkWorksheetHold";
 
-/** The batch's poster data review hold, if any, for the Review Posters step. */
+/** The batch's poster data review hold, if any, for the Edit in bulk step. */
 export default defineEventHandler(
   async (event): Promise<WorksheetHoldStatus> => {
     const job = await requireOwnedBulkJob(event);

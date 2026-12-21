@@ -4,7 +4,7 @@ import SubmissionHoldNotice from "~/components/conferences/SubmissionHoldNotice.
 import { parseApiError } from "~/utils/apiError";
 
 /**
- * Contact us from the Review Posters spreadsheet: the organizer tells the team
+ * Contact us from the Edit in bulk spreadsheet: the organizer tells the team
  * what's missing or mapped wrong in their poster data, and which email to
  * reply to. Sending puts the batch on hold for review: it stays on this step
  * with its poster data locked until the team releases it. Opened from the
