@@ -19,7 +19,7 @@ const DOMAIN_SOURCE_IDS: Record<string, string> = {
 function domainKey(domain: string | null | undefined) {
   const key = domain?.trim().toLowerCase() ?? "";
 
-  return key in DOMAIN_SOURCE_IDS ? key : null;
+  return Object.hasOwn(DOMAIN_SOURCE_IDS, key) ? key : null;
 }
 
 /**

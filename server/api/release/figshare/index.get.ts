@@ -120,8 +120,12 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Otherwise start from the category closest to the poster's domain.
-  if (suggestedCategoryIds.length === 0) {
+  // A new item starts from the category closest to the poster's domain. An
+  // item already on Figshare never does: if its categories couldn't be read,
+  // the user picks them rather than having them replaced by a guess.
+  const onFigshare = !!poster.figshareDeposition || !!familyArticleId;
+
+  if (!onFigshare && suggestedCategoryIds.length === 0) {
     suggestedCategoryIds = figshareCategoryIdsForDomain(
       poster.posterMetadata?.domain,
       categories,

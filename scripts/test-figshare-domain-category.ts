@@ -83,6 +83,13 @@ assert.equal(
   "social sciences",
 );
 
+// Names that only exist on every object are not domains.
+assert.equal(
+  majorityDomain(["constructor", "constructor", "Life Sciences"]),
+  "life sciences",
+);
+assert.deepEqual(figshareCategoryIdsForDomain("toString", categories), []);
+
 assert.equal(majorityDomain([]), null);
 assert.equal(majorityDomain([null, "Other"]), null);
 

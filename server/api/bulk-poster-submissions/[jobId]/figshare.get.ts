@@ -148,9 +148,15 @@ export default defineEventHandler(async (event) => {
     suggestedLicenseId:
       matchFigshareLicense(batchLicense, licenses)?.value ?? null,
     // The batch shares one set of categories, so it starts from the one
-    // closest to the domain most of its posters have.
+    // closest to the domain most of its posters have. Posters are read in
+    // the batch's order so a tie always goes the same way.
     suggestedCategoryIds: figshareCategoryIdsForDomain(
-      majorityDomain(posters.map((poster) => poster.posterMetadata?.domain)),
+      majorityDomain(
+        posterIds.map(
+          (id) =>
+            posters.find((poster) => poster.id === id)?.posterMetadata?.domain,
+        ),
+      ),
       categories,
     ),
   };
