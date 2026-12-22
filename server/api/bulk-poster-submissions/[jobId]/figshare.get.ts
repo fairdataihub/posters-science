@@ -7,6 +7,10 @@ import type {
   FigshareLicense,
 } from "~~/server/utils/figshareClient";
 import { posterIdsFromBulkSubmissionSummary } from "~~/server/utils/bulkImportDashboard";
+import {
+  figshareCategoryIdsForDomain,
+  majorityDomain,
+} from "~~/server/utils/figshareDomainCategory";
 
 // draft-new: a new item not published yet. draft: an existing item being
 // updated. Either way only the owner can open it, on its private page.
@@ -143,5 +147,17 @@ export default defineEventHandler(async (event) => {
     ...figshareFormChoices(licenses, categories),
     suggestedLicenseId:
       matchFigshareLicense(batchLicense, licenses)?.value ?? null,
+    // The batch shares one set of categories, so it starts from the one
+    // closest to the domain most of its posters have. Posters are read in
+    // the batch's order so a tie always goes the same way.
+    suggestedCategoryIds: figshareCategoryIdsForDomain(
+      majorityDomain(
+        posterIds.map(
+          (id) =>
+            posters.find((poster) => poster.id === id)?.posterMetadata?.domain,
+        ),
+      ),
+      categories,
+    ),
   };
 });

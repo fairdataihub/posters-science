@@ -31,6 +31,7 @@
     "test:easychair-csv": "npx tsx scripts/test-easychair-csv.ts",
     "test:bulk-grid-edits": "npx tsx scripts/test-bulk-grid-edits.ts",
     "test:figshare-v3": "npx tsx scripts/test-figshare-v3.ts",
+    "test:figshare-domain-category": "npx tsx scripts/test-figshare-domain-category.ts",
     "scripts:add:posters": "npx tsx scripts/add-extracted-posters.ts",
     "scripts:generate-db-snapshot": "npx tsx scripts/generate-db-snapshot.ts",
     "metrics:snapshot": "npx tsx scripts/compute-metrics-snapshot.ts",

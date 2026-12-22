@@ -55,6 +55,13 @@ watch(
     if (selectedLicenseId.value === undefined && value?.suggestedLicenseId) {
       selectedLicenseId.value = value.suggestedLicenseId;
     }
+
+    if (
+      selectedCategoryIds.value.length === 0 &&
+      value?.suggestedCategoryIds?.length
+    ) {
+      selectedCategoryIds.value = [...value.suggestedCategoryIds];
+    }
   },
   { immediate: true },
 );
@@ -407,7 +414,7 @@ async function publishAll() {
           v-model:license-id="selectedLicenseId"
           :licenses="status.licenses ?? []"
           :categories="status.categories ?? []"
-          category-help="Applies to every poster in this upload. Pick the closest fields. Figshare requires at least one."
+          category-help="Applies to every poster in this upload. We start from the research domain most of your posters have. Change it or add more if you like. Figshare requires at least one."
           :license-help="licenseHelp"
           :disabled="publishing || licenseUnavailable"
         />

@@ -5,6 +5,7 @@ import type {
   FigshareCategory,
   FigshareLicense,
 } from "~~/server/utils/figshareClient";
+import { figshareCategoryIdsForDomain } from "~~/server/utils/figshareDomainCategory";
 
 const querySchema = z.object({
   posterId: z.string().regex(/^\d+$/),
@@ -117,6 +118,18 @@ export default defineEventHandler(async (event) => {
     } catch {
       // Only a suggestion.
     }
+  }
+
+  // A new item starts from the category closest to the poster's domain. An
+  // item already on Figshare never does: if its categories couldn't be read,
+  // the user picks them rather than having them replaced by a guess.
+  const onFigshare = !!poster.figshareDeposition || !!familyArticleId;
+
+  if (!onFigshare && suggestedCategoryIds.length === 0) {
+    suggestedCategoryIds = figshareCategoryIdsForDomain(
+      poster.posterMetadata?.domain,
+      categories,
+    );
   }
 
   const suggestedLicense = matchFigshareLicense(
