@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
     }
     throw createError({
       statusCode: 500,
-      statusMessage: "Failed to update bulk import",
+      statusMessage: "Failed to update batch",
     });
   }
 });

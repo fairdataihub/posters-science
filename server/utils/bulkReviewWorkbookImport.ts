@@ -453,7 +453,7 @@ function parseWorkbookSheets(
       if (!allowedPosterIds.has(posterId)) {
         issues.push({
           code: "poster_not_in_batch",
-          message: `Row ${rowNumber} on "${sheetDef.name}": poster ${posterId} is not part of this bulk import.`,
+          message: `Row ${rowNumber} on "${sheetDef.name}": poster ${posterId} is not part of this batch.`,
           severity: "error",
           rowNumber,
           field: "poster_id",
@@ -1426,7 +1426,7 @@ export async function importBulkReviewWorkbookFromBuffer(
       issues: [
         {
           code: "no_posters",
-          message: "This bulk import has no submitted posters yet.",
+          message: "This batch has no posters yet.",
           severity: "error",
         },
       ],
@@ -1477,7 +1477,7 @@ export async function importBulkReviewGridRows(
       issues: [
         {
           code: "no_posters",
-          message: "This bulk import has no submitted posters yet.",
+          message: "This batch has no posters yet.",
           severity: "error",
         },
       ],
@@ -1511,7 +1511,7 @@ export async function importBulkReviewGridRows(
       if (!allowedPosterIds.has(posterId)) {
         issues.push({
           code: "poster_not_in_batch",
-          message: `Row ${rowNumber} on "${sheetDef.name}": poster ${posterId} is not part of this bulk import.`,
+          message: `Row ${rowNumber} on "${sheetDef.name}": poster ${posterId} is not part of this batch.`,
           severity: "error",
           rowNumber,
           field: "poster_id",

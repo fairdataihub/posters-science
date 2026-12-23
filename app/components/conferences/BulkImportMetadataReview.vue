@@ -483,7 +483,7 @@ function previewValidationLines(): string[] {
     const detail =
       (validation?.issues[0] &&
         strictIssueMessage(validation.issues[0].path, validation.issues[0].message)) ??
-      "Required metadata is incomplete.";
+      "Required fields are missing.";
     return `${label}: ${detail}`;
   });
 }
@@ -511,7 +511,7 @@ function previewValidationGroups(): PreviewValidationGroup[] {
       {
         posterId: item.posterId,
         fileName: item.fileName?.trim() || `Poster ${item.posterId}`,
-        issues: messages.length ? messages : ["Required metadata is incomplete."],
+        issues: messages.length ? messages : ["Required fields are missing."],
         editPath: props.bulkImportJobId
           ? sharePosterEditPath(item.posterId, {
               bulkImportJobId: props.bulkImportJobId,
@@ -544,7 +544,7 @@ onUnmounted(() => {
       variant="soft"
       icon="i-lucide-loader-circle"
       title="Extraction still running"
-      :description="`${pendingItems.length} poster(s) still processing.`"
+      :description="`${pendingItems.length} ${pendingItems.length === 1 ? 'poster' : 'posters'} still processing.`"
     />
 
     <UAlert
@@ -556,8 +556,9 @@ onUnmounted(() => {
     >
       <template #description>
         <p class="mb-2">
-          {{ failedItems.length }} poster(s) failed. Retry extraction or edit
-          metadata after a successful run.
+          {{ failedItems.length }}
+          {{ failedItems.length === 1 ? "poster" : "posters" }} failed. Retry to
+          extract them.
         </p>
         <ul class="space-y-2">
           <li
@@ -586,7 +587,7 @@ onUnmounted(() => {
       color="error"
       variant="soft"
       icon="i-lucide-circle-alert"
-      title="Could not check required metadata"
+      title="Could not check required fields"
       description="The posters' required fields could not be checked."
       :actions="[{ label: 'Retry', onClick: () => loadSummaries() }]"
     />
@@ -596,8 +597,7 @@ onUnmounted(() => {
       color="neutral"
       variant="soft"
       icon="i-lucide-loader-circle"
-      title="Checking required metadata"
-      description="Checking every poster's mandatory fields against the single-poster editor."
+      title="Checking each poster's required fields…"
     />
 
     <UAlert
@@ -605,14 +605,14 @@ onUnmounted(() => {
       color="error"
       variant="soft"
       icon="i-lucide-circle-alert"
-      title="Required metadata is incomplete"
+      title="Some posters need fixes"
     >
       <template #description>
         <p class="text-sm">
           {{ invalidMetadataItems.length }} of
-          {{ reviewableItems.length }} poster(s) still need fixes before you can
-          continue. Use Edit poster on each poster. The same required fields
-          as a single poster upload apply here.
+          {{ reviewableItems.length }}
+          {{ reviewableItems.length === 1 ? "poster needs" : "posters need" }}
+          fixes. Use Edit poster to fix each one.
         </p>
         <ul class="mt-3 max-h-40 space-y-1 overflow-y-auto text-sm">
           <li
@@ -675,7 +675,7 @@ onUnmounted(() => {
             "
             name="i-lucide-circle-alert"
             class="text-error mt-0.5 size-4 shrink-0"
-            aria-label="Required metadata incomplete"
+            aria-label="Required fields missing"
           />
           <UIcon
             v-else-if="
@@ -684,7 +684,7 @@ onUnmounted(() => {
             "
             name="i-lucide-circle-check"
             class="text-success mt-0.5 size-4 shrink-0"
-            aria-label="Required metadata complete"
+            aria-label="Required fields complete"
           />
         </button>
       </nav>
@@ -804,13 +804,12 @@ onUnmounted(() => {
 
             <div v-if="creators.length > 0">
               <p class="text-muted text-xs font-medium uppercase tracking-wide">
-                Creators
+                Authors
               </p>
               <p class="mt-1 text-sm">{{ creators.join(", ") }}</p>
             </div>
             <p v-else class="text-muted text-sm">
-              No contributors were extracted. Add them on the Creators tab of
-              the batch metadata step.
+              No authors found. Add them with Edit poster.
             </p>
 
             <div>

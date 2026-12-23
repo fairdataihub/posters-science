@@ -164,7 +164,7 @@ A named group of posters, such as the posters from one conference, project or la
 
 ### How do I make a collection?
 
-Go to [Collections](/collections) and select **New collection**. You can also select **Add to collection** on any poster in [Discover](/discover) or on its page, or **Collections** in the menu of a published poster in your dashboard, and type a name. After a bulk upload, select **Create collection from this batch** to start one with the upload's published posters already in it.
+Go to [Collections](/collections) and select **New collection**. You can also select **Add to collection** on any poster in [Discover](/discover) or on its page, or **Collections** in the menu of a published poster in your dashboard, and type a name. After publishing a batch, select **Create collection from this batch** to start one with the upload's published posters already in it.
 
 ### Which posters can I add?
 

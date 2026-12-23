@@ -72,7 +72,7 @@ const bulkMenuItems = computed(() => [
         [
           {
             label: "Delete draft",
-            description: "Remove the upload and its staged files",
+            description: "Remove the batch and its poster files",
             icon: "i-lucide-trash-2",
             color: "error" as const,
             onSelect: () => emit("delete", props.bulk),
@@ -148,12 +148,12 @@ const holdNote = computed(() => {
     return "We're reviewing your poster data and will email you within 7 days";
   }
 
-  return "We're looking into issues with your worksheet";
+  return "We're looking into issues with your spreadsheet";
 });
 
 const description = computed(() => {
   const count = props.bulk.posterCount ?? 0;
-  const staged = count === 1 ? "1 poster staged" : `${count} posters staged`;
+  const staged = count === 1 ? "1 poster" : `${count} posters`;
 
   if (props.bulk.status === "completed") {
     return count === 1 ? "1 poster published" : `${count} posters published`;
@@ -234,9 +234,7 @@ function continueImport() {
                 {{ status.label }}
               </UBadge>
 
-              <UBadge color="neutral" variant="soft" size="sm">
-                Bulk submission
-              </UBadge>
+              <UBadge color="neutral" variant="soft" size="sm"> Batch </UBadge>
             </div>
 
             <div
@@ -256,7 +254,7 @@ function continueImport() {
                   variant="ghost"
                   icon="i-lucide-ellipsis-vertical"
                   size="xs"
-                  aria-label="More bulk import actions"
+                  aria-label="More batch actions"
                 />
               </UDropdownMenu>
             </div>
@@ -267,7 +265,7 @@ function continueImport() {
             :title="bulk.name"
           >
             <SearchHighlight
-              :text="displayTitle || 'Untitled bulk submission'"
+              :text="displayTitle || 'Untitled batch'"
               :term="highlight"
             />
           </h3>

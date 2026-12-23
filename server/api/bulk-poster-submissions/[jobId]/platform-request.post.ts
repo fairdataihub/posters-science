@@ -57,7 +57,7 @@ export default defineEventHandler(
     if (!worksheets.length) {
       throw createError({
         statusCode: 400,
-        statusMessage: "Add your worksheet files",
+        statusMessage: "Add your spreadsheet files",
       });
     }
     if (worksheets.length > MAX_CONFERENCE_WORKSHEET_FILES) {
@@ -85,7 +85,7 @@ export default defineEventHandler(
     const saved: string[] = [];
     if (!bunnyPrivateStorage || !bunnyPrivateStorageKey) {
       console.warn(
-        "[poster-sheet] Bunny private storage is not set; the worksheet files were not saved",
+        "[poster-sheet] Bunny private storage is not set; the spreadsheet files were not saved",
       );
     } else {
       const folderExtension = bulkImportFolderExtension(
@@ -140,7 +140,7 @@ export default defineEventHandler(
     const name = `${user.givenName ?? ""} ${user.familyName ?? ""}`.trim();
     // Short on purpose: the files and details are in Admin > Submission holds.
     const text = [
-      `*${fromOtherPlatform ? "Worksheet from another platform" : "Worksheet refused"}* · reply by ${due}`,
+      `*${fromOtherPlatform ? "Spreadsheet from another platform" : "Spreadsheet refused"}* · reply by ${due}`,
       `${fromOtherPlatform ? "Platform" : "Format"}: ${slackText(platform || "Not given")}`,
       `Organizer: ${slackText(name || "Unknown")} (${slackText(contactEmail || user.emailAddress)})`,
       `Batch: ${slackText(job.name)}`,

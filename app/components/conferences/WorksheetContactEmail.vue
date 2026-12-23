@@ -10,7 +10,7 @@ const props = withDefaults(
     help?: string;
   }>(),
   {
-    help: "We'll take a look at your worksheets and email you here within 7 days.",
+    help: "We'll take a look at your spreadsheets and email you here within 7 days.",
   },
 );
 

@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -67,7 +67,7 @@ export default defineEventHandler(async (event) => {
   if (ordered.length === 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: "This bulk import has no posters to download.",
+      statusMessage: "This batch has no posters to download.",
     });
   }
 
@@ -102,7 +102,7 @@ export default defineEventHandler(async (event) => {
     if (!poster) {
       throw createError({
         statusCode: 404,
-        statusMessage: `Poster ${entry.posterId} was not found for this bulk import.`,
+        statusMessage: `Poster ${entry.posterId} was not found for this batch.`,
       });
     }
 
