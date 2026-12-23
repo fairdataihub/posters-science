@@ -151,7 +151,7 @@ const toast = useToast();
 
 const stagedPosters = ref<BulkImportStagedPoster[]>([]);
 
-const POSTER_ONLY_HINT = `${ALLOWED_POSTER_FILE_LABEL}, archives (ZIP, 7z, RAR, TAR, TAR.GZ), or folders, up to ${MAX_POSTER_FILE_SIZE_LABEL} per poster file`;
+const POSTER_ONLY_HINT = `${ALLOWED_POSTER_FILE_LABEL}, up to ${MAX_POSTER_FILE_SIZE_LABEL} each. ZIP, 7z, RAR and TAR archives work too.`;
 
 const validatePosterFile = (file: File) =>
   posterFileRejectionReason({
@@ -206,19 +206,28 @@ function onPosterFilesRejected(rejections: { file: File; reason: string }[]) {
   });
 }
 
-type PosterListRowStatus = "uploading" | "stored" | "error";
-
 type PosterListRow = {
   id: string;
   fileName: string;
   filePath?: string;
-  status: PosterListRowStatus;
-  error?: string;
+  status: "uploading" | "stored";
 };
+
+type FailedPosterUploadRow = {
+  fileName: string;
+  error: string;
+  /** Kept so the upload can be retried; gone after a page reload. */
+  file?: File;
+};
+
+/** Case-insensitive, with numbers in number order: "Poster 2" before "Poster 10". */
+function compareFileNames(a: string, b: string) {
+  return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+}
 
 const posterFileUploadRef = ref<{ clearFiles: () => void } | null>(null);
 const posterRowStatus = ref<
-  Record<string, { status: "uploading" | "error"; error?: string }>
+  Record<string, { status: "uploading" | "error"; error?: string; file?: File }>
 >({});
 const activePosterUploads = ref(0);
 const posterUploadQueueTotal = ref(0);
@@ -309,40 +318,42 @@ const posterListRows = computed((): PosterListRow[] => {
   const byKey = new Map<string, PosterListRow>();
 
   for (const poster of stagedPosters.value) {
-    const rowStatus = posterRowStatus.value[poster.fileName];
     byKey.set(poster.fileName.toLowerCase(), {
       id: poster.filePath,
       fileName: poster.fileName,
       filePath: poster.filePath,
-      status: rowStatus?.status === "uploading" ? "uploading" : "stored",
-      error: rowStatus?.error,
+      status: "stored",
     });
   }
 
   for (const [fileName, state] of Object.entries(posterRowStatus.value)) {
-    const key = fileName.toLowerCase();
-    if (byKey.has(key)) {
-      const row = byKey.get(key)!;
-      if (state.status === "uploading") row.status = "uploading";
-      if (state.status === "error") {
-        row.status = "error";
-        row.error = state.error;
-      }
-      continue;
-    }
+    if (state.status !== "uploading") continue;
 
-    byKey.set(key, {
-      id: `upload-${key}`,
-      fileName,
-      status: state.status,
-      error: state.error,
-    });
+    const key = fileName.toLowerCase();
+    const row = byKey.get(key);
+    if (row) {
+      row.status = "uploading";
+    } else {
+      byKey.set(key, { id: `upload-${key}`, fileName, status: "uploading" });
+    }
   }
 
   return [...byKey.values()].sort((a, b) =>
-    a.fileName.localeCompare(b.fileName, undefined, { sensitivity: "base" }),
+    compareFileNames(a.fileName, b.fileName),
   );
 });
+
+/** Uploads that failed, listed apart from the posters that made it in. */
+const failedPosterUploadRows = computed((): FailedPosterUploadRow[] =>
+  Object.entries(posterRowStatus.value)
+    .filter(([, state]) => state.status === "error")
+    .map(([fileName, state]) => ({
+      fileName,
+      error: state.error ?? "Upload failed",
+      file: state.file,
+    }))
+    .sort((a, b) => compareFileNames(a.fileName, b.fileName)),
+);
 
 function clearPosterRowStatus(fileName: string) {
   const { [fileName]: _removed, ...rest } = posterRowStatus.value;
@@ -437,10 +448,16 @@ async function onPosterFilesSelected(files: File[]) {
     return;
   }
 
-  posterUploadQueueTotal.value += filesToUpload.length;
+  await uploadPosterFiles(filesToUpload);
+}
 
-  // Upload a few in parallel instead of one at a time.
-  const queue = [...filesToUpload];
+/** Uploads a few at a time instead of one by one, in the list's order. */
+async function uploadPosterFiles(files: File[]) {
+  if (files.length === 0) return;
+
+  posterUploadQueueTotal.value += files.length;
+
+  const queue = [...files].sort((a, b) => compareFileNames(a.name, b.name));
   const worker = async () => {
     for (let file = queue.shift(); file; file = queue.shift()) {
       await uploadPosterFileImmediately(file);
@@ -455,6 +472,11 @@ async function onPosterFilesSelected(files: File[]) {
   );
 
   resetPosterUploadProgressIfIdle();
+}
+
+function retryFailedPosterUploads(rows: FailedPosterUploadRow[]) {
+  const files = rows.flatMap((row) => (row.file ? [row.file] : []));
+  void uploadPosterFiles(files);
 }
 
 const uniformLicense = ref<string>("");
@@ -1170,11 +1192,7 @@ async function uploadPosterFileImmediately(file: File) {
             (poster) => poster.fileName !== uploaded.fileName,
           ),
           uploaded,
-        ].sort((a, b) =>
-          a.fileName.localeCompare(b.fileName, undefined, {
-            sensitivity: "base",
-          }),
-        )
+        ].sort((a, b) => compareFileNames(a.fileName, b.fileName))
       : (response.job.stagedPosters ?? stagedPosters.value);
     if (batchImportFinished.value) {
       applyBatchStateFromJob(response.job);
@@ -1187,6 +1205,7 @@ async function uploadPosterFileImmediately(file: File) {
       ...posterRowStatus.value,
       [file.name]: {
         status: "error",
+        file,
         error:
           fetchErrorDescription(error) ??
           (fetchErrorStatusCode(error) === 413
@@ -1249,9 +1268,7 @@ async function removeAllStagedPosters() {
 }
 
 function sortStagedPosters(posters: BulkImportStagedPoster[]) {
-  return [...posters].sort((a, b) =>
-    a.fileName.localeCompare(b.fileName, undefined, { sensitivity: "base" }),
-  );
+  return [...posters].sort((a, b) => compareFileNames(a.fileName, b.fileName));
 }
 
 function setStagedPosterDeleting(filePath: string, deleting: boolean) {
@@ -2559,72 +2576,123 @@ async function startImport() {
             </UFormField>
           </UForm>
 
-          <div
-            class="space-y-4 rounded-lg border border-gray-200 p-4 dark:border-gray-800"
-          >
+          <div class="grid gap-4 lg:grid-cols-2 lg:items-stretch">
             <UiFileUpload
               ref="posterFileUploadRef"
+              variant="compact"
               hide-file-list
               multiple
               enable-directory-picker
-              title="Upload all posters for this batch"
-              description="Drag and drop poster files, a folder, or an archive (ZIP, 7z, RAR, TAR) here, or click to browse."
+              title="Drag and drop your posters here"
               :accept="BULK_POSTER_UPLOAD_ACCEPT"
               :validate-file="validatePosterUploadFile"
               :resolve-dropped-files="readBulkPosterUploadDataTransfer"
-              :hint="`${POSTER_ONLY_HINT}. Files upload as soon as you add them.`"
+              :hint="POSTER_ONLY_HINT"
+              class="lg:min-h-80"
               @on-change="onPosterFilesSelected"
               @on-reject="onPosterFilesRejected"
-            >
-              <UiFileUploadGrid />
-            </UiFileUpload>
+            />
 
-            <div
-              v-if="posterUploadProgressVisible"
-              class="space-y-1.5"
-              aria-live="polite"
-              aria-busy="true"
-            >
-              <div class="flex items-center justify-between gap-2 text-sm">
-                <span class="text-muted">Uploading posters</span>
-                <span class="font-medium tabular-nums">
-                  {{ posterUploadProgressLabel }}
-                  ·
-                  {{ posterUploadOverallPercent }}%
-                </span>
-              </div>
-              <UProgress :model-value="posterUploadOverallPercent" size="sm" />
-            </div>
-
-            <div
-              v-if="posterStorageListLoading || posterListRows.length > 0"
-              class="space-y-2"
-            >
-              <div
-                v-if="posterStorageListLoading"
-                class="flex flex-col items-center justify-center gap-2 py-10"
-                aria-live="polite"
-                aria-busy="true"
+            <div class="flex min-w-0 flex-col gap-3">
+              <section
+                v-if="failedPosterUploadRows.length > 0"
+                aria-label="Failed uploads"
+                class="border-error/40 bg-error/5 flex flex-col overflow-hidden rounded-xl border"
               >
-                <UIcon
-                  name="i-lucide-loader-circle"
-                  class="text-primary size-8 animate-spin"
-                />
-                <p class="text-muted text-sm">Loading poster files…</p>
-              </div>
+                <header
+                  class="border-error/30 flex items-center justify-between gap-2 border-b px-4 py-2.5"
+                >
+                  <h4
+                    class="text-error flex items-center gap-1.5 text-sm font-semibold"
+                  >
+                    <UIcon name="i-lucide-circle-alert" class="size-4" />
+                    Failed uploads ({{ failedPosterUploadRows.length }})
+                  </h4>
 
-              <template v-else>
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <p class="text-sm font-medium">
-                    {{ stagedPosters.length }} poster(s) added to this import
-                  </p>
+                  <UButton
+                    size="xs"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-lucide-rotate-ccw"
+                    label="Retry all"
+                    :disabled="
+                      !jobId || !failedPosterUploadRows.some((row) => row.file)
+                    "
+                    @click="retryFailedPosterUploads(failedPosterUploadRows)"
+                  />
+                </header>
+
+                <UiScrollBox viewport-class="max-h-40">
+                  <ul class="divide-error/20 divide-y">
+                    <li
+                      v-for="row in failedPosterUploadRows"
+                      :key="row.fileName"
+                      class="flex items-center gap-2 px-4 py-2"
+                    >
+                      <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm" :title="row.fileName">
+                          {{ row.fileName }}
+                        </p>
+
+                        <p
+                          class="text-muted truncate text-xs"
+                          :title="row.error"
+                        >
+                          {{ row.error }}
+                        </p>
+                      </div>
+
+                      <UButton
+                        v-if="row.file"
+                        size="xs"
+                        color="neutral"
+                        variant="ghost"
+                        icon="i-lucide-rotate-ccw"
+                        :aria-label="`Retry ${row.fileName}`"
+                        :disabled="!jobId"
+                        @click="retryFailedPosterUploads([row])"
+                      />
+
+                      <UButton
+                        size="xs"
+                        color="neutral"
+                        variant="ghost"
+                        icon="i-lucide-x"
+                        :aria-label="`Remove ${row.fileName} from failed uploads`"
+                        @click="clearPosterRowStatus(row.fileName)"
+                      />
+                    </li>
+                  </ul>
+                </UiScrollBox>
+              </section>
+
+              <section
+                aria-label="Added posters"
+                class="border-default flex flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-80"
+              >
+                <header
+                  class="border-default flex items-center justify-between gap-2 border-b px-4 py-3"
+                >
+                  <div class="flex min-w-0 items-center gap-2">
+                    <h4 class="text-sm font-semibold">Posters</h4>
+
+                    <UBadge
+                      v-if="!posterStorageListLoading && posterListRows.length"
+                      color="neutral"
+                      variant="soft"
+                      size="sm"
+                      class="tabular-nums"
+                    >
+                      {{ stagedPosters.length }}
+                    </UBadge>
+                  </div>
+
                   <UButton
                     v-if="stagedPosters.length > 0"
                     color="neutral"
-                    variant="outline"
+                    variant="ghost"
                     size="xs"
-                    icon="i-lucide-trash-2"
-                    label="Delete all"
+                    label="Remove all"
                     :disabled="
                       !jobId ||
                       posterUploadRunning ||
@@ -2634,39 +2702,102 @@ async function startImport() {
                     :loading="deleteAllPostersLoading"
                     @click="deleteAllPostersModalOpen = true"
                   />
+                </header>
+
+                <div
+                  v-if="posterUploadProgressVisible"
+                  class="border-default space-y-1.5 border-b px-4 py-3"
+                  aria-live="polite"
+                  aria-busy="true"
+                >
+                  <div
+                    class="text-muted flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span>{{ posterUploadProgressLabel }}</span>
+
+                    <span class="tabular-nums">
+                      {{ posterUploadOverallPercent }}%
+                    </span>
+                  </div>
+
+                  <UProgress
+                    :model-value="posterUploadOverallPercent"
+                    size="xs"
+                  />
                 </div>
+
                 <ul
-                  v-if="posterListRows.length > 0"
-                  class="border-default divide-default max-h-[320px] divide-y overflow-y-auto rounded-md border"
+                  v-if="posterStorageListLoading"
+                  class="divide-default divide-y"
+                  aria-busy="true"
+                  aria-label="Loading poster files"
                 >
                   <li
-                    v-for="row in posterListRows"
-                    :key="row.id"
-                    class="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
+                    v-for="n in 4"
+                    :key="n"
+                    class="flex items-center gap-3 px-4 py-2.5"
                   >
-                    <span class="min-w-0 truncate" :title="row.fileName">
-                      {{ row.fileName }}
-                    </span>
-                    <div class="flex shrink-0 items-center gap-1">
-                      <UBadge
-                        v-if="row.status !== 'stored'"
-                        :color="row.status === 'uploading' ? 'info' : 'error'"
-                        variant="soft"
-                        size="md"
+                    <USkeleton class="size-8 shrink-0 rounded-md" />
+
+                    <USkeleton class="h-4 flex-1" />
+                  </li>
+                </ul>
+
+                <div
+                  v-else-if="posterListRows.length === 0"
+                  class="flex flex-1 flex-col items-center justify-center gap-1 px-6 py-10 text-center"
+                >
+                  <UIcon
+                    name="i-lucide-files"
+                    class="text-dimmed mb-2 size-8"
+                  />
+
+                  <p class="text-sm font-medium">No posters yet</p>
+
+                  <p class="text-muted text-sm">
+                    Files you add will appear here as they upload.
+                  </p>
+                </div>
+
+                <UiScrollBox
+                  v-else
+                  class="flex-1"
+                  viewport-class="max-h-[420px]"
+                >
+                  <ul class="divide-default divide-y">
+                    <li
+                      v-for="row in posterListRows"
+                      :key="row.id"
+                      class="group/row hover:bg-elevated/50 flex min-h-11 items-center gap-3 px-4 py-2"
+                    >
+                      <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm" :title="row.fileName">
+                          {{ row.fileName }}
+                        </p>
+
+                        <UProgress
+                          v-if="row.status === 'uploading'"
+                          :model-value="posterUploadPercents[row.fileName] ?? 0"
+                          size="2xs"
+                          class="mt-1.5"
+                        />
+                      </div>
+
+                      <span
+                        v-if="row.status === 'uploading'"
+                        class="text-muted shrink-0 text-xs tabular-nums"
                       >
-                        {{
-                          row.status === "uploading"
-                            ? "Uploading…"
-                            : (row.error ?? "Failed")
-                        }}
-                      </UBadge>
+                        {{ posterUploadPercents[row.fileName] ?? 0 }}%
+                      </span>
+
                       <UButton
-                        v-if="row.filePath"
+                        v-if="row.filePath && row.status !== 'uploading'"
                         color="neutral"
                         variant="ghost"
                         size="xs"
-                        icon="i-lucide-trash-2"
-                        aria-label="Remove from storage"
+                        icon="i-lucide-x"
+                        :aria-label="`Remove ${row.fileName}`"
+                        class="shrink-0 opacity-100 transition-opacity focus-visible:opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100"
                         :disabled="
                           !jobId ||
                           posterUploadRunning ||
@@ -2674,10 +2805,10 @@ async function startImport() {
                         "
                         @click="removeStagedPosterByPath(row.filePath)"
                       />
-                    </div>
-                  </li>
-                </ul>
-              </template>
+                    </li>
+                  </ul>
+                </UiScrollBox>
+              </section>
             </div>
           </div>
 
