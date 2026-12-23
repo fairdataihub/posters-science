@@ -1363,8 +1363,6 @@ onBeforeUnmount(cancelRecheck);
   <div
     class="space-y-4 rounded-lg border border-gray-200 p-4 dark:border-gray-800"
   >
-    <h4 class="text-sm font-semibold">Conference platform spreadsheets</h4>
-
     <!-- Held: the team has the worksheet; the batch waits on this step -->
     <div
       v-if="heldAt"
@@ -1435,14 +1433,14 @@ onBeforeUnmount(cancelRecheck);
       >
         <legend class="mb-3 text-sm">
           <span class="font-medium">
-            Do you have spreadsheets from a conference platform?
+            Do you have a spreadsheet of your posters exported from a conference
+            platform?
           </span>
 
           <span class="text-muted mt-1 block">
-            If you have a spreadsheet from a conference platform, choose the
-            platform to fill in your poster details from it. If yours isn't
-            listed, choose Other platform and we'll help. No spreadsheet? Skip
-            this step.
+            We'll use it alongside your poster files. Pick your platform below,
+            or Other platform if it isn't listed. No spreadsheet? Skip this
+            step.
           </span>
         </legend>
 

@@ -1944,7 +1944,7 @@ async function saveUploadStep(): Promise<boolean> {
   const worksheetProblem = posterSheetRef.value?.validate() ?? null;
   if (worksheetProblem) {
     toast.add({
-      title: "Conference platform spreadsheets",
+      title: "Conference spreadsheets",
       description: worksheetProblem,
       color: "warning",
     });
