@@ -3975,14 +3975,15 @@ function posterMenuItems(poster: Poster) {
 
             <UiFileUpload
               v-if="versionFileMode === 'upload'"
+              variant="compact"
+              title="Drag and drop your new poster file here"
               :accept="POSTER_FILE_ACCEPT"
               :validate-file="validateVersionFile"
               :hint="VERSION_FILE_HINT"
+              class="min-h-56"
               @on-change="versionFiles = $event"
               @on-reject="onVersionFileRejected"
-            >
-              <UiFileUploadGrid />
-            </UiFileUpload>
+            />
 
             <UFormField v-if="versionFileMode === 'upload'" label="Metadata">
               <URadioGroup

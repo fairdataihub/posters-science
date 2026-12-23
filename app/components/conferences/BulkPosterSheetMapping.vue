@@ -137,38 +137,28 @@ const PLATFORM_OPTIONS: { label: string; value: SheetPlatform }[] = [
 type SheetChoice = SheetPlatform | "other" | "skip";
 const choice = ref<SheetChoice | undefined>(undefined);
 type ChoiceCard = { label: string; description: string; value: SheetChoice };
-/** Radio list groups: supported platforms first, then the fallbacks. */
-const CHOICE_GROUPS: { label: string; options: ChoiceCard[] }[] = [
+/** One radio list: supported platforms first, then the fallbacks. */
+const CHOICE_OPTIONS: ChoiceCard[] = [
   {
-    label: "Supported platforms",
-    options: [
-      {
-        label: "EasyChair",
-        description: "Conference data workbook (.xlsx) or CSV files",
-        value: "easychair",
-      },
-      {
-        label: "Curious",
-        description: "Poster information spreadsheet (.xlsx)",
-        value: "curious",
-      },
-    ],
+    label: "EasyChair",
+    description: "Conference data workbook (.xlsx) or CSV files",
+    value: "easychair",
   },
   {
-    label: "Other options",
-    options: [
-      {
-        label: "Other platform",
-        description:
-          "Send us your spreadsheets and we'll look into an integration for your platform",
-        value: "other",
-      },
-      {
-        label: "Skip this step",
-        description: "We'll read the details from your posters",
-        value: "skip",
-      },
-    ],
+    label: "Curious",
+    description: "Poster information spreadsheet (.xlsx)",
+    value: "curious",
+  },
+  {
+    label: "Other platform",
+    description:
+      "Send us your spreadsheets and we'll look into an integration for your platform",
+    value: "other",
+  },
+  {
+    label: "Skip this step",
+    description: "We'll read the details from your posters",
+    value: "skip",
   },
 ];
 const platform = computed<SheetPlatform>(() =>
@@ -405,12 +395,6 @@ const platformLabel = computed(
   () =>
     PLATFORM_OPTIONS.find((option) => option.value === platform.value)!.label,
 );
-const dropDescription = computed(() =>
-  platform.value === "easychair"
-    ? "Drop the workbook or CSV files here, or click to browse."
-    : "Drop the Curious .xlsx file here, or click to browse.",
-);
-
 /**
  * What each platform's sheet should look like, shown above the drop zone.
  * Kept in line with the extraction API's templates (sheet_mapper.TEMPLATES).
@@ -436,8 +420,6 @@ const PLATFORM_EXPECTATIONS: Record<
   {
     /** Ways to send the sheet; more than one means pick one of them. */
     fileOptions: FileOption[];
-    /** A short rule said under the options, if any. */
-    fileRule?: string;
   }
 > = {
   easychair: {
@@ -504,7 +486,6 @@ const PLATFORM_EXPECTATIONS: Record<
         ],
       },
     ],
-    fileRule: "One file only. CSV files are not accepted.",
   },
 };
 const expectations = computed(() => PLATFORM_EXPECTATIONS[platform.value]);
@@ -1466,54 +1447,44 @@ onBeforeUnmount(cancelRecheck);
         </legend>
 
         <div
-          v-for="group in CHOICE_GROUPS"
-          :key="group.label"
-          class="space-y-1"
+          class="border-default divide-default divide-y overflow-hidden rounded-lg border"
         >
-          <p class="text-dimmed text-xs font-medium">{{ group.label }}</p>
-
-          <div
-            class="border-default divide-default divide-y overflow-hidden rounded-lg border"
+          <label
+            v-for="option in CHOICE_OPTIONS"
+            :key="option.value"
+            class="relative flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2.5 text-sm transition first:rounded-t-[7px] last:rounded-b-[7px] has-[input:disabled]:cursor-not-allowed has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-(--ui-primary) has-[input:focus-visible]:ring-inset"
+            :class="
+              choice === option.value
+                ? 'bg-primary/5 ring-primary ring-1 ring-inset'
+                : 'hover:bg-elevated/50'
+            "
           >
-            <label
-              v-for="option in group.options"
-              :key="option.value"
-              class="relative flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2.5 text-sm transition first:rounded-t-[7px] last:rounded-b-[7px] has-[input:disabled]:cursor-not-allowed has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-(--ui-primary) has-[input:focus-visible]:ring-inset"
-              :class="
+            <input
+              v-model="choice"
+              type="radio"
+              name="poster-worksheet-platform"
+              :value="option.value"
+              class="sr-only"
+            />
+
+            <UIcon
+              :name="
                 choice === option.value
-                  ? 'bg-primary/5 ring-primary ring-1 ring-inset'
-                  : 'hover:bg-elevated/50'
+                  ? 'i-lucide-circle-check'
+                  : 'i-lucide-circle'
               "
+              class="size-4 shrink-0"
+              :class="choice === option.value ? 'text-primary' : 'text-dimmed'"
+            />
+
+            <span class="font-medium">{{ option.label }}</span>
+
+            <span
+              class="text-muted w-full pl-7 text-xs sm:ml-auto sm:w-auto sm:pl-0 sm:text-right"
             >
-              <input
-                v-model="choice"
-                type="radio"
-                name="poster-worksheet-platform"
-                :value="option.value"
-                class="sr-only"
-              />
-
-              <UIcon
-                :name="
-                  choice === option.value
-                    ? 'i-lucide-circle-check'
-                    : 'i-lucide-circle'
-                "
-                class="size-4 shrink-0"
-                :class="
-                  choice === option.value ? 'text-primary' : 'text-dimmed'
-                "
-              />
-
-              <span class="font-medium">{{ option.label }}</span>
-
-              <span
-                class="text-muted w-full pl-7 text-xs sm:ml-auto sm:w-auto sm:pl-0 sm:text-right"
-              >
-                {{ option.description }}
-              </span>
-            </label>
-          </div>
+              {{ option.description }}
+            </span>
+          </label>
         </div>
       </fieldset>
 
@@ -1557,16 +1528,15 @@ onBeforeUnmount(cancelRecheck);
           >
             <UiFileUpload
               ref="otherUploadRef"
+              variant="compact"
               multiple
-              title="Add your spreadsheet files"
-              :description="`Drag and drop up to ${MAX_CONFERENCE_WORKSHEET_FILES} files here, or click to browse.`"
-              hint="Spreadsheet, CSV, TSV, JSON or XML, up to 10 MB each."
+              title="Drag and drop your spreadsheets here"
+              :hint="`Up to ${MAX_CONFERENCE_WORKSHEET_FILES} files. Spreadsheet, CSV, TSV, JSON or XML, up to 10 MB each.`"
               :accept="CONFERENCE_WORKSHEET_ACCEPT"
               :validate-file="conferenceWorksheetRejection"
+              class="min-h-56"
               @on-change="otherFiles = $event"
-            >
-              <UiFileUploadGrid />
-            </UiFileUpload>
+            />
           </UFormField>
 
           <WorksheetContactEmail
@@ -1877,38 +1847,26 @@ onBeforeUnmount(cancelRecheck);
                 </div>
               </template>
             </div>
-
-            <p
-              v-if="expectations.fileRule && !sheetFiles.length"
-              class="text-muted mt-1.5 text-xs"
-            >
-              {{ expectations.fileRule }}
-            </p>
           </div>
         </section>
 
         <UiFileUpload
           v-if="showDropZone"
           ref="uploadRef"
+          variant="compact"
           multiple
           hide-file-list
           :title="
             !sheetFiles.length
-              ? `Add your ${platformLabel} spreadsheet`
+              ? `Drag and drop your ${platformLabel} spreadsheet here`
               : hasMainCsv
-                ? 'Add more CSV files'
-                : 'Add submission.csv'
-          "
-          :description="
-            sheetFiles.length
-              ? 'Drop one or more CSV files here, or click to browse.'
-              : dropDescription
+                ? 'Drag and drop more CSV files here'
+                : 'Drag and drop submission.csv here'
           "
           :accept="SHEET_ACCEPT"
+          class="min-h-56"
           @on-change="onSheetSelected"
-        >
-          <UiFileUploadGrid />
-        </UiFileUpload>
+        />
       </template>
 
       <div

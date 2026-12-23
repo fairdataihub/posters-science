@@ -2800,12 +2800,12 @@ async function startImport() {
 
                       <UButton
                         v-if="row.filePath && row.status !== 'uploading'"
-                        color="neutral"
+                        color="error"
                         variant="ghost"
                         size="xs"
                         icon="i-lucide-x"
                         :aria-label="`Remove ${row.fileName}`"
-                        class="shrink-0 opacity-100 transition-opacity focus-visible:opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100"
+                        class="text-error/60 hover:text-error shrink-0 opacity-100 transition focus-visible:opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100"
                         :disabled="
                           !jobId ||
                           posterUploadRunning ||
