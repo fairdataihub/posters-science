@@ -7,6 +7,10 @@ export const PROFILE_ID_LENGTH = 10;
 export const PROFILE_AFFILIATION_MAX = 200;
 export const PROFILE_BIO_MAX = 500;
 
+export function userAvatarUrl(userId: string): string {
+  return `https://api.dicebear.com/9.x/thumbs/svg?seed=${userId}`;
+}
+
 const PROFILE_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 
 const PROFILE_ID_PATTERN = new RegExp(

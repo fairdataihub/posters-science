@@ -149,11 +149,36 @@ export type PosterSheetMappingResult = {
   hints: Record<string, { project_license?: string; doi?: string }>;
   /** Rows left out because they are not accepted posters */
   skipped: { deleted: number; not_accepted: number; talk_only: number };
+  /** Which rows those are, up to 200. Older API versions leave it out. */
+  skipped_rows?: PosterSheetSkippedRow[];
   warnings: PosterSheetWarning[];
   needs_confirmation: boolean;
   ok: boolean;
   /** Field name -> plain description, for the column dropdowns */
   fields: Record<string, string>;
+};
+
+/** A worksheet row left out, and why. */
+export type PosterSheetSkippedRow = {
+  /** The row number in the sheet, counting the header row */
+  row: number;
+  number: string | null;
+  title: string | null;
+  reason: "deleted" | "not_accepted" | "talk_only";
+  /** The Decision, Deleted or submission type value that skipped it */
+  detail: string | null;
+};
+
+/**
+ * An imported sheet's skipped rows, kept with it (PendingPosterSheet) so they
+ * are listed again after a reload: the counts and rows, the Decision and
+ * Deleted columns they name, and the no_decisions warning.
+ */
+export type PosterSheetSkipped = Pick<
+  PosterSheetMappingResult,
+  "skipped" | "skipped_rows" | "warnings"
+> & {
+  mapping: Pick<PosterSheetColumnMapping, "column" | "field">[];
 };
 
 /** One row matched to a poster by POST /sheets/match. */
@@ -232,4 +257,6 @@ export type PendingPosterSheet = {
   titleMatchChecked?: string;
   /** ORCID iD found, or "", per author looked up (by name and affiliations). */
   orcidLookups?: Record<string, string>;
+  /** Rows left out of the import and why; sheets kept before this have none. */
+  skipped?: PosterSheetSkipped;
 };

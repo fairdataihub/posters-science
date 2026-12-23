@@ -30,7 +30,6 @@ const uploadsPaused = computed(() => isMaintenanceActive("extraction"));
 const status = ref(0);
 const isUploading = ref(false);
 const selectedFiles = ref<File[]>([]);
-const apiResponse = ref<unknown>(null);
 const error = ref<string | null>(null);
 const currentJobId = ref<string | null>(null);
 
@@ -66,6 +65,9 @@ const hasValidFile = computed(
     selectedFiles.value.length > 0 &&
     !validatePosterFile(selectedFiles.value[0]!),
 );
+
+/** A valid file is picked and uploads are not paused for maintenance. */
+const uploadReady = computed(() => hasValidFile.value && !uploadsPaused.value);
 
 interface JobStatusResponse {
   jobId: string;
@@ -137,7 +139,6 @@ const pollJobStatus = async (jobId: string): Promise<void> => {
     if (response.status === "failed") {
       error.value = response.error || "Extraction failed";
       window.umami?.track("upload_failed");
-      apiResponse.value = response; // Update to show failed status
       status.value = 0;
       isUploading.value = false;
       currentJobId.value = null;
@@ -145,8 +146,6 @@ const pollJobStatus = async (jobId: string): Promise<void> => {
       return;
     }
 
-    // Update status and apiResponse based on job status
-    apiResponse.value = response;
     if (response.status === "processing") {
       status.value = 2; // Processing
     }
@@ -191,7 +190,6 @@ const uploadFile = async () => {
   isUploading.value = true;
   status.value = 0;
   error.value = null;
-  apiResponse.value = null;
   currentJobId.value = null;
 
   try {
@@ -275,14 +273,16 @@ onUnmounted(() => {
             <MaintenanceNotice maintenance-key="extraction" />
 
             <UiFileUpload
+              variant="compact"
+              title="Drag and drop your poster here"
               :accept="POSTER_FILE_ACCEPT"
               :validate-file="validatePosterFile"
               :hint="FILE_HINT"
+              :disabled="isUploading"
+              class="min-h-72"
               @on-change="selectedFiles = $event"
               @on-reject="onFilesRejected"
-            >
-              <UiFileUploadGrid />
-            </UiFileUpload>
+            />
 
             <!-- Upload Progress -->
             <div v-if="isUploading" class="flex flex-col gap-1">
@@ -324,27 +324,20 @@ onUnmounted(() => {
               title="Upload failed"
               :description="error"
             />
-
-            <!-- API Response (for debugging) -->
-            <div v-if="apiResponse && !isUploading" class="space-y-2">
-              <h3 class="text-lg font-semibold">API Response:</h3>
-
-              <pre
-                class="max-h-96 overflow-auto rounded-lg bg-gray-100 p-4 text-sm dark:bg-gray-800"
-                >{{ JSON.stringify(apiResponse, null, 2) }}</pre
-              >
-            </div>
           </div>
 
           <template #footer>
             <UButton
-              :disabled="isUploading || !hasValidFile || uploadsPaused"
+              :disabled="isUploading || !uploadReady"
+              :loading="isUploading"
+              :color="uploadReady || isUploading ? 'primary' : 'neutral'"
+              :variant="uploadReady || isUploading ? 'solid' : 'subtle'"
+              size="lg"
               class="flex w-full justify-center"
-              variant="outline"
-              icon="i-heroicons-cloud-arrow-up-solid"
+              icon="i-lucide-cloud-upload"
               @click="uploadFile"
             >
-              Upload Poster
+              Upload poster
             </UButton>
           </template>
         </UCard>

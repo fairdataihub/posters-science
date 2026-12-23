@@ -47,7 +47,7 @@ export default defineEventHandler(async (event) => {
     if (intent === "link" && !user) {
       return sendRedirect(
         event,
-        `/login?redirect=${encodeURIComponent("/profile#orcid")}`,
+        `/login?redirect=${encodeURIComponent("/settings#orcid")}`,
       );
     }
 
@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
       userId: user?.id,
       redirect: safeRedirectPath(
         query.redirect,
-        intent === "link" ? "/profile" : "/dashboard",
+        intent === "link" ? "/settings" : "/dashboard",
       ),
       inviteEmail: inviteEmail?.trim().toLowerCase(),
     });

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type {
+  PosterSheetColumnMapping,
   PosterSheetIssue,
   PosterSheetMappingResult,
+  PosterSheetSkipped,
+  PosterSheetSkippedRow,
 } from "#shared/types/posterSheetMapping";
 import type {
   WorksheetHoldReason,
@@ -20,6 +23,7 @@ import {
 } from "~/utils/posterSheetPending";
 import WorksheetContactEmail from "~/components/conferences/WorksheetContactEmail.vue";
 import SubmissionHoldNotice from "~/components/conferences/SubmissionHoldNotice.vue";
+import BulkPosterSkippedRows from "~/components/conferences/BulkPosterSkippedRows.vue";
 
 /**
  * Optional second drop zone on the posters step: the organizer's poster
@@ -69,6 +73,21 @@ const rejectedName = ref("");
 const rejectionHint = ref<string | null>(null);
 /** Why the sheet was refused and where, shown in the rejection dialog. */
 const rejectionIssues = ref<PosterSheetIssue[]>([]);
+/** A sheet refused because every row was skipped: which rows and why. */
+const rejectionSkippedRows = ref<PosterSheetSkippedRow[]>([]);
+/** A sheet's Decision and Deleted columns, which skipped rows are named by. */
+type SkipColumns = Pick<PosterSheetColumnMapping, "column" | "field">[];
+/**
+ * A refused sheet comes back without its mapping, but an EasyChair export
+ * always uses these names. On a Curious sheet they're columns the organizer
+ * added, named as they chose, so their names aren't known.
+ */
+const EASYCHAIR_SKIP_COLUMNS: SkipColumns = [
+  { field: "decision", column: "Decision" },
+  { field: "deleted", column: "Deleted" },
+];
+/** The refused sheet's Decision and Deleted columns, when known. */
+const rejectionSkipColumns = ref<SkipColumns>([]);
 const rejectionOpen = ref(false);
 /** Files left out of an EasyChair CSV export, named in a notice. */
 const leftOutNames = ref<string[]>([]);
@@ -519,12 +538,21 @@ function rowLabel(issue: PosterSheetIssue) {
 const confirmedName = ref<string | null>(
   readPendingPosterSheet(props.bulkJobId)?.sheetFileName ?? null,
 );
+/**
+ * The imported sheet's skipped rows and why. Kept with the stored sheet, as
+ * its mapping result isn't, so a reload still lists them.
+ */
+const keptSkipped = ref<PosterSheetSkipped | null>(
+  readPendingPosterSheet(props.bulkJobId)?.skipped ?? null,
+);
 
 // The stored copy wins over this browser's cache (another device, a reload).
 onMounted(async () => {
   const pending = await loadPendingPosterSheet(props.bulkJobId);
-  if (!sheetFiles.value.length)
+  if (!sheetFiles.value.length) {
     confirmedName.value = pending?.sheetFileName ?? null;
+    keptSkipped.value = pending?.skipped ?? null;
+  }
 });
 
 /** What the sheet step looked like before a drop, to go back to if refused. */
@@ -558,11 +586,17 @@ function rejectSheet(
     files,
     switchTo,
     canSend = true,
+    skippedRows = [],
+    skipColumns = [],
   }: {
     hint?: string;
     /** The refused files, kept for Send it to us and the platform switch. */
     files: File[];
     switchTo?: SheetPlatform | null;
+    /** Every row was skipped: list them so the organizer can check why. */
+    skippedRows?: PosterSheetSkippedRow[];
+    /** The columns those rows were skipped by, when their names are known. */
+    skipColumns?: SkipColumns;
     /**
      * False when the organizer can fix it themselves (the wrong platform,
      * file types or files) or should just retry: no Send it to us then.
@@ -588,6 +622,8 @@ function rejectSheet(
             found: [],
           },
         ];
+  rejectionSkippedRows.value = skippedRows;
+  rejectionSkipColumns.value = skipColumns;
   suggestedPlatform.value = switchTo ?? null;
   rejectedFiles.value = files;
   sendError.value = null;
@@ -639,13 +675,14 @@ async function mapSheet(
   if (!recheck) cancelRecheck();
   checkedNamesKey = posterNamesKey.value;
   const sent = [...sheetFiles.value];
+  const format = platform.value;
   const request = ++mapRequest;
   loading.value = true;
   try {
     const form = new FormData();
     for (const file of sheetFiles.value) form.append("sheet", file, file.name);
     form.append("file_names", JSON.stringify(props.posterFileNames));
-    form.append("format", platform.value);
+    form.append("format", format);
     const data = await $fetch<PosterSheetMappingResult>(
       `/api/bulk-poster-submissions/${props.bulkJobId}/poster-sheet`,
       { method: "POST", body: form },
@@ -688,6 +725,7 @@ async function mapSheet(
             code?: string | null;
             detectedFormat?: string | null;
             issues?: PosterSheetIssue[];
+            skippedRows?: PosterSheetSkippedRow[];
           };
         };
       }
@@ -708,9 +746,13 @@ async function mapSheet(
     const issues = switchTo ? [] : (data?.data?.issues ?? []);
     // 422 is the API reading the file and refusing it; anything else is the
     // service failing, which a retry fixes. Wrong files are the organizer's.
+    // So is a sheet with every row skipped: it was read, and its decisions
+    // need marking, not a look from us.
     const status = (error as { statusCode?: number })?.statusCode;
+    const skippedRows = switchTo ? [] : (data?.data?.skippedRows ?? []);
     const canSend =
       status === 422 &&
+      !skippedRows.length &&
       !(issues.length && issues.every((issue) => issue.fixable));
     // Leave out files that aren't part of the export and check the rest.
     if (csvMode.value && status === 422 && !switchTo) {
@@ -757,6 +799,8 @@ async function mapSheet(
         : undefined,
       files: sent,
       switchTo: switchTo?.value,
+      skippedRows,
+      skipColumns: format === "easychair" ? EASYCHAIR_SKIP_COLUMNS : [],
     });
   } finally {
     if (request === mapRequest) loading.value = false;
@@ -972,6 +1016,18 @@ function removeFile(name: string) {
 /** Keep the imported worksheet for the metadata step. */
 function useSheet() {
   if (!props.bulkJobId || !result.value?.ok || !sheetFiles.value.length) return;
+  // Only what the skipped rows box shows: the counts and rows, the columns
+  // they name and whether any row said accept.
+  const skipped: PosterSheetSkipped = {
+    skipped: result.value.skipped,
+    skipped_rows: result.value.skipped_rows,
+    mapping: result.value.mapping
+      .filter(({ field }) => field === "decision" || field === "deleted")
+      .map(({ column, field }) => ({ column, field })),
+    warnings: result.value.warnings.filter(
+      ({ code }) => code === "no_decisions",
+    ),
+  };
   void writePendingPosterSheet(props.bulkJobId, {
     sheetFileName: sheetName.value,
     confirmedAt: new Date().toISOString(),
@@ -983,7 +1039,9 @@ function useSheet() {
     titleMatches: {},
     browserFileNames: [...props.posterFileNames],
     orcidLookups: readPendingPosterSheet(props.bulkJobId)?.orcidLookups,
+    skipped,
   });
+  keptSkipped.value = skipped;
   confirmedName.value = sheetName.value;
 }
 
@@ -1061,6 +1119,210 @@ const posterCountNote = computed(() => {
   return `Your spreadsheet has ${inSheet} ${inSheet === 1 ? "row" : "rows"} for ${posters(uploaded)}. Once the posters are read, we'll match rows to posters by title. Posters without a row use details extracted from the poster, and rows without a poster won't be used.`;
 });
 
+/** How an organizer gets a skipped but wanted row in. */
+const IMPORT_IT = "To import it, mark it accepted and add the worksheet again.";
+
+/**
+ * A decision word after "not" or "never" ("not rejected", "not under
+ * review"), which then means the opposite. "Not yet reviewed" is still open
+ * and "not accepted" is a no, so those don't match.
+ */
+const NEGATED_DECISION =
+  /\b(?:not|never)\s+(?:(?!accept|yet\b)\w+\s+)?(?:withdr|cancel|reject|declin|pending|undecided|review|wait ?list|on hold|tentative)\w*/g;
+
+/**
+ * Why a skipped row's decision left it out, as a label and a sentence.
+ * Follows how the extraction API reads the Decision column: a final no
+ * (rejected, declined, withdrawn, cancelled, not accepted), still open
+ * (pending, under review, "accept?"), or blank. Blank and open values are
+ * only skipped once another row says accept, so their sentences say so.
+ * Negated words are dropped first: "not rejected" just doesn't say accept.
+ */
+function decisionReason(decision: string) {
+  if (!decision) {
+    return {
+      why: "No decision",
+      explain: `Other rows say accept, but this one is blank. ${IMPORT_IT}`,
+    };
+  }
+  const value = decision.toLowerCase().replace(NEGATED_DECISION, " ");
+  if (/withdr/.test(value)) {
+    return {
+      why: "Withdrawn",
+      explain: "The submission was withdrawn, so it won't be presented.",
+    };
+  }
+  if (/cancel/.test(value)) {
+    return {
+      why: "Cancelled",
+      explain: "The submission was cancelled, so it won't be presented.",
+    };
+  }
+  const open =
+    /pending|undecided|to be decided|\btbd\b|review|wait ?list|on hold|tentative|\byet\b|\?/.test(
+      value,
+    );
+  const notAccepted =
+    /\b(?:not|non|un)\b[\s\w-]{0,15}?accept|\b(?:non|un)-?accept/.test(value);
+  if (/reject|declin/.test(value) || (notAccepted && !open)) {
+    return {
+      why: "Rejected",
+      explain: "The conference didn't accept this submission.",
+    };
+  }
+
+  return open
+    ? {
+        why: "Still undecided",
+        explain: `The decision isn't final yet. ${IMPORT_IT}`,
+      }
+    : {
+        why: "Not marked accepted",
+        explain: `It doesn't say accept, so it can't count as accepted. ${IMPORT_IT}`,
+      };
+}
+
+/**
+ * Why a worksheet row was skipped, as a label and a sentence on the cause
+ * and any fix, and the cell that decided it, in the sheet's own terms
+ * (Decision column: "reject"). A column whose name isn't known (a refused
+ * Curious sheet, see EASYCHAIR_SKIP_COLUMNS) isn't named: only its value is
+ * shown.
+ */
+function skippedRowReason(row: PosterSheetSkippedRow, mapping: SkipColumns) {
+  const header = (field: string) =>
+    mapping.find((column) => column.field === field)?.column || null;
+  const value = row.detail?.trim() ?? "";
+  const cell = (column: string | null) =>
+    column
+      ? `${column} column: ${value ? `"${value}"` : "blank"}`
+      : value
+        ? `"${value}"`
+        : "Blank";
+
+  if (row.reason === "talk_only") {
+    return {
+      why: "Talk only",
+      explain: "It was submitted as a talk, so there's no poster to import.",
+      cell: `Submission type: "${value || "TALK ONLY"}"`,
+    };
+  }
+  if (row.reason === "deleted") {
+    const column = header("deleted");
+    // Without the column's name, the cell may still say which it is.
+    const withdrawn = /withdr/i.test(column ?? value);
+    if (!column && !withdrawn) {
+      return {
+        why: "Deleted or withdrawn",
+        explain:
+          "The worksheet marks it deleted or withdrawn, so it won't be presented.",
+        cell: cell(column),
+      };
+    }
+
+    return withdrawn
+      ? {
+          why: "Withdrawn",
+          explain: "The submission was withdrawn, so it won't be presented.",
+          cell: cell(column),
+        }
+      : {
+          why: "Deleted",
+          explain:
+            "The submission was deleted, so it's no longer part of the conference.",
+          cell: cell(column),
+        };
+  }
+
+  return {
+    ...decisionReason(value),
+    cell: cell(header("decision")),
+  };
+}
+
+// e.g. "#22 · Urban heat islands at night"
+function skippedRowPoster(row: PosterSheetSkippedRow) {
+  return (
+    [row.number ? `#${row.number}` : null, row.title]
+      .filter(Boolean)
+      .join(" · ") || "No number or title"
+  );
+}
+
+/**
+ * Rows left out because they aren't accepted posters, listed so the
+ * organizer can check none was dropped by mistake. The extraction API lists
+ * up to 200 rows; older versions send only the counts.
+ */
+const skippedSummary = computed(() => {
+  const mapped = keptSkipped.value;
+  const counts = mapped?.skipped;
+  if (!mapped || !counts) return null;
+  const total = counts.not_accepted + counts.deleted + counts.talk_only;
+  if (!total) return null;
+
+  const parts = (
+    [
+      [counts.not_accepted, "not accepted"],
+      [counts.deleted, "deleted"],
+      [counts.talk_only, "talk only"],
+    ] as const
+  )
+    .filter(([count]) => count > 0)
+    .map(([count, why]) => `${count} ${why}`);
+  const rows = (mapped.skipped_rows ?? []).map((row) => ({
+    row: row.row,
+    poster: skippedRowPoster(row),
+    ...skippedRowReason(row, mapped.mapping),
+  }));
+
+  // What the Decision column is and how it picks rows, for organizers who
+  // never looked at it.
+  const decision =
+    mapped.mapping.find((column) => column.field === "decision")?.column ||
+    "Decision";
+  const rules: string[] = [];
+  if (counts.not_accepted) {
+    rules.push(
+      `The ${decision} column shows whether the conference accepted each submission.`,
+      mapped.warnings.some((warning) => warning.code === "no_decisions")
+        ? "No row says accept yet, so every row is imported except rejected or withdrawn ones."
+        : "Because some rows say accept, only those rows are imported.",
+    );
+  }
+  if (counts.deleted || counts.talk_only) {
+    rules.push("Deleted submissions and talks are always left out.");
+  }
+
+  return {
+    heading: `${total} ${total === 1 ? "row" : "rows"} in your worksheet ${total === 1 ? "was" : "were"} skipped: ${parts.join(", ")}.`,
+    rule: rules.join(" "),
+    rows,
+    unlisted: rows.length ? total - rows.length : 0,
+  };
+});
+
+/** The API lists at most this many skipped rows (SKIPPED_ROWS_LISTED). */
+const SKIPPED_ROWS_LISTED = 200;
+
+/** A sheet refused because every row was skipped: each row and why. */
+const rejectionSkipped = computed(() =>
+  rejectionSkippedRows.value.map((row) => ({
+    row: row.row,
+    poster: skippedRowPoster(row),
+    ...skippedRowReason(row, rejectionSkipColumns.value),
+  })),
+);
+
+/** The refused sheet's Decision column by name, or described if unknown. */
+const rejectionDecisionColumn = computed(() => {
+  const column = rejectionSkipColumns.value.find(
+    ({ field }) => field === "decision",
+  )?.column;
+
+  return column ? `The ${column} column` : "Your worksheet's decision column";
+});
+
 function removeSheet() {
   // Drop any pending or in-flight map so it can't bring the sheet back.
   cancelRecheck();
@@ -1070,7 +1332,9 @@ function removeSheet() {
   sheetFiles.value = [];
   result.value = null;
   confirmedName.value = null;
+  keptSkipped.value = null;
   rejectionIssues.value = [];
+  rejectionSkippedRows.value = [];
   rejectionOpen.value = false;
   uploadRef.value?.clearFiles();
 }
@@ -1362,6 +1626,36 @@ onBeforeUnmount(cancelRecheck);
           label="Remove"
           @click="removeSheet"
         />
+      </div>
+
+      <!-- Rows left out of the import, and why, to check nothing was missed -->
+      <div
+        v-if="confirmedName && skippedSummary"
+        class="border-default bg-elevated/40 rounded-lg border p-3 text-sm"
+      >
+        <p class="flex items-start gap-2">
+          <UIcon
+            name="i-lucide-list-x"
+            class="text-muted mt-0.5 size-4 shrink-0"
+          />
+
+          <span>
+            {{ skippedSummary.heading }}
+            <span v-if="skippedSummary.rule" class="text-muted mt-1 block">
+              {{ skippedSummary.rule }}
+            </span>
+          </span>
+        </p>
+
+        <BulkPosterSkippedRows
+          v-if="skippedSummary.rows.length"
+          :rows="skippedSummary.rows"
+          class="mt-2"
+        />
+
+        <p v-if="skippedSummary.unlisted > 0" class="text-muted mt-1 text-xs">
+          And {{ skippedSummary.unlisted }} more.
+        </p>
       </div>
 
       <!-- Posters and rows don't line up: one line, plus the posters without
@@ -1663,7 +1957,8 @@ onBeforeUnmount(cancelRecheck);
       </template>
     </UModal>
 
-    <!-- Why the sheet was refused, and where -->
+    <!-- Why the sheet was refused, and where; wider for the skipped-rows
+         table, so its cells aren't cut off -->
     <UModal
       v-model:open="rejectionOpen"
       :title="
@@ -1676,7 +1971,7 @@ onBeforeUnmount(cancelRecheck);
         `Fix ${rejectionIssues.length === 1 ? 'this' : 'these'} and add the ${rejectedFiles.length > 1 ? 'files' : 'file'} again.`
       "
       :ui="{
-        content: 'sm:max-w-xl',
+        content: rejectionSkipped.length ? 'sm:max-w-3xl' : 'sm:max-w-xl',
         footer: 'justify-end',
         body:
           rejectionIssues.length || sendOffered || sendError ? '' : 'hidden',
@@ -1717,6 +2012,22 @@ onBeforeUnmount(cancelRecheck);
           :label="`Show ${rejectionIssues.length - ISSUES_SHOWN} more`"
           @click="showAllIssues = true"
         />
+
+        <!-- Every row was skipped: which rows, and the value that left each out -->
+        <template v-if="rejectionSkipped.length">
+          <p class="text-muted mt-4 text-sm">
+            {{ rejectionDecisionColumn }} shows whether the conference accepted
+            each submission. Rows it marks rejected or withdrawn are never
+            imported, and neither are deleted submissions or talks.
+            {{
+              rejectionSkipped.length >= SKIPPED_ROWS_LISTED
+                ? `The first ${SKIPPED_ROWS_LISTED} rows:`
+                : "Each row and why:"
+            }}
+          </p>
+
+          <BulkPosterSkippedRows :rows="rejectionSkipped" class="mt-2" />
+        </template>
 
         <!-- A file straight from the platform that still fails is ours to fix. -->
         <template v-if="sendOffered">

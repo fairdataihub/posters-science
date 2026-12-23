@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from "vue";
 import { cn } from "@inspira-ui/plugins";
 import { Motion } from "motion-v";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 
 interface FileUploadProps {
   class?: HTMLAttributes["class"];
@@ -35,14 +35,21 @@ interface FileUploadProps {
   disabled?: boolean;
   /** Shown in place of the description while disabled (e.g. what to do first). */
   disabledMessage?: string;
+  /**
+   * `compact` is a plain dashed drop zone with Choose buttons. Picked files show
+   * inside it unless `hideFileList` is set (for pages that list them beside it).
+   */
+  variant?: "default" | "compact";
 }
+
+const DEFAULT_DESCRIPTION = "Drag or drop your files here or click to upload";
 
 const props = withDefaults(defineProps<FileUploadProps>(), {
   multiple: false,
   accept: undefined,
   validateFile: undefined,
   title: "Upload file",
-  description: "Drag or drop your files here or click to upload",
+  description: DEFAULT_DESCRIPTION,
   hint: undefined,
   hideFileList: false,
   hideRejections: false,
@@ -50,6 +57,7 @@ const props = withDefaults(defineProps<FileUploadProps>(), {
   resolveDroppedFiles: undefined,
   disabled: false,
   disabledMessage: undefined,
+  variant: "default",
 });
 
 const emit = defineEmits<{
@@ -165,6 +173,52 @@ function handleDrop(e: DragEvent) {
   })();
 }
 
+/**
+ * dragenter/dragleave also fire when the pointer crosses child elements, so
+ * the compact zone counts them to know when a drag has really left it.
+ */
+const dragDepth = ref(0);
+/** The compact zone leaves the description out unless the page passes one. */
+const compactDescription = computed(() =>
+  props.disabled && props.disabledMessage
+    ? props.disabledMessage
+    : props.description === DEFAULT_DESCRIPTION
+      ? ""
+      : props.description,
+);
+const showInlineFiles = computed(
+  () => !props.hideFileList && files.value.length > 0,
+);
+
+function fileIcon(file: File) {
+  if (file.type === "application/pdf") return "i-lucide-file-text";
+  if (file.type.startsWith("image/")) return "i-lucide-file-image";
+
+  return "i-lucide-file";
+}
+
+const isDragging = computed(() => dragDepth.value > 0);
+
+function handleCompactDragEnter() {
+  if (props.disabled) return;
+  dragDepth.value += 1;
+}
+
+function handleCompactDragLeave() {
+  dragDepth.value = Math.max(0, dragDepth.value - 1);
+}
+
+function handleCompactDrop(e: DragEvent) {
+  dragDepth.value = 0;
+  handleDrop(e);
+}
+
+function handleCompactKeydown(e: KeyboardEvent) {
+  if (e.target !== e.currentTarget) return;
+  e.preventDefault();
+  handleClick();
+}
+
 function clearFiles() {
   files.value = [];
   rejections.value = [];
@@ -179,6 +233,200 @@ defineExpose({ clearFiles });
 <template>
   <ClientOnly>
     <div
+      v-if="variant === 'compact'"
+      role="button"
+      :tabindex="disabled ? -1 : 0"
+      :aria-disabled="disabled || undefined"
+      :aria-label="
+        compactDescription ? `${title}. ${compactDescription}` : title
+      "
+      :class="
+        cn(
+          'flex h-full w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors outline-none',
+          'focus-visible:ring-primary focus-visible:ring-2 focus-visible:ring-offset-2',
+          disabled
+            ? 'border-default cursor-not-allowed opacity-60'
+            : isDragging
+              ? 'border-primary bg-primary/5 cursor-copy'
+              : 'border-accented hover:border-primary/60 hover:bg-elevated/50 cursor-pointer',
+          $props.class,
+        )
+      "
+      @click="handleClick"
+      @keydown.enter="handleCompactKeydown"
+      @keydown.space="handleCompactKeydown"
+      @dragenter.prevent="handleCompactDragEnter"
+      @dragover.prevent
+      @dragleave="handleCompactDragLeave"
+      @drop.prevent="handleCompactDrop"
+    >
+      <input
+        ref="fileInputRef"
+        type="file"
+        class="hidden"
+        :multiple="multiple"
+        :accept="accept"
+        @click.stop
+        @change="onFileChange"
+      />
+
+      <input
+        v-if="enableDirectoryPicker"
+        ref="folderInputRef"
+        type="file"
+        class="hidden"
+        multiple
+        webkitdirectory
+        @click.stop
+        @change="onFileChange"
+      />
+
+      <template v-if="showInlineFiles && !isDragging && !dropResolving">
+        <UiScrollBox class="w-full max-w-lg" viewport-class="max-h-56">
+          <ul class="space-y-2" @click.stop>
+            <li
+              v-for="(file, idx) in files"
+              :key="`file-${idx}-${file.name}`"
+              class="bg-default border-default flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left shadow-xs"
+            >
+              <div
+                class="bg-elevated text-muted flex size-9 shrink-0 items-center justify-center rounded-md"
+              >
+                <UIcon :name="fileIcon(file)" class="size-5" />
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-medium" :title="file.name">
+                  {{ file.name }}
+                </p>
+
+                <p class="text-muted text-xs tabular-nums">
+                  {{ formatFileSize(file.size) }}
+                </p>
+              </div>
+
+              <UButton
+                v-if="!multiple"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                icon="i-lucide-refresh-cw"
+                aria-label="Replace file"
+                :disabled="disabled"
+                @click.stop="handleClick"
+              >
+                <span class="hidden sm:inline">Replace</span>
+              </UButton>
+
+              <UButton
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                icon="i-lucide-x"
+                :aria-label="`Remove ${file.name}`"
+                :disabled="disabled"
+                @click.stop="removeFile(idx)"
+              />
+            </li>
+          </ul>
+        </UiScrollBox>
+
+        <UButton
+          v-if="multiple && !disabled"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          class="mt-3"
+          icon="i-lucide-plus"
+          label="Add more files"
+          @click.stop="handleClick"
+        />
+      </template>
+
+      <template v-else>
+        <div
+          class="flex size-12 items-center justify-center rounded-full transition-colors"
+          :class="
+            isDragging ? 'bg-primary/15 text-primary' : 'bg-elevated text-muted'
+          "
+        >
+          <UIcon
+            :name="
+              dropResolving ? 'i-lucide-loader-circle' : 'i-lucide-cloud-upload'
+            "
+            class="size-6"
+            :class="dropResolving && 'animate-spin'"
+          />
+        </div>
+
+        <p class="text-highlighted mt-4 text-base font-semibold">
+          {{
+            dropResolving
+              ? "Reading files…"
+              : isDragging
+                ? "Drop to upload"
+                : title
+          }}
+        </p>
+
+        <p v-if="compactDescription" class="text-muted mt-1 max-w-sm text-sm">
+          {{ compactDescription }}
+        </p>
+
+        <div
+          v-if="!disabled"
+          class="mt-5 flex flex-wrap items-center justify-center gap-2"
+        >
+          <UButton
+            color="primary"
+            icon="i-lucide-file-plus"
+            :label="multiple ? 'Choose files' : 'Choose file'"
+            :disabled="dropResolving"
+            @click.stop="handleClick"
+          />
+
+          <UButton
+            v-if="enableDirectoryPicker"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-folder-open"
+            label="Choose folder"
+            :disabled="dropResolving"
+            @click.stop="handleFolderClick"
+          />
+        </div>
+      </template>
+
+      <p
+        v-if="hint && !showInlineFiles"
+        class="text-dimmed mt-4 max-w-md text-xs"
+      >
+        {{ hint }}
+      </p>
+
+      <ul
+        v-if="rejections.length && !hideRejections"
+        class="mt-4 w-full max-w-sm space-y-1 text-left"
+        @click.stop
+      >
+        <li
+          v-for="rejected in rejections"
+          :key="`rejected-${rejected.name}`"
+          class="text-error flex items-start gap-1.5 text-xs"
+        >
+          <UIcon name="i-lucide-circle-alert" class="mt-px size-3.5 shrink-0" />
+
+          <span class="min-w-0">
+            <span class="font-medium break-all">{{ rejected.name }}</span
+            >:
+            {{ rejected.reason }}
+          </span>
+        </li>
+      </ul>
+    </div>
+
+    <div
+      v-else
       :class="cn(`w-full`, $props.class)"
       @dragover.prevent="handleEnter"
       @dragleave="handleLeave"
@@ -198,6 +446,7 @@ defineExpose({ clearFiles });
           class="hidden"
           :multiple="multiple"
           :accept="accept"
+          @click.stop
           @change="onFileChange"
         />
 
@@ -208,6 +457,7 @@ defineExpose({ clearFiles });
           class="hidden"
           multiple
           webkitdirectory
+          @click.stop
           @change="onFileChange"
         />
 
@@ -448,6 +698,18 @@ defineExpose({ clearFiles });
         </div>
       </div>
     </div>
+
+    <template v-if="variant === 'compact'" #fallback>
+      <div
+        :class="
+          cn(
+            'border-accented h-full w-full rounded-xl border-2 border-dashed',
+            $props.class,
+          )
+        "
+        aria-hidden="true"
+      />
+    </template>
   </ClientOnly>
 </template>
 
