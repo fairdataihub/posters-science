@@ -154,6 +154,14 @@ const dashboardFeed = useFetch<DashboardPosterFeedResponse>("/api/poster", {
 if (import.meta.server) await dashboardFeed;
 const { data, error, refresh } = dashboardFeed;
 const feedLoading = computed(() => !data.value && !error.value);
+
+// Picks up changes made elsewhere (another tab, a finished extraction) while
+// the page is open, less often the longer it sits untouched.
+useBackoffRefresh(refresh, {
+  fetched: data,
+  pending: () => dashboardFeed.status.value === "pending",
+});
+
 // The view shown when the URL names none: Published when nothing is in
 // progress. Set once the feed loads, below.
 const defaultDashboardView = ref<DashboardView>("in-progress");
