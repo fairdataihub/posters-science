@@ -2237,10 +2237,7 @@ watch(
         </ul>
       </div>
 
-      <div
-        v-if="showFilesBox"
-        class="grid items-start gap-4 lg:grid-cols-[minmax(14rem,0.8fr)_minmax(0,1.2fr)]"
-      >
+      <div v-if="showFilesBox" class="space-y-4">
         <UiFileUpload
           v-if="showDropZone"
           ref="uploadRef"
