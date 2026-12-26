@@ -26,7 +26,10 @@ const PROTECTED_DATA_ROW_RESERVE = 2000;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
-const outputPath = path.join(repoRoot, BULK_IMPORT_METADATA_REVIEW_TEMPLATE_RELATIVE_PATH);
+const outputPath = path.join(
+  repoRoot,
+  BULK_IMPORT_METADATA_REVIEW_TEMPLATE_RELATIVE_PATH,
+);
 
 function styleHeaderRow(row: ExcelJS.Row) {
   row.font = { bold: true };
@@ -46,9 +49,7 @@ function addDataSheet(
   const headers = sheetDef.columns.map((col) => col.header);
   sheet.addRow(headers);
   sheet.addRow(sheetDef.columns.map((col) => col.instruction ?? ""));
-  sheet.addRow(
-    bulkReviewWorkbookRequirementRowValues(sheetDef.columns),
-  );
+  sheet.addRow(bulkReviewWorkbookRequirementRowValues(sheetDef.columns));
 
   styleHeaderRow(sheet.getRow(BULK_REVIEW_WORKBOOK_HEADER_ROW));
 
@@ -90,7 +91,7 @@ function addInstructionsSheet(workbook: ExcelJS.Workbook) {
     ],
     [
       "creators",
-      "Creators: one row per author with ORCID and Affiliation 1–10 (+ ROR). Additional information: one row per poster (abstract, language, domain). Related resources, Funding, Poster content, Table captions, and Image captions are separate sheets.",
+      "Creators: one row per author with ORCID and Affiliation 1–30 (+ ROR). Additional information: one row per poster (abstract, language, domain). Related resources, Funding, Poster content, Table captions, and Image captions are separate sheets.",
     ],
     [
       "links_and_content",

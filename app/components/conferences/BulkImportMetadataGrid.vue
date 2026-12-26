@@ -23,7 +23,17 @@ import {
 } from "~/utils/bulkReviewGridFieldChoices";
 import {
   BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT,
+  BULK_REVIEW_WORKBOOK_SHEET_ABOUT,
+  BULK_REVIEW_WORKBOOK_SHEET_CREATORS,
+  BULK_REVIEW_WORKBOOK_SHEET_CONFERENCE,
+  BULK_REVIEW_WORKBOOK_SHEET_ADDITIONAL,
+  BULK_REVIEW_WORKBOOK_SHEET_RELATED_RESOURCES,
+  BULK_REVIEW_WORKBOOK_SHEET_IDENTIFIERS,
+  BULK_REVIEW_WORKBOOK_SHEET_POSTER_CONTENT,
+  BULK_REVIEW_WORKBOOK_SHEET_TABLE_CAPTIONS,
+  BULK_REVIEW_WORKBOOK_SHEET_IMAGE_CAPTIONS,
   BULK_REVIEW_WORKBOOK_SHEET_FUNDING,
+  MORE_AFFILIATIONS_KEY,
 } from "#shared/bulkReviewWorkbookManifest";
 import { schemeUriForScheme } from "~/utils/poster_schema";
 import IdentifierOrcidSearch from "~/components/identifier/IdentifierOrcidSearch.vue";
@@ -103,6 +113,7 @@ const gridRoot = ref<HTMLElement | null>(null);
 let keySeq = 0;
 function withKey(row: BulkReviewGridRow): EditableRow {
   keySeq += 1;
+
   return { ...row, _key: `r${keySeq}` };
 }
 
@@ -134,6 +145,7 @@ function snapshot(): string {
   for (const [name, rows] of Object.entries(sheetRows.value)) {
     out[name] = stripKeys(rows);
   }
+
   return JSON.stringify(out);
 }
 
@@ -219,7 +231,11 @@ function cellLookup(
   }
 
   const slot = affiliationSlot(column.fillKey);
-  if (sheetName === CREATORS_SHEET && slot != null && column.fillKey.endsWith("_ror")) {
+  if (
+    sheetName === CREATORS_SHEET &&
+    slot != null &&
+    column.fillKey.endsWith("_ror")
+  ) {
     const nameKey = `contributor_affiliation_${slot}_name`;
 
     return {
@@ -236,7 +252,8 @@ function cellLookup(
   if (
     sheetName === BULK_REVIEW_WORKBOOK_SHEET_FUNDING &&
     column.fillKey === "funder_identifier" &&
-    (!value("funder_identifier_type") || value("funder_identifier_type") === "ROR")
+    (!value("funder_identifier_type") ||
+      value("funder_identifier_type") === "ROR")
   ) {
     return {
       kind: "ror",
@@ -256,11 +273,16 @@ function cellLookupKind(column: BulkReviewGridColumn, row: BulkReviewGridRow) {
 }
 
 /** The search needs something to search for, as in single-poster editing. */
-function canRunCellLookup(column: BulkReviewGridColumn, row: BulkReviewGridRow) {
+function canRunCellLookup(
+  column: BulkReviewGridColumn,
+  row: BulkReviewGridRow,
+) {
   const lookup = cellLookup(column, row);
   if (!lookup) return false;
 
-  return lookup.kind === "orcid" ? Boolean(lookup.givenName) : Boolean(lookup.query);
+  return lookup.kind === "orcid"
+    ? Boolean(lookup.givenName)
+    : Boolean(lookup.query);
 }
 
 function openCellLookup(row: BulkReviewGridRow, column: BulkReviewGridColumn) {
@@ -309,9 +331,11 @@ function fetchErrorDescription(error: unknown): string | undefined {
       statusMessage?: string;
       data?: { issues?: BulkImportValidationIssue[] };
     };
+
     return data.statusMessage ?? data.message;
   }
   if (error instanceof Error) return error.message;
+
   return undefined;
 }
 
@@ -319,6 +343,7 @@ function fetchErrorIssues(error: unknown): BulkImportValidationIssue[] {
   if (!error || typeof error !== "object" || !("data" in error)) return [];
   const data = (error as { data?: { data?: { issues?: unknown } } }).data;
   const issues = data?.data?.issues;
+
   return Array.isArray(issues) ? (issues as BulkImportValidationIssue[]) : [];
 }
 
@@ -404,7 +429,6 @@ watch(
   { immediate: true },
 );
 
-
 const currentSheet = computed<BulkReviewGridSheet | undefined>(() =>
   grid.value?.sheets.find((sheet) => sheet.name === activeSheet.value),
 );
@@ -415,7 +439,9 @@ const posterById = computed(
 
 const posterOrder = computed(
   () =>
-    new Map((grid.value?.posters ?? []).map((p, index) => [String(p.id), index])),
+    new Map(
+      (grid.value?.posters ?? []).map((p, index) => [String(p.id), index]),
+    ),
 );
 
 const posterFilterOptions = computed(() => [
@@ -437,12 +463,27 @@ const addRowPosterOptions = computed(() =>
 function posterDisplayName(posterId: string): string {
   const poster = posterById.value.get(posterId);
   if (!poster) return "Poster";
+
   return poster.fileName || poster.title?.trim() || `Poster ${poster.id}`;
 }
+
+const SHEET_ICONS: Record<string, string> = {
+  [BULK_REVIEW_WORKBOOK_SHEET_ABOUT]: "i-lucide-file-text",
+  [BULK_REVIEW_WORKBOOK_SHEET_CREATORS]: "i-lucide-users",
+  [BULK_REVIEW_WORKBOOK_SHEET_CONFERENCE]: "i-lucide-presentation",
+  [BULK_REVIEW_WORKBOOK_SHEET_ADDITIONAL]: "i-lucide-list-plus",
+  [BULK_REVIEW_WORKBOOK_SHEET_RELATED_RESOURCES]: "i-lucide-link",
+  [BULK_REVIEW_WORKBOOK_SHEET_IDENTIFIERS]: "i-lucide-fingerprint",
+  [BULK_REVIEW_WORKBOOK_SHEET_FUNDING]: "i-lucide-hand-coins",
+  [BULK_REVIEW_WORKBOOK_SHEET_POSTER_CONTENT]: "i-lucide-align-left",
+  [BULK_REVIEW_WORKBOOK_SHEET_TABLE_CAPTIONS]: "i-lucide-table-2",
+  [BULK_REVIEW_WORKBOOK_SHEET_IMAGE_CAPTIONS]: "i-lucide-images",
+};
 
 const tabItems = computed(() =>
   (grid.value?.sheets ?? []).map((sheet) => ({
     label: sheet.name,
+    icon: SHEET_ICONS[sheet.name] ?? "i-lucide-sheet",
     value: sheet.name,
   })),
 );
@@ -452,14 +493,15 @@ const visibleRows = computed(() => {
   const sheet = currentSheet.value;
   if (!sheet) return [];
   const rows = sheetRows.value[sheet.name] ?? [];
+
   return rows
     .map((row, index) => ({ row, index }))
     .filter(
       ({ row }) =>
-        posterFilter.value === ALL_POSTERS || row.poster_id === posterFilter.value,
+        posterFilter.value === ALL_POSTERS ||
+        row.poster_id === posterFilter.value,
     );
 });
-
 
 /** Label for "add a row" actions on the active tab. */
 const addRowNoun = computed(() => {
@@ -468,11 +510,13 @@ const addRowNoun = computed(() => {
   if (sheet.rowNoun) return sheet.rowNoun;
   // Fallback for sheets without a rowNoun: singular of the tab name.
   const name = sheet.name.toLowerCase();
+
   return name.endsWith("s") ? name.slice(0, -1) : name;
 });
 
 function affiliationSlot(fillKey: string): number | null {
   const match = AFFILIATION_SLOT_PATTERN.exec(fillKey);
+
   return match ? Number(match[1]) : null;
 }
 
@@ -491,6 +535,7 @@ const usedAffiliationSlots = computed(() => {
       }
     }
   }
+
   return max;
 });
 
@@ -507,6 +552,7 @@ const editableColumns = computed<BulkReviewGridColumn[]>(() => {
   const columns = sheet.columns.filter((column) => {
     if (column.system) return false;
     const slot = affiliationSlot(column.fillKey);
+
     return slot == null || slot <= shownAffiliationSlots.value;
   });
 
@@ -534,6 +580,7 @@ function columnWidthPx(column: BulkReviewGridColumn): number {
   // Never narrower than the header (+ room for the required mark and info
   // icon), so headers like "Funder identifier type" stay on one line.
   const chars = Math.max(column.width ?? 20, 12, column.header.length + 6);
+
   return Math.min(MAX_COLUMN_WIDTH_PX, Math.round(chars * 7.5));
 }
 
@@ -663,6 +710,7 @@ async function collectStrictFormIssues(): Promise<GridValidationIssue[]> {
         });
       }
     }
+
     return issues;
   } catch {
     return [
@@ -730,6 +778,7 @@ const SCHEMA_FIELD_FILL_KEYS: Record<string, string> = {
 function fillKeyForSchemaPath(path: string | undefined): string | undefined {
   const parts = (path ?? "").split(".").filter((part) => !/^\d+$/.test(part));
   const leaf = parts[parts.length - 1] ?? "";
+
   return SCHEMA_FIELD_FILL_KEYS[leaf];
 }
 
@@ -742,8 +791,11 @@ function withoutGridDuplicates(
   gridIssues: GridValidationIssue[],
 ): GridValidationIssue[] {
   const reported = new Set(
-    gridIssues.map((issue) => `${issue.posterId}|${issue.sheet}|${issue.field}`),
+    gridIssues.map(
+      (issue) => `${issue.posterId}|${issue.sheet}|${issue.field}`,
+    ),
   );
+
   return strictIssues.filter(
     (issue) =>
       !issue.field ||
@@ -755,6 +807,7 @@ function withoutGridDuplicates(
 function sheetForIssue(issue: GridValidationIssue): string {
   if (issue.sheet) return issue.sheet;
   const match = /on "([^"]+)"/.exec(issue.message);
+
   return match?.[1] ?? OTHER_GROUP;
 }
 
@@ -771,8 +824,10 @@ function groupIssuesBySheet(list: GridValidationIssue[]) {
   const order = [...tabOrder, CONFERENCE_GROUP, OTHER_GROUP];
   const rank = (name: string) => {
     const index = order.indexOf(name);
+
     return index === -1 ? order.length : index;
   };
+
   return [...groups.entries()]
     .sort(([a], [b]) => rank(a) - rank(b))
     .map(([name, issues]) => ({
@@ -781,9 +836,9 @@ function groupIssuesBySheet(list: GridValidationIssue[]) {
       isTab: tabOrder.includes(name),
       hint:
         name === CONFERENCE_GROUP
-          ? "Fix these on the conference information step."
+          ? "Fix these on the Conference step."
           : name === OTHER_GROUP
-            ? "Fix these in poster previews."
+            ? "Fix these on the next step."
             : undefined,
     }));
 }
@@ -836,28 +891,31 @@ function markSheetsOpened(names: string[]) {
 }
 
 onMounted(restoreOpenedSheets);
-// Tabs are marked opened by a watcher after `fullScreen` below: a tab only
-// counts while the spreadsheet editor is open.
+// Tabs are marked opened once the inline editor has loaded and displays them.
 
-/** No tab opened yet: the organizer never opened the spreadsheet editor. */
+/** Spreadsheet not opened on this visit, or no tab opened at all. */
 const unreviewedAllSheets = computed(
   () =>
     unreviewedSheets.value.length > 0 &&
-    unreviewedSheets.value.length === (grid.value?.sheets.length ?? 0),
+    (!spreadsheetOpenedThisVisit.value ||
+      unreviewedSheets.value.length === (grid.value?.sheets.length ?? 0)),
 );
 
 function unopenedSheetNames(): string[] {
   return (grid.value?.sheets ?? [])
     .map((sheet) => sheet.name)
-    .filter((name) => !openedSheets.value.has(name));
+    .filter(
+      (name) =>
+        !spreadsheetOpenedThisVisit.value || !openedSheets.value.has(name),
+    );
 }
 
 const unreviewedModalOpen = ref(false);
 const unreviewedSheets = ref<string[]>([]);
-let unreviewedModalResolver: ((choice: "review" | "continue") => void) | null =
-  null;
+type UnreviewedChoice = "review" | "continue" | "dismiss";
+let unreviewedModalResolver: ((choice: UnreviewedChoice) => void) | null = null;
 
-function askAboutUnopenedSheets(names: string[]): Promise<"review" | "continue"> {
+function askAboutUnopenedSheets(names: string[]): Promise<UnreviewedChoice> {
   unreviewedSheets.value = names;
   unreviewedModalOpen.value = true;
 
@@ -866,7 +924,7 @@ function askAboutUnopenedSheets(names: string[]): Promise<"review" | "continue">
   });
 }
 
-function closeUnreviewedModal(choice: "review" | "continue") {
+function closeUnreviewedModal(choice: UnreviewedChoice) {
   unreviewedModalOpen.value = false;
   unreviewedModalResolver?.(choice);
   unreviewedModalResolver = null;
@@ -885,7 +943,7 @@ const unreviewedSheetsLabel = computed(() => {
 
 function goToIssueSheet(sheetName: string) {
   activeSheet.value = sheetName;
-  fullScreen.value = true;
+  void nextTick(() => gridRoot.value?.scrollIntoView({ block: "nearest" }));
   if (validationModalOpen.value) closeValidationModal("dismiss");
 }
 
@@ -893,10 +951,12 @@ function dedupeValidationIssues(
   issues: GridValidationIssue[],
 ): GridValidationIssue[] {
   const seen = new Set<string>();
+
   return issues.filter((issue) => {
     const key = `${issue.severity}:${issue.message}`;
     if (seen.has(key)) return false;
     seen.add(key);
+
     return true;
   });
 }
@@ -958,9 +1018,13 @@ async function collectAllValidationIssues(options: {
     const sent = posterSnapshots();
     const sentAll = snapshot();
     try {
-      const result = await saveBulkReviewMetadataGrid(props.bulkJobId!, { sheets });
+      const result = await saveBulkReviewMetadataGrid(props.bulkJobId!, {
+        sheets,
+      });
       savedPosterIds = result.updatedPosterIds;
-      issues.push(...result.issues.filter((issue) => issue.severity === "error"));
+      issues.push(
+        ...result.issues.filter((issue) => issue.severity === "error"),
+      );
       // Saved posters are as sent; the rest keep every unsaved edit.
       const saved = new Set(savedPosterIds.map(String));
       const baseline = new Map(savedPosterSnapshots.value);
@@ -976,9 +1040,12 @@ async function collectAllValidationIssues(options: {
         // The save went through but the reload didn't: what was saved is the
         // new baseline, so only later edits count as unsaved.
         savedPosterSnapshots.value = baseline;
-        if ([...changed].every((id) => saved.has(id))) savedSnapshot.value = sentAll;
+        if ([...changed].every((id) => saved.has(id)))
+          savedSnapshot.value = sentAll;
         const now = posterSnapshots();
-        editedWhileSaving = [...saved].some((id) => now.get(id) !== sent.get(id));
+        editedWhileSaving = [...saved].some(
+          (id) => now.get(id) !== sent.get(id),
+        );
       }
     } catch (error) {
       issues.push(...fetchErrorIssues(error));
@@ -994,7 +1061,9 @@ async function collectAllValidationIssues(options: {
   }
 
   return {
-    issues: dedupeValidationIssues(issues.filter((issue) => issue.severity === "error")),
+    issues: dedupeValidationIssues(
+      issues.filter((issue) => issue.severity === "error"),
+    ),
     savedPosterIds,
     saveAttempted,
     editedWhileSaving,
@@ -1016,11 +1085,12 @@ async function showValidationOutcome(
         description:
           savedPosterIds.length === 1
             ? "Updated 1 poster."
-            : `Updated ${savedPosterIds.length} poster(s).`,
+            : `Updated ${savedPosterIds.length} posters.`,
         color: "success",
       });
       emit("saved", savedPosterIds);
     }
+
     return "continue";
   }
 
@@ -1038,7 +1108,11 @@ function blankRow(sheet: BulkReviewGridSheet, posterId: string): EditableRow {
   if ("file_name" in row) {
     row.file_name = posterById.value.get(posterId)?.fileName ?? "";
   }
-  if (sheet.name === CREATORS_SHEET) row.name_type = "Personal";
+  if (sheet.name === CREATORS_SHEET) {
+    row.name_type = "Personal";
+    row[MORE_AFFILIATIONS_KEY] = "";
+  }
+
   return withKey(row);
 }
 
@@ -1095,6 +1169,7 @@ function applySheetPosterRanks(
 function posterRank(sheetName: string, posterId: string): number {
   const rank = sheetPosterRank.value[sheetName];
   if (rank) return rank.get(posterId) ?? Number.MAX_SAFE_INTEGER;
+
   return posterOrder.value.get(posterId) ?? Number.MAX_SAFE_INTEGER;
 }
 
@@ -1143,6 +1218,7 @@ function insertionIndex(rows: EditableRow[], posterId: string): number {
   const next = rows.findIndex(
     (row) => posterRank(sheetName, row.poster_id ?? "") > order,
   );
+
   return next === -1 ? rows.length : next;
 }
 
@@ -1182,7 +1258,11 @@ function moveRow(index: number, direction: -1 | 1) {
   const row = rows[index];
   if (!row) return;
   let target = index + direction;
-  while (target >= 0 && target < rows.length && rows[target]?.poster_id !== row.poster_id) {
+  while (
+    target >= 0 &&
+    target < rows.length &&
+    rows[target]?.poster_id !== row.poster_id
+  ) {
     target += direction;
   }
   if (target < 0 || target >= rows.length) return;
@@ -1211,11 +1291,13 @@ const moveAvailability = computed(() => {
     }
     lastIndexByPoster.set(id, index);
   });
+
   return { up, down };
 });
 
 function canMove(index: number, direction: -1 | 1): boolean {
   const { up, down } = moveAvailability.value;
+
   return Boolean(direction === -1 ? up[index] : down[index]);
 }
 
@@ -1223,6 +1305,7 @@ function isFirstRowOfPoster(visibleIndex: number): boolean {
   if (visibleIndex === 0) return true;
   const prev = visibleRows.value[visibleIndex - 1];
   const current = visibleRows.value[visibleIndex];
+
   return prev?.row.poster_id !== current?.row.poster_id;
 }
 
@@ -1254,17 +1337,17 @@ function syncScrollLeft(from: HTMLElement | null, to: HTMLElement | null) {
   }
 }
 
-/**
- * The spreadsheet opens over the whole window (the step itself shows only a
- * summary and an open button) and stops the page behind scrolling.
- */
+/** Inline by default; full screen is a layout change on the same editor. */
 const fullScreen = ref(false);
+const spreadsheetOpenedThisVisit = ref(false);
 
-// A tab only counts as opened (see openedSheets) while the editor is open.
+// Viewing a tab inline counts exactly as viewing it in full screen.
 watch(
-  [activeSheet, fullScreen],
-  ([name, open]) => {
-    if (open) markSheetsOpened([name]);
+  [activeSheet, grid],
+  ([name, data]) => {
+    if (!data?.sheets.some((sheet) => sheet.name === name)) return;
+    spreadsheetOpenedThisVisit.value = true;
+    markSheetsOpened([name]);
   },
   { immediate: true },
 );
@@ -1281,11 +1364,9 @@ onBeforeUnmount(() => {
   document.documentElement.classList.remove("overflow-hidden");
 });
 
-// The spreadsheet only opens as a full-window editor; Esc closes it,
-// unless a dialog is open on top.
+// Escape returns to the inline editor unless a dialog is open on top.
 onKeyStroke("Escape", () => {
   if (
-    unsavedOnCloseModalOpen.value ||
     unreviewedModalOpen.value ||
     validationModalOpen.value ||
     activeLookup.value
@@ -1301,6 +1382,7 @@ onKeyStroke("Escape", () => {
  */
 function addButtonLabelStyle(leftOffsetPx: number) {
   const width = Math.max(160, gridViewportWidth.value - leftOffsetPx - 8);
+
   return { left: `${leftOffsetPx}px`, width: `${width}px`, maxWidth: "100%" };
 }
 
@@ -1317,23 +1399,27 @@ function posterNameColumnClass(shaded: boolean, merged = false) {
   const hover = merged
     ? ""
     : "group-hover:bg-[color-mix(in_oklab,var(--ui-primary)_12%,var(--ui-bg))]";
+
   return `${shaded ? "bg-elevated" : "bg-default"} ${hover} ${POSTER_NAME_COLUMN_BASE_CLASS}`;
 }
 
 /** Whether a repeatable tab shows the "Add …" row under each poster's rows. */
 const showAddRowUnderPoster = computed(
-  () => Boolean(currentSheet.value?.repeatable) && !readOnly.value && !saving.value,
+  () =>
+    Boolean(currentSheet.value?.repeatable) && !readOnly.value && !saving.value,
 );
 
 /** The first row of a poster spans its rows plus the "Add …" row below them. */
 function posterRowSpan(entryIndex: number, entryCount: number): number {
   if (entryIndex > 0) return 0;
+
   return entryCount + (showAddRowUnderPoster.value ? 1 : 0);
 }
 
 const tableBodyColumnCount = computed(() => {
   const sheet = currentSheet.value;
   if (!sheet) return 1;
+
   return 1 + editableColumns.value.length + (sheet.repeatable ? 1 : 0);
 });
 
@@ -1392,6 +1478,7 @@ function onCellKeydown(
     if (isTextarea && event.altKey) return;
     event.preventDefault();
     focusCell(rowPos + (event.shiftKey ? -1 : 1), colPos);
+
     return;
   }
 
@@ -1419,19 +1506,20 @@ function parseTsv(text: string): string[][] {
   let row: string[] = [];
   let cell = "";
   let inQuotes = false;
+  const quote = String.fromCharCode(34);
   const src = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
     if (inQuotes) {
-      if (ch === '"' && src[i + 1] === '"') {
-        cell += '"';
+      if (ch === quote && src[i + 1] === quote) {
+        cell += quote;
         i++;
-      } else if (ch === '"') {
+      } else if (ch === quote) {
         inQuotes = false;
       } else {
         cell += ch;
       }
-    } else if (ch === '"' && cell === "") {
+    } else if (ch === quote && cell === "") {
       inQuotes = true;
     } else if (ch === "\t") {
       row.push(cell);
@@ -1447,6 +1535,7 @@ function parseTsv(text: string): string[][] {
   }
   row.push(cell);
   rows.push(row);
+
   return rows;
 }
 
@@ -1495,9 +1584,13 @@ function onCellPaste(event: ClipboardEvent, rowPos: number, colPos: number) {
 
 function resetChanges() {
   if (!savedSnapshot.value) return;
-  const parsed = JSON.parse(savedSnapshot.value) as Record<string, BulkReviewGridRow[]>;
+  const parsed = JSON.parse(savedSnapshot.value) as Record<
+    string,
+    BulkReviewGridRow[]
+  >;
   const rows: Record<string, EditableRow[]> = {};
-  for (const [name, list] of Object.entries(parsed)) rows[name] = list.map(withKey);
+  for (const [name, list] of Object.entries(parsed))
+    rows[name] = list.map(withKey);
   sheetRows.value = rows;
   saveIssues.value = [];
   dirty.value = false;
@@ -1653,31 +1746,8 @@ async function onGridSaved(savedPosterIds: number[]) {
   );
 }
 
-const unsavedOnCloseModalOpen = ref(false);
-
+/** Changing the view retains pending edits; leaving the step still saves/validates. */
 function requestCloseFullScreen() {
-  if (!fullScreen.value || unsavedOnCloseModalOpen.value) return;
-  if (!hasUnsavedChanges()) {
-    fullScreen.value = false;
-    return;
-  }
-  unsavedOnCloseModalOpen.value = true;
-}
-
-function dismissUnsavedOnCloseModal() {
-  unsavedOnCloseModalOpen.value = false;
-}
-
-function discardEditsAndCloseSpreadsheet() {
-  dismissUnsavedOnCloseModal();
-  resetChanges();
-  fullScreen.value = false;
-}
-
-async function saveDraftAndCloseSpreadsheet() {
-  const saved = await save();
-  if (!saved) return;
-  dismissUnsavedOnCloseModal();
   fullScreen.value = false;
 }
 
@@ -1717,7 +1787,12 @@ async function save(): Promise<boolean> {
     if (saveAttempted) {
       await onGridSaved(savedPosterIds);
     }
-    await showValidationOutcome(issues, "inform", savedPosterIds, saveAttempted);
+    await showValidationOutcome(
+      issues,
+      "inform",
+      savedPosterIds,
+      saveAttempted,
+    );
     noteEditsWhileSaving(editedWhileSaving);
 
     return issues.length === 0;
@@ -1773,7 +1848,11 @@ const reviewHoldMessage = computed(() => {
   return `Thanks for telling us what's missing. Your poster data is locked while we review it, and we'll email you by ${replyBy}. You can edit it and continue once we have.`;
 });
 
-watch(() => props.bulkJobId, () => void loadReviewHold(), { immediate: true });
+watch(
+  () => props.bulkJobId,
+  () => void loadReviewHold(),
+  { immediate: true },
+);
 let reviewHoldTimer: ReturnType<typeof setInterval> | null = null;
 onMounted(() => {
   reviewHoldTimer = setInterval(() => {
@@ -1817,6 +1896,7 @@ async function prepareStepTransition(): Promise<boolean> {
       description: "You can edit and continue once we've emailed you.",
       color: "warning",
     });
+
     return false;
   }
   if (!props.bulkJobId || saving.value || !grid.value) return true;
@@ -1827,9 +1907,11 @@ async function prepareStepTransition(): Promise<boolean> {
   const unopened = unopenedSheetNames();
   if (unopened.length > 0) {
     const choice = await askAboutUnopenedSheets(unopened);
+    if (choice === "dismiss") return false;
     if (choice === "review") {
       activeSheet.value = unopened[0]!;
-      fullScreen.value = true;
+      await nextTick();
+      gridRoot.value?.scrollIntoView({ block: "nearest" });
 
       return false;
     }
@@ -1861,11 +1943,12 @@ async function prepareStepTransition(): Promise<boolean> {
           description:
             savedPosterIds.length === 1
               ? "Updated 1 poster."
-              : `Updated ${savedPosterIds.length} poster(s).`,
+              : `Updated ${savedPosterIds.length} posters.`,
           color: "success",
         });
         emit("saved", savedPosterIds);
       }
+
       return await askBeforeContinuing();
     }
 
@@ -1875,6 +1958,7 @@ async function prepareStepTransition(): Promise<boolean> {
 
     saveIssues.value = issues;
     const choice = await openValidationModal(issues, "continue");
+
     return choice === "continue" && (await askBeforeContinuing());
   } finally {
     saving.value = false;
@@ -1898,7 +1982,9 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
 }
 
 onMounted(() => window.addEventListener("beforeunload", onBeforeUnload));
-onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
+onBeforeUnmount(() =>
+  window.removeEventListener("beforeunload", onBeforeUnload),
+);
 </script>
 
 <template>
@@ -1907,12 +1993,20 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
   <div
     :class="
       fullScreen
-        ? 'bg-default fixed inset-0 z-50 flex flex-col gap-4 overflow-y-auto p-4 sm:p-6'
-        : 'space-y-4'
+        ? 'bg-default fixed inset-0 z-50 flex flex-col overflow-y-auto p-3 sm:p-5'
+        : 'border-default bg-default flex min-w-0 flex-col overflow-hidden rounded-xl border'
     "
   >
-    <div v-if="loading && !grid" class="flex items-center gap-2 py-6" aria-busy="true">
-      <UIcon name="i-lucide-loader-circle" class="text-primary size-5 animate-spin" />
+    <div
+      v-if="loading && !grid"
+      class="flex items-center gap-2 py-6"
+      aria-busy="true"
+    >
+      <UIcon
+        name="i-lucide-loader-circle"
+        class="text-primary size-5 animate-spin"
+      />
+
       <span class="text-muted text-sm">Loading poster metadata…</span>
     </div>
 
@@ -1926,87 +2020,20 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       :actions="[{ label: 'Retry', onClick: () => load() }]"
     />
 
-    <!-- Closed: what to do, and a button that opens the full-window editor. -->
-    <div
-      v-else-if="grid && !fullScreen"
-      class="border-default space-y-5 rounded-xl border p-5 sm:p-6"
-    >
-      <UAlert
-        v-if="reviewHeldAt"
-        color="warning"
-        variant="subtle"
-        icon="i-lucide-lock"
-        title="We're reviewing your poster data"
-        :description="reviewHoldMessage"
-      />
-
-      <div class="flex items-start gap-3">
-        <span
-          class="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl"
-        >
-          <UIcon name="i-lucide-table-2" class="size-5" />
-        </span>
-        <div class="min-w-0">
-          <h4 class="text-base font-semibold">
-            {{ grid.posters.length }}
-            {{ grid.posters.length === 1 ? "poster" : "posters" }} to review
-          </h4>
-          <p class="text-muted text-sm">
-            Review the AI-extracted details for each poster before publishing.
-          </p>
-        </div>
-      </div>
-
-      <div class="space-y-2 text-sm">
-        <p>
-          Click <strong class="font-medium">Open poster spreadsheet</strong> to
-          review and edit the extracted information. Fill in required fields
-          (marked <span class="text-error">*</span>) and add any missing
-          information. Use the tabs to navigate sections and add rows where
-          needed.
-        </p>
-        <p>
-          Use <strong class="font-medium">Save draft</strong> or
-          <strong class="font-medium">Close</strong> in the spreadsheet toolbar
-          to save or exit. If you close with unsaved edits, you can save or
-          discard them.
-        </p>
-        <p class="text-muted">
-          You can leave required fields incomplete for now, but they must be
-          completed in the next step before publishing.
-        </p>
-        <p v-if="bulkJobId && !reviewHeldAt" class="text-muted">
-          Something from your worksheet missing or wrong?
-          <UButton
-            variant="link"
-            color="primary"
-            size="sm"
-            label="Contact us"
-            class="p-0 align-baseline"
-            @click="reviewRequestOpen = true"
-          />
-        </p>
-      </div>
-
-      <div class="border-default flex flex-col items-center gap-3 border-t pt-5">
-        <UButton
-          color="primary"
-          size="lg"
-          icon="i-lucide-table-2"
-          :label="
-            reviewHeldAt ? 'View poster spreadsheet' : 'Open poster spreadsheet'
-          "
-          @click="fullScreen = true"
-        />
-      </div>
-    </div>
-
     <template v-else-if="grid">
-      <div v-if="fullScreen" class="border-default shrink-0 border-b pb-4">
-        <h3 class="text-lg font-semibold">Poster spreadsheet</h3>
+      <div class="border-default shrink-0 border-b px-4 py-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <h3 class="text-base font-semibold">Poster spreadsheet</h3>
+
+          <UBadge color="neutral" variant="subtle"
+            >{{ grid.posters.length }}
+            {{ grid.posters.length === 1 ? "poster" : "posters" }}</UBadge
+          >
+        </div>
+
         <p class="text-muted mt-1 text-sm">
-          Edit AI-extracted metadata for every poster. Changes apply when you
-          save a draft or continue to poster previews.
+          Work through the sheets below. Save a draft at any time; Continue
+          checks the required fields.
         </p>
       </div>
 
@@ -2020,90 +2047,109 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
         class="shrink-0"
       />
 
-      <!-- Toolbar -->
-      <div class="flex shrink-0 flex-wrap items-center gap-3">
-        <USelectMenu
-          v-model="posterFilter"
-          :items="posterFilterOptions"
-          value-key="value"
-          label-key="label"
-          searchable
-          icon="i-lucide-filter"
-          class="w-full max-w-sm"
-          aria-label="Show rows for poster"
-        />
+      <!-- Poster scope and edit actions stay separate from worksheet navigation. -->
+      <div
+        class="border-default flex shrink-0 flex-wrap items-end gap-4 border-b px-4 py-3"
+      >
+        <div class="min-w-0 space-y-1.5 sm:w-72">
+          <label
+            for="grid-poster-filter"
+            class="text-muted block text-xs font-medium"
+            >Show posters</label
+          >
+
+          <USelectMenu
+            id="grid-poster-filter"
+            v-model="posterFilter"
+            :items="posterFilterOptions"
+            value-key="value"
+            label-key="label"
+            searchable
+            class="w-full"
+            aria-label="Show posters"
+          />
+        </div>
 
         <div class="ml-auto flex flex-wrap items-center gap-2">
+          <span v-if="dirty" class="text-muted mr-1 text-xs" role="status"
+            >Unsaved edits</span
+          >
+
           <UButton
-            v-if="bulkJobId && !reviewHeldAt"
+            v-if="dirty"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-message-circle-question"
-            label="Contact us"
-            @click="reviewRequestOpen = true"
-          />
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-x"
-            label="Close"
-            @click="requestCloseFullScreen()"
-          />
-          <UButton
-            color="neutral"
-            variant="ghost"
+            size="sm"
             icon="i-lucide-rotate-ccw"
-            label="Discard changes"
-            :disabled="!dirty || saving"
+            label="Discard"
+            :disabled="saving"
             @click="resetChanges"
           />
+
           <UButton
             color="neutral"
             variant="outline"
+            size="sm"
             icon="i-lucide-save"
             label="Save draft"
             :loading="saving"
             :disabled="!dirty || readOnly || removingPoster"
             @click="save()"
           />
+
+          <div class="border-default ml-1 border-l pl-2">
+            <UTooltip
+              :text="
+                fullScreen ? 'Return to inline view' : 'Expand to full screen'
+              "
+            >
+              <UButton
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                :icon="
+                  fullScreen ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'
+                "
+                :aria-label="
+                  fullScreen ? 'Return to inline view' : 'Expand to full screen'
+                "
+                :aria-pressed="fullScreen"
+                @click="
+                  fullScreen ? requestCloseFullScreen() : (fullScreen = true)
+                "
+              />
+            </UTooltip>
+          </div>
         </div>
       </div>
 
-      <div class="min-w-0 shrink-0 overflow-x-auto">
-        <UTabs
-          v-model="activeSheet"
-          :items="tabItems"
-          :content="false"
-          class="w-max min-w-full"
-          :ui="{
-            list: 'inline-flex w-max flex-nowrap',
-            trigger:
-              'shrink-0 whitespace-nowrap data-[state=inactive]:text-toned',
-            label: 'whitespace-nowrap',
-          }"
+      <div v-if="currentSheet" class="flex min-h-0 flex-1 flex-col">
+        <div
+          class="flex shrink-0 flex-wrap items-start justify-between gap-3 px-4 py-3"
         >
-          <!-- Unopened tabs say so on hover: each holds AI-extracted metadata to review. -->
-          <template #default="{ item }">
-            <span
-              :title="
-                openedSheets.has(String(item.value))
-                  ? undefined
-                  : 'Not opened yet: review this AI-extracted metadata'
-              "
-            >
-              {{ item.label }}
-            </span>
-          </template>
-        </UTabs>
-      </div>
+          <div class="max-w-3xl min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h4 class="text-sm font-semibold">{{ currentSheet.name }}</h4>
 
-      <div v-if="currentSheet" class="flex min-h-0 flex-1 flex-col gap-3">
-        <div class="flex shrink-0 flex-wrap items-start justify-between gap-3">
-          <p class="text-muted max-w-3xl text-sm">{{ currentSheet.description }}</p>
+              <span class="text-muted text-xs"
+                >Sheet
+                {{
+                  grid.sheets.findIndex((sheet) => sheet.name === activeSheet) +
+                  1
+                }}
+                of {{ grid.sheets.length }}</span
+              >
+            </div>
+
+            <p class="text-muted text-xs">{{ currentSheet.description }}</p>
+          </div>
 
           <div class="flex flex-wrap items-center gap-2">
             <UButton
-              v-if="currentSheet.name === CREATORS_SHEET && shownAffiliationSlots < MAX_AFFILIATION_SLOTS"
+              v-if="
+                currentSheet.name === CREATORS_SHEET &&
+                shownAffiliationSlots < MAX_AFFILIATION_SLOTS
+              "
               size="sm"
               color="neutral"
               variant="outline"
@@ -2111,6 +2157,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
               label="Add affiliation column"
               @click="extraAffiliationSlots += 1"
             />
+
             <template v-if="currentSheet.repeatable">
               <UButton
                 v-if="posterFilter !== ALL_POSTERS"
@@ -2122,6 +2169,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
                 :disabled="readOnly"
                 @click="addRow(posterFilter)"
               />
+
               <UDropdownMenu
                 v-else
                 :items="addRowPosterOptions"
@@ -2142,8 +2190,40 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
           </div>
         </div>
 
+        <div
+          class="border-default bg-elevated/50 min-w-0 shrink-0 overflow-x-auto border-t"
+        >
+          <UTabs
+            v-model="activeSheet"
+            :items="tabItems"
+            :content="false"
+            variant="link"
+            class="w-max min-w-full"
+            :ui="{
+              list: 'inline-flex w-max flex-nowrap gap-0 rounded-none bg-transparent p-0',
+              trigger:
+                'border-default hover:bg-elevated shrink-0 cursor-pointer rounded-none border-r px-4 py-2.5 whitespace-nowrap data-[state=active]:font-semibold data-[state=inactive]:text-muted',
+              label: 'whitespace-nowrap',
+              leadingIcon: 'size-4 shrink-0',
+            }"
+          >
+            <!-- Unopened tabs say so on hover: each holds AI-extracted metadata to review. -->
+            <template #default="{ item }">
+              <span
+                :title="
+                  openedSheets.has(String(item.value))
+                    ? undefined
+                    : 'Not opened yet: review this AI-extracted metadata'
+                "
+              >
+                {{ item.label }}
+              </span>
+            </template>
+          </UTabs>
+        </div>
+
         <fieldset
-          class="border-default flex min-h-48 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border"
+          class="border-default flex min-h-48 min-w-0 flex-1 flex-col overflow-hidden border-t"
           :class="{
             'pointer-events-none opacity-60': disabled || saving,
             // Locked for review: buttons look disabled, cells show they can't be edited.
@@ -2164,185 +2244,228 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
 
           <div
             ref="gridRoot"
-            class="min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-x-contain pb-3"
+            class="min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-x-contain pb-3"
+            :class="fullScreen ? 'min-h-0' : 'max-h-[min(24rem,45vh)] min-h-48'"
             @scroll="syncScrollLeft(gridRoot, gridTopScroll)"
           >
             <table
               ref="gridTable"
               class="w-max min-w-full border-separate border-spacing-0 text-sm"
             >
-            <thead class="bg-elevated sticky top-0 z-20">
-              <tr>
-                <th
-                  class="bg-elevated border-default sticky left-0 z-30 max-w-[320px] w-[320px] border-r border-b px-2 py-2 text-left font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]"
-                >
-                  Poster
-                </th>
-                <th
-                  v-if="currentSheet.repeatable"
-                  class="bg-elevated border-default sticky left-[320px] z-30 w-px border-r border-b px-1 py-2"
-                >
-                  <span class="sr-only">Row actions</span>
-                </th>
-                <th
-                  v-for="column in editableColumns"
-                  :key="column.fillKey"
-                  class="border-default border-r border-b px-2 py-2 text-left align-top font-semibold"
-                  :style="{
-                    width: `${columnWidthPx(column)}px`,
-                    minWidth: `${columnWidthPx(column)}px`,
-                    maxWidth: `${MAX_COLUMN_WIDTH_PX}px`,
-                  }"
-                >
-                  <span class="flex items-center gap-1 whitespace-nowrap">
-                    {{ column.header }}
-                    <span v-if="column.requirement === 'required'" class="text-error" aria-label="required">*</span>
-                    <!-- Help text only on the info icon, not the whole header. -->
-                    <UTooltip
-                      v-if="column.instruction || column.hint"
-                      :text="column.instruction || column.hint"
-                      :content="{ side: 'top' }"
-                      :ui="{
-                        content: 'h-auto max-w-xs py-1.5',
-                        text: 'whitespace-normal',
-                      }"
+              <thead class="bg-elevated sticky top-0 z-20">
+                <tr>
+                  <th
+                    class="bg-elevated border-default sticky left-0 z-30 w-[320px] max-w-[320px] border-r border-b px-2 py-2 text-left font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]"
+                  >
+                    Poster
+                  </th>
+
+                  <th
+                    v-if="currentSheet.repeatable"
+                    class="bg-elevated border-default sticky left-[320px] z-30 w-px border-r border-b px-1 py-2"
+                  >
+                    <span class="sr-only">Row actions</span>
+                  </th>
+
+                  <th
+                    v-for="column in editableColumns"
+                    :key="column.fillKey"
+                    class="border-default border-r border-b px-2 py-2 text-left align-top font-semibold"
+                    :style="{
+                      width: `${columnWidthPx(column)}px`,
+                      minWidth: `${columnWidthPx(column)}px`,
+                      maxWidth: `${MAX_COLUMN_WIDTH_PX}px`,
+                    }"
+                  >
+                    <span class="flex items-center gap-1 whitespace-nowrap">
+                      {{ column.header }}
+                      <span
+                        v-if="column.requirement === 'required'"
+                        class="text-error"
+                        aria-label="required"
+                        >*</span
+                      >
+                      <!-- Help text only on the info icon, not the whole header. -->
+                      <UTooltip
+                        v-if="column.instruction || column.hint"
+                        :text="column.instruction || column.hint"
+                        :content="{ side: 'top' }"
+                        :ui="{
+                          content: 'h-auto max-w-xs py-1.5',
+                          text: 'whitespace-normal',
+                        }"
+                      >
+                        <UIcon
+                          name="i-lucide-info"
+                          class="text-dimmed hover:text-default size-3.5 cursor-help"
+                          tabindex="0"
+                          :aria-label="column.instruction || column.hint"
+                        />
+                      </UTooltip>
+                    </span>
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <template v-for="group in displayGroups" :key="group.posterId">
+                  <tr v-if="group.entries.length === 0" class="group">
+                    <th
+                      scope="row"
+                      :class="posterNameColumnClass(group.shaded)"
                     >
-                      <UIcon
-                        name="i-lucide-info"
-                        class="text-dimmed hover:text-default size-3.5 cursor-help"
-                        tabindex="0"
-                        :aria-label="column.instruction || column.hint"
+                      <BulkImportPosterNameCell
+                        :poster-name="posterDisplayName(group.posterId)"
+                        @remove="requestRemovePoster(group.posterId)"
                       />
-                    </UTooltip>
-                  </span>
-                </th>
-              </tr>
-            </thead>
+                    </th>
 
-            <tbody>
-              <template
-                v-for="group in displayGroups"
-                :key="group.posterId"
-              >
-              <tr
-                v-if="group.entries.length === 0"
-                class="group"
-              >
-                <th scope="row" :class="posterNameColumnClass(group.shaded)">
-                  <BulkImportPosterNameCell
-                    :poster-name="posterDisplayName(group.posterId)"
-                    @remove="requestRemovePoster(group.posterId)"
-                  />
-                </th>
-                <td
-                  :colspan="tableBodyColumnCount - 1"
-                  class="border-default border-b px-2 py-1 align-middle"
-                  :class="group.shaded ? 'bg-elevated' : 'bg-default'"
-                >
-                  <button
-                    type="button"
-                    class="text-primary border-primary/50 hover:border-primary hover:bg-primary/10 block w-full rounded-md border py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                    :disabled="disabled || saving"
-                    @click="addRow(group.posterId)"
-                  >
-                    <!-- Label stays centred in the visible area while scrolling sideways. -->
-                    <span
-                      class="sticky flex items-center justify-center gap-1.5"
-                      :style="addButtonLabelStyle(POSTER_COLUMN_WIDTH_PX + 8)"
+                    <td
+                      :colspan="tableBodyColumnCount - 1"
+                      class="border-default border-b px-2 py-1 align-middle"
+                      :class="group.shaded ? 'bg-elevated' : 'bg-default'"
                     >
-                      <UIcon name="i-lucide-plus" class="size-3.5 shrink-0 opacity-70" />
-                      <span>Add {{ addRowNoun }}</span>
-                    </span>
-                  </button>
-                </td>
-              </tr>
+                      <button
+                        type="button"
+                        class="text-primary border-primary/50 hover:border-primary hover:bg-primary/10 block w-full rounded-md border py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                        :disabled="disabled || saving"
+                        @click="addRow(group.posterId)"
+                      >
+                        <!-- Label stays centred in the visible area while scrolling sideways. -->
+                        <span
+                          class="sticky flex items-center justify-center gap-1.5"
+                          :style="
+                            addButtonLabelStyle(POSTER_COLUMN_WIDTH_PX + 8)
+                          "
+                        >
+                          <UIcon
+                            name="i-lucide-plus"
+                            class="size-3.5 shrink-0 opacity-70"
+                          />
 
-              <template
-                v-for="({ row, index, rowPos }, entryIndex) in group.entries"
-                :key="row._key"
-              >
-              <BulkImportMetadataGridRow
-                :row="row"
-                :row-pos="rowPos"
-                :index="index"
-                :columns="editableColumns"
-                :poster-name="posterDisplayName(row.poster_id ?? '')"
-                :first-of-poster="isFirstRowOfPoster(rowPos)"
-                :repeatable="currentSheet.repeatable"
-                :show-reorder="showReorderButtons"
-                :can-move-up="canMove(index, -1)"
-                :can-move-down="canMove(index, 1)"
-                :poster-name-class="
-                  posterNameColumnClass(
-                    group.shaded,
-                    posterRowSpan(entryIndex, group.entries.length) > 1,
-                  )
-                "
-                :poster-row-span="posterRowSpan(entryIndex, group.entries.length)"
-                :cell-choices="cellChoices"
-                :choice-label="bulkReviewGridChoiceLabel"
-                :shaded="group.shaded"
-                :cell-style="cellWidthStyle"
-                :is-missing-required="isMissingRequired"
-                :lookup-kind="cellLookupKind"
-                :can-lookup="canRunCellLookup"
-                @cell-input="onCellInput"
-                @lookup="openCellLookup"
-                @cell-keydown="onCellKeydown"
-                @cell-paste="onCellPaste"
-                @cell-area-mouse-down="onCellAreaMouseDown"
-                @move="moveRow"
-                @remove="removeRow"
-                @remove-poster="requestRemovePoster"
-              />
-              <tr
-                v-if="
-                  showAddRowUnderPoster &&
-                  entryIndex === group.entries.length - 1
-                "
-              >
-                <!-- The poster name cell above spans this row, so skip its column. -->
-                <td
-                  :colspan="tableBodyColumnCount - 1"
-                  class="border-default border-b px-2 py-1"
-                  :class="group.shaded ? 'bg-elevated' : 'bg-default'"
-                >
-                  <button
-                    type="button"
-                    class="text-primary border-primary/50 hover:border-primary hover:bg-primary/10 block w-full rounded-md border py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                    :aria-label="`Add ${addRowNoun} to ${posterDisplayName(row.poster_id ?? '')}`"
-                    @click="addRow(row.poster_id ?? '')"
+                          <span>Add {{ addRowNoun }}</span>
+                        </span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  <template
+                    v-for="(
+                      { row, index, rowPos }, entryIndex
+                    ) in group.entries"
+                    :key="row._key"
                   >
-                    <span
-                      class="sticky flex items-center justify-center gap-1.5"
-                      :style="addButtonLabelStyle(POSTER_COLUMN_WIDTH_PX + 8)"
+                    <BulkImportMetadataGridRow
+                      :row="row"
+                      :row-pos="rowPos"
+                      :index="index"
+                      :columns="editableColumns"
+                      :poster-name="posterDisplayName(row.poster_id ?? '')"
+                      :first-of-poster="isFirstRowOfPoster(rowPos)"
+                      :repeatable="currentSheet.repeatable"
+                      :show-reorder="showReorderButtons"
+                      :can-move-up="canMove(index, -1)"
+                      :can-move-down="canMove(index, 1)"
+                      :poster-name-class="
+                        posterNameColumnClass(
+                          group.shaded,
+                          posterRowSpan(entryIndex, group.entries.length) > 1,
+                        )
+                      "
+                      :poster-row-span="
+                        posterRowSpan(entryIndex, group.entries.length)
+                      "
+                      :cell-choices="cellChoices"
+                      :choice-label="bulkReviewGridChoiceLabel"
+                      :shaded="group.shaded"
+                      :cell-style="cellWidthStyle"
+                      :is-missing-required="isMissingRequired"
+                      :lookup-kind="cellLookupKind"
+                      :can-lookup="canRunCellLookup"
+                      @cell-input="onCellInput"
+                      @lookup="openCellLookup"
+                      @cell-keydown="onCellKeydown"
+                      @cell-paste="onCellPaste"
+                      @cell-area-mouse-down="onCellAreaMouseDown"
+                      @move="moveRow"
+                      @remove="removeRow"
+                      @remove-poster="requestRemovePoster"
+                    />
+
+                    <tr
+                      v-if="
+                        showAddRowUnderPoster &&
+                        entryIndex === group.entries.length - 1
+                      "
                     >
-                      <UIcon name="i-lucide-plus" class="size-3.5 shrink-0 opacity-70" />
-                      <span>Add {{ addRowNoun }}</span>
-                    </span>
-                  </button>
-                </td>
-              </tr>
-              </template>
-              </template>
-            </tbody>
-          </table>
+                      <!-- The poster name cell above spans this row, so skip its column. -->
+                      <td
+                        :colspan="tableBodyColumnCount - 1"
+                        class="border-default border-b px-2 py-1"
+                        :class="group.shaded ? 'bg-elevated' : 'bg-default'"
+                      >
+                        <button
+                          type="button"
+                          class="text-primary border-primary/50 hover:border-primary hover:bg-primary/10 block w-full rounded-md border py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                          :aria-label="`Add ${addRowNoun} to ${posterDisplayName(row.poster_id ?? '')}`"
+                          @click="addRow(row.poster_id ?? '')"
+                        >
+                          <span
+                            class="sticky flex items-center justify-center gap-1.5"
+                            :style="
+                              addButtonLabelStyle(POSTER_COLUMN_WIDTH_PX + 8)
+                            "
+                          >
+                            <UIcon
+                              name="i-lucide-plus"
+                              class="size-3.5 shrink-0 opacity-70"
+                            />
+
+                            <span>Add {{ addRowNoun }}</span>
+                          </span>
+                        </button>
+                      </td>
+                    </tr>
+                  </template>
+                </template>
+              </tbody>
+            </table>
           </div>
         </fieldset>
+      </div>
+
+      <div
+        v-if="bulkJobId && !reviewHeldAt"
+        class="border-default text-muted flex shrink-0 flex-wrap items-center gap-1 border-t px-4 py-2 text-xs"
+      >
+        <span>Details missing or incorrect?</span>
+
+        <UButton
+          color="neutral"
+          variant="link"
+          size="xs"
+          label="Contact us"
+          @click="reviewRequestOpen = true"
+        />
       </div>
 
       <UAlert
         v-if="saveIssues.length"
         class="shrink-0"
-        :color="saveIssues.some((i) => i.severity === 'error') ? 'error' : 'warning'"
+        :color="
+          saveIssues.some((i) => i.severity === 'error') ? 'error' : 'warning'
+        "
         variant="subtle"
         icon="i-lucide-list-checks"
         title="Review these issues"
       >
         <template #description>
           <p class="text-muted mb-2 text-xs">
-            {{ saveIssues.length }} issue{{ saveIssues.length === 1 ? "" : "s" }}
+            {{ saveIssues.length }} issue{{
+              saveIssues.length === 1 ? "" : "s"
+            }}
           </p>
+
           <div
             class="border-default max-h-[min(16rem,40vh)] overflow-y-auto overscroll-y-contain rounded-md border p-3"
           >
@@ -2361,6 +2484,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
                     :label="String(group.issues.length)"
                   />
                 </h4>
+
                 <UButton
                   v-if="group.isTab && group.name !== activeSheet"
                   size="xs"
@@ -2372,9 +2496,11 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
                   @click="goToIssueSheet(group.name)"
                 />
               </div>
+
               <p v-if="group.hint" class="text-muted mb-1.5 text-xs">
                 {{ group.hint }}
               </p>
+
               <ul class="list-disc space-y-1 pl-4 text-sm">
                 <li v-for="(issue, i) in group.issues" :key="i">
                   {{ issue.message }}
@@ -2389,29 +2515,26 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
     <UModal
       v-model:open="validationModalOpen"
       class="max-w-xl"
-      :title="
-        validationModalMode === 'continue'
-          ? 'Fix metadata before publishing'
-          : 'Metadata needs attention'
-      "
+      title="Some fields need fixing"
       @update:open="(open) => !open && closeValidationModal('dismiss')"
     >
       <template #body>
         <p class="text-muted text-sm">
           <template v-if="validationModalMode === 'continue'">
-            You can open poster previews to edit each poster, but you must fix
-            these issues before submitting the batch.
+            You can continue and fix them on the next step.
           </template>
+
           <template v-else>
-            Correct the issues below in the grid or use poster previews after
-            you continue.
+            Fix them here, or continue and fix them on the next step.
           </template>
         </p>
+
         <p class="text-muted mt-3 mb-2 text-xs">
           {{ validationModalIssues.length }} issue{{
             validationModalIssues.length === 1 ? "" : "s"
           }}
         </p>
+
         <div
           class="border-default max-h-[min(24rem,55vh)] overflow-y-auto overscroll-y-contain rounded-md border p-3"
           tabindex="0"
@@ -2433,6 +2556,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
                   :label="String(group.issues.length)"
                 />
               </h4>
+
               <UButton
                 v-if="group.isTab"
                 size="xs"
@@ -2444,9 +2568,11 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
                 @click="goToIssueSheet(group.name)"
               />
             </div>
+
             <p v-if="group.hint" class="text-muted mb-1.5 text-xs">
               {{ group.hint }}
             </p>
+
             <ul class="list-disc space-y-1 pl-4 text-sm">
               <li v-for="(issue, index) in group.issues" :key="index">
                 {{ issue.message }}
@@ -2461,13 +2587,16 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
           <UButton
             color="neutral"
             variant="outline"
-            :label="validationModalMode === 'continue' ? 'Stay on this step' : 'Close'"
+            :label="
+              validationModalMode === 'continue' ? 'Stay on this step' : 'Close'
+            "
             @click="closeValidationModal('dismiss')"
           />
+
           <UButton
             v-if="validationModalMode === 'continue'"
             color="primary"
-            label="Continue to poster previews"
+            label="Continue"
             @click="closeValidationModal('continue')"
           />
         </div>
@@ -2479,35 +2608,19 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       v-model:open="unreviewedModalOpen"
       :title="
         unreviewedAllSheets
-          ? 'Poster Spreadsheet Not Reviewed'
-          : unreviewedSheets.length > 1
-            ? 'Sections Not Reviewed'
-            : 'AI-Extracted Content Not Reviewed'
+          ? 'Skip the poster spreadsheet?'
+          : 'Skip these tabs?'
       "
-      @update:open="(open) => !open && closeUnreviewedModal('review')"
+      @update:open="(open) => !open && closeUnreviewedModal('dismiss')"
     >
       <template #body>
-        <div class="space-y-4">
-          <UAlert
-            color="warning"
-            variant="subtle"
-            :title="
-              unreviewedAllSheets
-                ? `You haven't opened the poster spreadsheet yet`
-                : `You haven't opened ${unreviewedSheetsLabel}`
-            "
-            :description="
-              unreviewedAllSheets
-                ? 'It holds the details extracted from your posters by AI. Reviewing them helps ensure accuracy before publishing.'
-                : 'These tabs contain metadata and content extracted from your posters by AI. Reviewing them helps ensure accuracy before publishing.'
-            "
-          />
-
-          <p class="text-muted text-sm">
-            We recommend opening the spreadsheet and checking each section
-            before continuing.
-          </p>
-        </div>
+        <p class="text-muted text-sm">
+          {{
+            unreviewedAllSheets
+              ? "You haven't checked the AI-extracted details yet."
+              : `You haven't opened ${unreviewedSheetsLabel} yet.`
+          }}
+        </p>
       </template>
 
       <template #footer>
@@ -2515,13 +2628,13 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
           <UButton
             variant="outline"
             icon="i-lucide-table-2"
-            label="Open poster spreadsheet"
+            :label="unreviewedAllSheets ? 'Review spreadsheet' : 'Review tabs'"
             @click="closeUnreviewedModal('review')"
           />
 
           <UButton
             color="primary"
-            label="Continue Anyway"
+            label="Skip"
             @click="closeUnreviewedModal('continue')"
           />
         </div>
@@ -2529,52 +2642,9 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
     </UModal>
 
     <UModal
-      v-model:open="unsavedOnCloseModalOpen"
-      title="Save changes?"
-      class="max-w-md"
-      :dismissible="!saving"
-      @update:open="(open) => !open && !saving && dismissUnsavedOnCloseModal()"
-    >
-      <template #body>
-        <p class="text-muted text-sm">
-          You have unsaved edits. Save your draft before closing the
-          spreadsheet, or discard them to revert to the last saved version.
-        </p>
-      </template>
-
-      <template #footer>
-        <div class="flex w-full flex-wrap justify-between gap-3">
-          <UButton
-            color="neutral"
-            variant="outline"
-            label="Keep editing"
-            :disabled="saving"
-            @click="dismissUnsavedOnCloseModal"
-          />
-          <div class="flex flex-wrap items-center gap-2">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              label="Close without saving"
-              :disabled="saving"
-              @click="discardEditsAndCloseSpreadsheet"
-            />
-            <UButton
-              color="primary"
-              label="Save draft"
-              :loading="saving"
-              :disabled="readOnly"
-              @click="saveDraftAndCloseSpreadsheet"
-            />
-          </div>
-        </div>
-      </template>
-    </UModal>
-
-    <UModal
       :open="checkInOpen"
       title="Is anything missing from your poster data?"
-      description="Check the spreadsheet before moving on. If details from your worksheet didn't come through or look wrong, let us know and we'll review your posters."
+      description="Check the poster spreadsheet before moving on. If any details are missing or wrong, including ones from a file you uploaded, let us know and we'll review your posters."
       class="max-w-md"
       @update:open="(open) => !open && closeCheckIn('dismiss')"
     >
@@ -2587,6 +2657,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
             label="Something's missing"
             @click="closeCheckIn('contact')"
           />
+
           <UButton
             icon="i-lucide-arrow-right"
             trailing
@@ -2628,6 +2699,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
             :disabled="removingPoster"
             @click="cancelRemovePoster"
           />
+
           <UButton
             color="error"
             icon="i-lucide-trash-2"
@@ -2650,6 +2722,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       @update:open="(open) => !open && (activeLookup = null)"
       @select="onOrcidLookupSelect"
     />
+
     <IdentifierRorSearch
       v-if="activeLookup?.kind === 'ror'"
       :key="`ror-${activeLookup.idKey}-${String(activeLookup.row.poster_id)}`"

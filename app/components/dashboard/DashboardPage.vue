@@ -28,10 +28,7 @@ const slots = useSlots();
 <template>
   <UDashboardPanel id="app-page" :ui="{ root: 'min-h-0' }">
     <template #header>
-      <!-- No sidebar toggle: on mobile the site header's menu holds the
-           sidebar's links (see the default layout). -->
       <UDashboardNavbar
-        :toggle="false"
         :ui="{
           root: 'h-auto min-h-(--ui-header-height) py-3',
           left: 'min-w-0 items-start',
@@ -39,7 +36,7 @@ const slots = useSlots();
         }"
       >
         <template #left>
-          <UDashboardSidebarCollapse class="shrink-0" />
+          <UDashboardSidebarToggle class="lg:hidden" />
 
           <div class="min-w-0 pt-0.5">
             <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

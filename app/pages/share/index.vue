@@ -22,7 +22,7 @@ useSeoMeta({
     title="Share Posters"
     description="How would you like to share?"
   >
-    <div class="mx-auto w-full max-w-4xl">
+    <div class="mx-auto w-full max-w-4xl pt-6 sm:pt-10 lg:pt-14">
       <SharePostersChooserCards />
     </div>
   </DashboardPage>

@@ -40,6 +40,7 @@ function contactSupport() {
 
 const showRegistrationFlow = computed(() => {
   const status = reg.value?.status;
+
   return (
     status === "pending_review" ||
     status === "rejected" ||
@@ -79,6 +80,12 @@ const statusBadge = computed(() => {
         label: "Not approved",
         color: "error" as const,
         icon: "i-lucide-circle-x",
+      };
+    default:
+      return {
+        label: "Unknown",
+        color: "neutral" as const,
+        icon: "i-lucide-help-circle",
       };
   }
 });
@@ -242,9 +249,10 @@ const progressSteps = computed(() => {
             <UButton
               color="primary"
               icon="line-md:file-upload"
-              label="Share Posters in bulk"
+              label="Share a conference's posters"
               to="/share/new-bulk"
             />
+
             <UButton
               color="primary"
               icon="line-md:file-upload"
@@ -252,6 +260,7 @@ const progressSteps = computed(() => {
               to="/share/new"
             />
           </template>
+
           <UButton
             v-else
             color="neutral"

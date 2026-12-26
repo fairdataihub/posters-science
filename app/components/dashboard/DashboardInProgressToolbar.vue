@@ -5,6 +5,7 @@ import {
 } from "~/utils/dashboardBatchStatus";
 import type {
   InProgressFilter,
+  DashboardDraftType,
   InProgressFilterOption,
 } from "~/types/dashboard";
 
@@ -13,7 +14,6 @@ defineProps<{
   resultSummary: string;
   /** The feed is still loading: the summary shows a placeholder. */
   loading?: boolean;
-  hasBatches: boolean;
 }>();
 
 const search = defineModel<string>("search", { required: true });
@@ -21,6 +21,20 @@ const kind = defineModel<InProgressFilter>("kind", { required: true });
 const statuses = defineModel<DashboardBatchStatus[]>("statuses", {
   required: true,
 });
+const draftTypes = defineModel<DashboardDraftType[]>("draftTypes", {
+  required: true,
+});
+const filterCount = computed(
+  () => statuses.value.length + draftTypes.value.length,
+);
+const workflowStatusOptions = DASHBOARD_BATCH_STATUS_OPTIONS.map((option) => ({
+  ...option,
+  label: option.value === "draft" ? "Drafts" : option.label,
+}));
+const draftTypeOptions = [
+  { value: "first", label: "First poster drafts" },
+  { value: "version", label: "Version drafts" },
+];
 const draft = ref(search.value);
 
 watch(search, (value) => {
@@ -30,6 +44,7 @@ watch(search, (value) => {
 function clearAll() {
   search.value = "";
   statuses.value = [];
+  draftTypes.value = [];
 }
 </script>
 
@@ -49,6 +64,7 @@ function clearAll() {
         <USelect
           v-model="kind"
           :items="kinds"
+          :icon="kinds.find((option) => option.value === kind)?.icon"
           value-key="value"
           label-key="label"
           aria-label="Show"
@@ -71,8 +87,8 @@ function clearAll() {
               icon="i-lucide-sliders-horizontal"
               aria-label="In progress filters"
             >
-              <template v-if="statuses.length" #trailing>
-                <UBadge color="primary" size="xs">{{ statuses.length }}</UBadge>
+              <template v-if="filterCount" #trailing>
+                <UBadge color="primary" size="xs">{{ filterCount }}</UBadge>
               </template>
             </UButton>
           </UTooltip>
@@ -80,19 +96,27 @@ function clearAll() {
           <template #content>
             <div class="w-80 max-w-[calc(100vw-2rem)] space-y-5 p-4">
               <UCheckboxGroup
-                v-if="hasBatches"
-                v-model="statuses"
-                legend="Batch status"
-                :items="DASHBOARD_BATCH_STATUS_OPTIONS"
+                v-model="draftTypes"
+                legend="Draft type"
+                :items="draftTypeOptions"
                 size="sm"
               />
 
-              <p v-else class="text-muted text-sm">
-                Batch status filters appear after you start a bulk upload.
+              <p class="text-muted text-xs">
+                First and version drafts filter individual posters. Use Batches
+                in the Show menu for conference drafts.
               </p>
 
+              <UCheckboxGroup
+                v-model="statuses"
+                legend="Workflow status"
+                :items="workflowStatusOptions"
+                size="sm"
+              />
+
               <p class="text-muted text-xs">
-                Selecting a batch status shows matching bulk uploads only.
+                Drafts includes individual and batch drafts at any stage. Other
+                statuses show the matching workflow stage.
               </p>
 
               <UButton
@@ -100,8 +124,11 @@ function clearAll() {
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                :disabled="!statuses.length"
-                @click="statuses = []"
+                :disabled="!filterCount"
+                @click="
+                  statuses = [];
+                  draftTypes = [];
+                "
               />
             </div>
           </template>
@@ -110,7 +137,7 @@ function clearAll() {
     </DiscoverSearchBar>
 
     <div
-      v-if="search || statuses.length"
+      v-if="search || filterCount"
       class="flex flex-wrap items-center gap-2 pb-4"
     >
       <UBadge v-if="search" color="primary" variant="subtle">
@@ -125,15 +152,33 @@ function clearAll() {
       </UBadge>
 
       <UBadge
+        v-for="draftType in draftTypes"
+        :key="draftType"
+        color="primary"
+        variant="subtle"
+      >
+        {{
+          draftTypeOptions.find((option) => option.value === draftType)?.label
+        }}
+        <UButton
+          icon="i-lucide-x"
+          :aria-label="`Remove ${draftType} draft filter`"
+          size="xs"
+          variant="link"
+          @click="
+            draftTypes = draftTypes.filter((value) => value !== draftType)
+          "
+        />
+      </UBadge>
+
+      <UBadge
         v-for="status in statuses"
         :key="status"
         color="primary"
         variant="subtle"
       >
         {{
-          DASHBOARD_BATCH_STATUS_OPTIONS.find(
-            (option) => option.value === status,
-          )?.label
+          workflowStatusOptions.find((option) => option.value === status)?.label
         }}
         <UButton
           icon="i-lucide-x"

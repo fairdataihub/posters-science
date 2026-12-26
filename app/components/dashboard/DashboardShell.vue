@@ -1,41 +1,41 @@
 <script setup lang="ts">
-// The signed-in app's frame, which the default layout puts around pages that
-// set appShell: the site header stays on top, and the sidebar and the page's
-// panel fill the window under it. Each page renders its own panel with
-// DashboardPage, so the sidebar stays put while moving between pages. The
-// sidebar shows from lg up; below that the site header's menu has its links.
-//
-// The layout wraps every page in this frame and turns it off for pages
-// without appShell, rather than wrapping only some pages. The page then sits
-// at the same place in the tree either way, so moving between the two kinds
-// of page does not build the new page twice (and fetch its data twice).
-defineProps<{
-  /** Show the sidebar frame. Off, the frame adds nothing around the page. */
-  enabled: boolean;
-}>();
+defineProps<{ enabled: boolean }>();
 </script>
-
 <template>
-  <!-- Absolute rather than fixed, so it sits under the site header. -->
-  <UDashboardGroup
-    unit="rem"
-    :class="enabled ? 'absolute inset-0' : 'contents'"
-  >
-    <UDashboardSidebar
+  <UDashboardGroup unit="rem" :class="enabled ? 'absolute inset-0' : 'contents'"
+    ><UDashboardSidebar
       v-if="enabled"
       id="dashboard"
       collapsible
       resizable
       class="bg-elevated/25"
-      :ui="{ root: 'min-h-0', body: 'py-4' }"
-    >
-      <template #default="{ collapsed }">
-        <DashboardSidebarNav :collapsed="collapsed" />
-
-        <DashboardSidebarFooter :collapsed="collapsed" class="mt-auto" />
+      :collapsed-size="4"
+      :min-size="16"
+      :default-size="17"
+      :ui="{
+        root: 'min-h-0',
+        header:
+          'h-auto min-h-(--ui-header-height) flex-col items-stretch gap-2 px-3 py-3',
+        body: 'py-4',
+      }"
+      ><template #header="{ collapsed }"
+        ><NuxtLink
+          v-if="!collapsed"
+          to="/"
+          class="text-highlighted flex min-h-10 items-center px-2.5 text-2xl font-bold"
+          aria-label="Posters.science home"
+          >Posters.science</NuxtLink
+        >
       </template>
-    </UDashboardSidebar>
 
-    <slot />
-  </UDashboardGroup>
+      <template #default="{ collapsed }"
+        ><DashboardSidebarNav :collapsed="collapsed"
+      /></template>
+
+      <template #footer="{ collapsed }"
+        ><DashboardSidebarFooter :collapsed="collapsed" /></template
+    ></UDashboardSidebar>
+
+    <slot
+  /></UDashboardGroup>
 </template>

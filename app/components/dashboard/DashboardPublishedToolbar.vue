@@ -194,6 +194,7 @@ const activeBadges = computed(() => {
         <USelect
           v-model="kind"
           :items="kinds"
+          :icon="kinds.find((option) => option.value === kind)?.icon"
           value-key="value"
           label-key="label"
           aria-label="Show"

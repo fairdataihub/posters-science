@@ -8,6 +8,7 @@ import { ensurePostersScienceDiscoverRelatedIdentifier } from "~~/server/utils/p
 
 function optionalString(value: string | undefined) {
   const trimmed = value?.trim();
+
   return trimmed ? trimmed : null;
 }
 
@@ -49,7 +50,10 @@ export function conferenceToPosterMetadataFields(
 }
 
 /** A "Presented" date value: one day, or "start/end" for a range. */
-function presentedDateValue(start?: string | null, end?: string | null): string {
+function presentedDateValue(
+  start?: string | null,
+  end?: string | null,
+): string {
   const from = start?.trim() ?? "";
   const to = end?.trim() ?? "";
   if (!from) return "";
@@ -70,7 +74,9 @@ function datesWithConferencePresented(
   previousConference: { start?: string | null; end?: string | null },
   nextConference: { start?: string | null; end?: string | null },
 ): PosterDate[] | undefined {
-  const dates = Array.isArray(existingDates) ? (existingDates as PosterDate[]) : [];
+  const dates = Array.isArray(existingDates)
+    ? (existingDates as PosterDate[])
+    : [];
   const current =
     dates.find((entry) => entry.dateType === "Presented")?.date?.trim() ?? "";
   const previous = presentedDateValue(
@@ -92,7 +98,11 @@ export function posterMetadataCreateFromBulkSubmissionSummary(
 ): Prisma.PosterMetadataCreateWithoutPosterInput | null {
   const license = summary.uniformLicense?.trim();
   const conference = summary.conference;
-  if (!license || !conference?.conferenceName?.trim() || conference.conferenceYear == null) {
+  if (
+    !license ||
+    !conference?.conferenceName?.trim() ||
+    conference.conferenceYear == null
+  ) {
     return null;
   }
 
@@ -117,12 +127,10 @@ export function posterMetadataUpdateFromBulkSubmissionSummary(
     data.license = license;
   }
   const conference = summary.conference;
-  if (
-    conference?.conferenceName?.trim() &&
-    conference.conferenceYear != null
-  ) {
+  if (conference?.conferenceName?.trim() && conference.conferenceYear != null) {
     Object.assign(data, conferenceToPosterMetadataFields(conference));
   }
+
   return data;
 }
 
@@ -140,6 +148,7 @@ function posterIdsFromBulkSummary(summary: BulkImportSubmissionSummary | null) {
       if (entry && typeof entry.posterId === "number") ids.add(entry.posterId);
     }
   }
+
   return ids;
 }
 
@@ -159,7 +168,7 @@ export async function applyBulkSubmissionMetadataToPosters(
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -168,7 +177,7 @@ export async function applyBulkSubmissionMetadataToPosters(
   if (Object.keys(updateData).length === 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: "Bulk import has no license or conference to apply",
+      statusMessage: "Batch has no license or conference to apply",
     });
   }
 
@@ -176,7 +185,7 @@ export async function applyBulkSubmissionMetadataToPosters(
   if (allowedIds.size === 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: "Bulk import has no submitted posters yet",
+      statusMessage: "Batch has no posters yet",
     });
   }
 
@@ -184,7 +193,7 @@ export async function applyBulkSubmissionMetadataToPosters(
   if (posterId != null && !allowedIds.has(posterId)) {
     throw createError({
       statusCode: 400,
-      statusMessage: "Poster is not part of this bulk import",
+      statusMessage: "Poster is not part of this batch",
     });
   }
 

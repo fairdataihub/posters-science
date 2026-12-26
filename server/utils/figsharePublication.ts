@@ -1,13 +1,21 @@
+import {
+  FIGSHARE_FUNDING_MAX,
+  FIGSHARE_FUNDING_CHARS_MAX,
+  limitFigshareText,
+} from "#shared/utils/figshareLimits";
 import { buildPosterJson } from "./buildPosterJson";
 import {
   buildFigshareArticle,
   figshareFundingText,
+  linkFigshareOwner,
   matchFigshareLicense,
+  normalizeName,
   spdxForFigshareLicense,
   type DbFundingReference,
 } from "./figshareArticle";
 import {
   FigshareApiError,
+  figshareInstitutionError,
   type FigshareAccount,
   type FigshareAuthor,
   type FigshareAuthorInput,
@@ -101,15 +109,6 @@ function isPublic(article: FigsharePrivateArticle) {
   return article.is_public === true || article.status === "public";
 }
 
-function normalizeName(value: string | undefined) {
-  return (value ?? "")
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z]+/g, " ")
-    .trim();
-}
-
 /**
  * Figshare adds the account owner as an author of a new item. Replace the
  * list with the poster's authors, linking the owner's Figshare profile in
@@ -131,38 +130,23 @@ async function setAuthors(
       author.is_active &&
       ((account.orcid_id && author.orcid_id === account.orcid_id) ||
         (ownerName &&
+          !(account.orcid_id && author.orcid_id) &&
           normalizeName(
             `${author.first_name ?? ""} ${author.last_name ?? ""}`,
           ) === ownerName)),
   );
 
-  const list = authors.map((author) => {
-    if (!owner || !("last_name" in author)) return author;
+  const list = owner
+    ? linkFigshareOwner(authors, {
+        userId: owner.user_id,
+        name: ownerName,
+        orcids: [owner.orcid_id, account.orcid_id].filter(
+          (id): id is string => !!id,
+        ),
+      })
+    : authors;
 
-    const sameOrcid =
-      !!author.orcid_id &&
-      (author.orcid_id === owner.orcid_id ||
-        author.orcid_id === account.orcid_id);
-    const name = normalizeName(
-      `${author.first_name ?? ""} ${author.last_name}`,
-    );
-    const sameName = !!ownerName && name === ownerName;
-
-    return sameOrcid || sameName ? { user_id: owner.user_id } : author;
-  });
-
-  // Only one entry may point at the owner.
-  let ownerUsed = false;
-  const deduped = list.filter((author) => {
-    if (!("user_id" in author)) return true;
-    if (ownerUsed) return false;
-
-    ownerUsed = true;
-
-    return true;
-  });
-
-  await client.replaceAuthors(articleId, deduped);
+  await client.replaceAuthors(articleId, list);
 }
 
 /**
@@ -176,7 +160,10 @@ async function buildFundingList(
   const list: ({ id: number } | { title: string })[] = [];
 
   for (const funding of fundingReferences) {
-    const text = figshareFundingText(funding);
+    const text = limitFigshareText(
+      figshareFundingText(funding),
+      FIGSHARE_FUNDING_CHARS_MAX,
+    );
 
     if (!text) continue;
 
@@ -345,6 +332,7 @@ function safeFileName(name: string) {
 
 export async function beginFigsharePublication(options: {
   posterId: number;
+  acceptTruncation?: boolean;
   userId: string;
   categoryIds: number[];
   licenseId: number;
@@ -434,7 +422,6 @@ export async function beginFigsharePublication(options: {
 
   try {
     account = await client.account();
-    licenses = await client.licenses();
   } catch (error) {
     if (error instanceof FigshareApiError && error.isTokenRejection) {
       await prisma.figshareToken.deleteMany({ where: { userId } });
@@ -445,6 +432,13 @@ export async function beginFigsharePublication(options: {
     }
 
     return fail(errorText(error));
+  }
+
+  // The token works by now, so a refusal here is not a reason to delete it.
+  try {
+    licenses = await client.licenses();
+  } catch (error) {
+    return fail(figshareInstitutionError(error, account) ?? errorText(error));
   }
 
   const license = licenses.find((entry) => entry.value === licenseId);
@@ -494,17 +488,6 @@ export async function beginFigsharePublication(options: {
     }
   }
 
-  // Thumbnails come from the extraction service, before anything on Figshare.
-  const thumbnail = await getOrCreateThumbnail(
-    poster.id,
-    poster.extractionJob?.filePath,
-    poster.imageUrl,
-  );
-
-  if (!thumbnail.success) return fail(thumbnail.error);
-
-  poster.imageUrl = thumbnail.imageUrl;
-
   if (!poster.extractionJob?.filePath) {
     return fail("Poster file not found for upload");
   }
@@ -526,7 +509,13 @@ export async function beginFigsharePublication(options: {
 
   if (draft.missing.length > 0) {
     return fail(
-      `Figshare needs a few more details: ${draft.missing.join(", ").toLowerCase()}. Edit the poster's metadata and try again.`,
+      `Figshare needs a few more details: ${draft.missing.join(", ").toLowerCase()}. Edit the metadata and try again.`,
+    );
+  }
+
+  if (draft.overLimit.length > 0 && !options.acceptTruncation) {
+    return fail(
+      `This poster is over Figshare's limits: ${draft.overLimit.join("; ")}. Review and accept the Figshare export changes on the Publish page, or edit the metadata.`,
     );
   }
 
@@ -535,6 +524,17 @@ export async function beginFigsharePublication(options: {
       `[Figshare] ${draft.dropped.length} related identifier(s) have no Figshare equivalent and stay in poster.json [poster ${poster.id}]`,
     );
   }
+
+  // Thumbnails come from the extraction service, before anything on Figshare.
+  const thumbnail = await getOrCreateThumbnail(
+    poster.id,
+    poster.extractionJob?.filePath,
+    poster.imageUrl,
+  );
+
+  if (!thumbnail.success) return fail(thumbnail.error);
+
+  poster.imageUrl = thumbnail.imageUrl;
 
   // Which item: the one already linked to this poster, the family's item for a
   // new version, or a new one.
@@ -594,7 +594,7 @@ export async function beginFigsharePublication(options: {
       await linkDeposition(poster.id, userId, articleId, "draft-new");
     }
   } catch (error) {
-    return fail(errorText(error));
+    return fail(figshareInstitutionError(error, account) ?? errorText(error));
   }
 
   console.log(`[Figshare] Working on item ${articleId} [poster ${poster.id}]`);
@@ -660,7 +660,10 @@ export async function beginFigsharePublication(options: {
       ? (meta.fundingReferences as DbFundingReference[])
       : [];
     const fundingList = fundingReferences.length
-      ? await buildFundingList(client, fundingReferences)
+      ? await buildFundingList(
+          client,
+          fundingReferences.slice(0, FIGSHARE_FUNDING_MAX),
+        )
       : [];
     const payload = {
       ...draft.payload,

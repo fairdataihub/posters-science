@@ -1,5 +1,15 @@
 import type { PosterMetadata } from "#shared/generated/client";
 import { isValidOrcidChecksum } from "#shared/utils/orcid";
+import { isValidRorIdFormat } from "#shared/utils/ror";
+import {
+  FIGSHARE_AUTHORS_MAX,
+  FIGSHARE_AFFILIATIONS_MAX,
+  FIGSHARE_KEYWORDS_MAX,
+  FIGSHARE_FUNDING_MAX,
+  FIGSHARE_KEYWORD_CHARS_MAX,
+  FIGSHARE_FUNDING_CHARS_MAX,
+  limitFigshareText,
+} from "#shared/utils/figshareLimits";
 import spdxLicenses from "../../app/assets/data/licenses.json";
 import type {
   FigshareArticlePayload,
@@ -11,7 +21,7 @@ import type {
 /**
  * Builds the Figshare item for a poster, following the draft crosswalk in
  * fairdataihub/poster-json-schema PR #17 (crosswalk/figshare.md). What
- * Figshare has no field for (affiliations, language, funder ids, conference
+ * we don't send (language, funder ids, conference
  * details apart from the description block) stays in the deposited
  * poster.json, which is the complete copy of the metadata.
  */
@@ -31,6 +41,13 @@ type DbCreator = {
     nameIdentifierScheme?: string;
     schemeURI?: string;
   }[];
+  affiliation?: (string | DbAffiliation)[];
+};
+
+type DbAffiliation = {
+  name?: string;
+  affiliationIdentifier?: string;
+  affiliationIdentifierScheme?: string;
 };
 
 type DbRelatedIdentifier = {
@@ -163,11 +180,34 @@ function bareOrcid(creator: DbCreator) {
   return undefined;
 }
 
+function figshareAffiliations(creator: DbCreator) {
+  const list = Array.isArray(creator.affiliation) ? creator.affiliation : [];
+
+  return list.flatMap((entry) => {
+    const source = typeof entry === "string" ? { name: entry } : entry;
+    const name = clean(source?.name).slice(0, 255);
+
+    if (!name) return [];
+
+    const id = clean(source.affiliationIdentifier);
+    const isRor =
+      /ror\.org\//i.test(id) ||
+      clean(source.affiliationIdentifierScheme).toLowerCase() === "ror";
+    const ror =
+      isRor && isValidRorIdFormat(id)
+        ? id.replace(/^.*ror\.org\//i, "").toLowerCase()
+        : undefined;
+
+    return [{ name, ...(ror && { ror_id: ror }) }];
+  });
+}
+
 export function buildFigshareAuthors(creators: DbCreator[]) {
   const authors: FigshareAuthorInput[] = [];
 
   for (const creator of creators) {
     const orcid = bareOrcid(creator);
+    const affiliations = figshareAffiliations(creator);
     const isOrganization =
       clean(creator.nameType).toLowerCase() === "organizational";
     let first = clean(creator.givenName);
@@ -190,6 +230,7 @@ export function buildFigshareAuthors(creators: DbCreator[]) {
           type: 1,
           last_name: (name || last).slice(0, 255),
           ...(orcid && { orcid_id: orcid }),
+          ...(affiliations.length > 0 && { affiliations }),
         });
         continue;
       } else {
@@ -208,10 +249,58 @@ export function buildFigshareAuthors(creators: DbCreator[]) {
       ...(lastName && firstName && { first_name: firstName }),
       last_name: lastName || firstName,
       ...(orcid && { orcid_id: orcid }),
+      ...(affiliations.length > 0 && { affiliations }),
     });
   }
 
   return authors;
+}
+
+export function normalizeName(value: string | undefined) {
+  return (value ?? "")
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+}
+
+/**
+ * Links the account owner's Figshare user to one author: the one with their
+ * ORCID iD, otherwise the first with their name and no different iD.
+ */
+export function linkFigshareOwner(
+  authors: FigshareAuthorInput[],
+  owner: { userId: number; name: string; orcids: string[] },
+): FigshareAuthorInput[] {
+  let index = authors.findIndex(
+    (author) =>
+      "last_name" in author &&
+      !!author.orcid_id &&
+      owner.orcids.includes(author.orcid_id),
+  );
+
+  if (index === -1 && owner.name) {
+    index = authors.findIndex(
+      (author) =>
+        "last_name" in author &&
+        !author.orcid_id &&
+        normalizeName(`${author.first_name ?? ""} ${author.last_name}`) ===
+          owner.name,
+    );
+  }
+
+  return authors.map((author, i) => {
+    if (i !== index) return author;
+
+    const affiliations =
+      "affiliations" in author ? author.affiliations : undefined;
+
+    return {
+      user_id: owner.userId,
+      ...(affiliations && { affiliations }),
+    };
+  });
 }
 
 export function buildFigshareKeywords(subjects: string[]) {
@@ -219,7 +308,10 @@ export function buildFigshareKeywords(subjects: string[]) {
   const keywords: string[] = [];
 
   for (const subject of subjects) {
-    const keyword = clean(subject);
+    const keyword = limitFigshareText(
+      clean(subject),
+      FIGSHARE_KEYWORD_CHARS_MAX,
+    );
     const key = keyword.toLowerCase();
 
     if (!keyword || seen.has(key)) continue;
@@ -295,6 +387,7 @@ export function buildFigshareDescription(
   posterDescription: string,
   submissionAbstract: string | undefined,
   meta: PosterMetadata,
+  onShortened?: () => void,
 ) {
   let description = clean(posterDescription);
   let abstract = clean(submissionAbstract);
@@ -329,6 +422,7 @@ export function buildFigshareDescription(
     ].join("");
 
   let html = render();
+  if (html.length > FIGSHARE_DESCRIPTION_MAX) onShortened?.();
 
   // Escaping and tags add length, so shorten in steps until it fits.
   for (
@@ -454,6 +548,8 @@ export type FigshareArticleDraft = {
   payload: FigshareArticlePayload;
   /** What Figshare needs before it publishes, in words for the form. */
   missing: string[];
+  /** Lists longer than Figshare accepts, in words for the form. */
+  overLimit: string[];
   /** Related identifiers Figshare has no place for; kept in poster.json. */
   dropped: string[];
 };
@@ -463,7 +559,7 @@ export function buildFigshareArticle(
   meta: PosterMetadata,
   choices: FigshareArticleChoices,
 ): FigshareArticleDraft {
-  const title = clean(poster.title).slice(0, FIGSHARE_TITLE_MAX);
+  const title = limitFigshareText(clean(poster.title), FIGSHARE_TITLE_MAX);
   const creators = Array.isArray(meta.creators)
     ? (meta.creators as DbCreator[])
     : [];
@@ -472,10 +568,14 @@ export function buildFigshareArticle(
   const posterContent = (meta.posterContent ?? null) as {
     submissionAbstract?: string;
   } | null;
+  let descriptionShortened = false;
   const description = buildFigshareDescription(
     poster.description,
     posterContent?.submissionAbstract,
     meta,
+    () => {
+      descriptionShortened = true;
+    },
   );
   const { materials, dropped } = buildFigshareRelatedMaterials(
     Array.isArray(meta.relatedIdentifiers)
@@ -484,13 +584,10 @@ export function buildFigshareArticle(
     Array.isArray(meta.identifiers) ? (meta.identifiers as DbIdentifier[]) : [],
     choices.articleId,
   );
-  const fundingTexts = (
-    Array.isArray(meta.fundingReferences)
-      ? (meta.fundingReferences as DbFundingReference[])
-      : []
-  )
-    .map(figshareFundingText)
-    .filter(Boolean);
+  const funding = Array.isArray(meta.fundingReferences)
+    ? (meta.fundingReferences as DbFundingReference[])
+    : [];
+  const fundingTexts = funding.map(figshareFundingText).filter(Boolean);
   const categories = [...new Set(choices.categoryIds)].filter((id) =>
     Number.isInteger(id),
   );
@@ -506,25 +603,87 @@ export function buildFigshareArticle(
   if (categories.length === 0) missing.push("At least one category");
   if (!choices.licenseId) missing.push("A license");
 
+  // Measure the normalized export, then cap a separate copy. Saved metadata
+  // and the complete poster.json never pass through these limits.
+  const overLimit: string[] = [];
+  if (clean(poster.title).length > FIGSHARE_TITLE_MAX) {
+    overLimit.push(
+      `Title shortened to ${FIGSHARE_TITLE_MAX.toLocaleString("en-US")} characters`,
+    );
+  }
+  if (descriptionShortened)
+    overLimit.push("Description shortened to 20,000 characters");
+  if (authors.length > FIGSHARE_AUTHORS_MAX)
+    overLimit.push(
+      `${authors.length} authors; the first ${FIGSHARE_AUTHORS_MAX} will be sent`,
+    );
+  const affiliationsOver = authors
+    .slice(0, FIGSHARE_AUTHORS_MAX)
+    .filter(
+      (author) =>
+        "affiliations" in author &&
+        (author.affiliations?.length ?? 0) > FIGSHARE_AFFILIATIONS_MAX,
+    );
+  if (affiliationsOver.length)
+    overLimit.push(
+      `${affiliationsOver.length} authors have more than ${FIGSHARE_AFFILIATIONS_MAX} affiliations; the first ${FIGSHARE_AFFILIATIONS_MAX} per author will be sent`,
+    );
+  if (keywords.length > FIGSHARE_KEYWORDS_MAX)
+    overLimit.push(
+      `${keywords.length} keywords; the first ${FIGSHARE_KEYWORDS_MAX} will be sent`,
+    );
+  const longKeywords = (meta.subjects ?? []).filter(
+    (subject) => clean(subject).length > FIGSHARE_KEYWORD_CHARS_MAX,
+  ).length;
+  if (longKeywords)
+    overLimit.push(
+      `${longKeywords} keywords shortened to 2,000 characters each`,
+    );
+  const longFunding = fundingTexts
+    .slice(0, FIGSHARE_FUNDING_MAX)
+    .filter((text) => text.length > FIGSHARE_FUNDING_CHARS_MAX).length;
+  if (longFunding)
+    overLimit.push(
+      `${longFunding} funding entries shortened to 2,000 characters each`,
+    );
+  if (fundingTexts.length > FIGSHARE_FUNDING_MAX)
+    overLimit.push(
+      `${fundingTexts.length} funding entries; the first ${FIGSHARE_FUNDING_MAX} will be sent`,
+    );
+
+  const exportAuthors = authors.slice(0, FIGSHARE_AUTHORS_MAX).map((author) =>
+    "affiliations" in author && author.affiliations
+      ? {
+          ...author,
+          affiliations: author.affiliations.slice(0, FIGSHARE_AFFILIATIONS_MAX),
+        }
+      : author,
+  );
+
   return {
     payload: {
       item_type_name: "poster",
       fields: {
         title,
         description,
-        authors,
-        keywords,
+        authors: exportAuthors,
+        keywords: keywords.slice(0, FIGSHARE_KEYWORDS_MAX),
         ...(categories.length > 0 && {
           categories: categories.map((id) => ({ id })),
         }),
         ...(choices.licenseId && { licence: { id: choices.licenseId } }),
         ...(materials.length > 0 && { related_materials: materials }),
         ...(fundingTexts.length > 0 && {
-          funding_list: fundingTexts.map((text) => ({ title: text })),
+          funding_list: fundingTexts
+            .slice(0, FIGSHARE_FUNDING_MAX)
+            .map((text) => ({
+              title: limitFigshareText(text, FIGSHARE_FUNDING_CHARS_MAX),
+            })),
         }),
       },
     },
     missing,
+    overLimit,
     dropped,
   };
 }

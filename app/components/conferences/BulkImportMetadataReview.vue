@@ -111,6 +111,7 @@ function validationForPosterId(
 ): PosterStrictValidationResult | null {
   const summary = summaryById.value[posterId];
   if (!summary) return null;
+
   return { valid: summary.issues.length === 0, issues: summary.issues };
 }
 
@@ -121,6 +122,7 @@ const validationByPosterId = computed(() => {
     const result = validationForPosterId(item.posterId);
     if (result) map[item.posterId] = result;
   }
+
   return map;
 });
 
@@ -166,6 +168,7 @@ function scheduleThumbnailPoll() {
       // Give up; the poster shows "Preview unavailable" with Generate.
       thumbnailPending.value = new Set();
       thumbnailPollStartedAt = 0;
+
       return;
     }
     await loadSummaries();
@@ -181,6 +184,7 @@ function markThumbnailPending(posterId: number) {
 
 function extractionDone(summary: BulkPosterPreviewSummary | undefined) {
   const job = summary?.extractionJob;
+
   return job?.completed === true || job?.status === "completed";
 }
 
@@ -190,7 +194,11 @@ function queueMissingThumbnails() {
     const posterId = item.posterId;
     if (posterId == null || thumbnailQueueAttempted.has(posterId)) continue;
     const summary = summaryById.value[posterId];
-    if (!summary?.found || summary.imageUrl.trim() || !extractionDone(summary)) {
+    if (
+      !summary?.found ||
+      summary.imageUrl.trim() ||
+      !extractionDone(summary)
+    ) {
       continue;
     }
 
@@ -228,10 +236,7 @@ async function ensurePosterInCache(posterId: number) {
   if (existing) return existing;
 
   const promise = (async () => {
-    fetchingPosterIds.value = new Set([
-      ...fetchingPosterIds.value,
-      posterId,
-    ]);
+    fetchingPosterIds.value = new Set([...fetchingPosterIds.value, posterId]);
 
     try {
       const data = await $fetch<ReviewPoster>(`/api/poster/${posterId}`);
@@ -252,6 +257,7 @@ async function ensurePosterInCache(posterId: number) {
   })();
 
   posterInFlight.set(posterId, promise);
+
   return promise;
 }
 
@@ -266,23 +272,27 @@ async function loadSelectedAndNext(posterId: number) {
 const poster = computed(() => {
   const id = selectedPosterId.value;
   if (id == null) return null;
+
   return posterCache.value[id] ?? null;
 });
 
 const selectedSummary = computed(() => {
   const id = selectedPosterId.value;
+
   return id == null ? null : (summaryById.value[id] ?? null);
 });
 
 const posterError = computed(() => {
   const id = selectedPosterId.value;
   if (id == null) return null;
+
   return posterErrors.value[id] ?? null;
 });
 
 const posterLoading = computed(() => {
   const id = selectedPosterId.value;
   if (id == null) return false;
+
   return fetchingPosterIds.value.has(id) && posterCache.value[id] == null;
 });
 
@@ -308,6 +318,7 @@ watch(
     const items = reviewableItems.value;
     if (items.length === 0) {
       selectedPosterId.value = null;
+
       return;
     }
     if (
@@ -337,6 +348,7 @@ const displayTitle = computed(() => {
     const first = titles[0] as { title?: string };
     if (first?.title?.trim()) return first.title.trim();
   }
+
   return poster.value?.title?.trim() || "Untitled poster";
 });
 
@@ -350,6 +362,7 @@ const editMetadataPath = computed(() => {
   if (!props.bulkImportJobId) {
     return `/share/${selectedPosterId.value}`;
   }
+
   return sharePosterEditPath(selectedPosterId.value, {
     bulkImportJobId: props.bulkImportJobId,
     bulkWizardStep: "preview",
@@ -376,8 +389,12 @@ const posterPreviewMissing = computed(() => {
   if (summary.extractionJob?.status === "pending-thumbnail") return false;
   if (thumbnailPending.value.has(summary.posterId)) return false;
   const job = summary.extractionJob;
+
   return Boolean(
-    !job || job.completed || job.status === "completed" || job.status === "failed",
+    !job ||
+    job.completed ||
+    job.status === "completed" ||
+    job.status === "failed",
   );
 });
 
@@ -407,6 +424,7 @@ async function regeneratePreview() {
         title: "Preview updated",
         color: "success",
       });
+
       return;
     }
 
@@ -432,10 +450,12 @@ async function regeneratePreview() {
 const creators = computed(() => {
   const raw = meta.value?.creators;
   if (!Array.isArray(raw)) return [] as string[];
+
   return raw
     .map((entry) => {
       if (!entry || typeof entry !== "object") return "";
       const name = (entry as { name?: string }).name?.trim();
+
       return name ?? "";
     })
     .filter(Boolean);
@@ -445,6 +465,7 @@ const invalidMetadataItems = computed(() =>
   reviewableItems.value.filter((item) => {
     if (item.posterId == null) return false;
     const result = validationByPosterId.value[item.posterId];
+
     return result != null && !result.valid;
   }),
 );
@@ -452,12 +473,14 @@ const invalidMetadataItems = computed(() =>
 const allReviewableMetadataValid = computed(() => {
   if (reviewableItems.value.length === 0) return false;
   if (metadataValidationPending.value || summaryError.value) return false;
+
   return invalidMetadataItems.value.length === 0;
 });
 
 const selectedPosterValidation = computed(() => {
   const id = selectedPosterId.value;
   if (id == null) return null;
+
   return validationByPosterId.value[id] ?? null;
 });
 
@@ -482,8 +505,12 @@ function previewValidationLines(): string[] {
         : undefined;
     const detail =
       (validation?.issues[0] &&
-        strictIssueMessage(validation.issues[0].path, validation.issues[0].message)) ??
-      "Required metadata is incomplete.";
+        strictIssueMessage(
+          validation.issues[0].path,
+          validation.issues[0].message,
+        )) ??
+      "Required fields are missing.";
+
     return `${label}: ${detail}`;
   });
 }
@@ -507,11 +534,12 @@ function previewValidationGroups(): PreviewValidationGroup[] {
           .filter(Boolean),
       ),
     ];
+
     return [
       {
         posterId: item.posterId,
         fileName: item.fileName?.trim() || `Poster ${item.posterId}`,
-        issues: messages.length ? messages : ["Required metadata is incomplete."],
+        issues: messages.length ? messages : ["Required fields are missing."],
         editPath: props.bulkImportJobId
           ? sharePosterEditPath(item.posterId, {
               bulkImportJobId: props.bulkImportJobId,
@@ -544,7 +572,7 @@ onUnmounted(() => {
       variant="soft"
       icon="i-lucide-loader-circle"
       title="Extraction still running"
-      :description="`${pendingItems.length} poster(s) still processing.`"
+      :description="`${pendingItems.length} ${pendingItems.length === 1 ? 'poster' : 'posters'} still processing.`"
     />
 
     <UAlert
@@ -556,9 +584,11 @@ onUnmounted(() => {
     >
       <template #description>
         <p class="mb-2">
-          {{ failedItems.length }} poster(s) failed. Retry extraction or edit
-          metadata after a successful run.
+          {{ failedItems.length }}
+          {{ failedItems.length === 1 ? "poster" : "posters" }} failed. Retry to
+          extract them.
         </p>
+
         <ul class="space-y-2">
           <li
             v-for="item in failedItems"
@@ -566,6 +596,7 @@ onUnmounted(() => {
             class="flex flex-wrap items-center justify-between gap-2"
           >
             <span class="line-clamp-1 text-sm">{{ item.fileName }}</span>
+
             <UButton
               v-if="item.extractionJobId"
               size="xs"
@@ -586,7 +617,7 @@ onUnmounted(() => {
       color="error"
       variant="soft"
       icon="i-lucide-circle-alert"
-      title="Could not check required metadata"
+      title="Could not check required fields"
       description="The posters' required fields could not be checked."
       :actions="[{ label: 'Retry', onClick: () => loadSummaries() }]"
     />
@@ -596,8 +627,7 @@ onUnmounted(() => {
       color="neutral"
       variant="soft"
       icon="i-lucide-loader-circle"
-      title="Checking required metadata"
-      description="Checking every poster's mandatory fields against the single-poster editor."
+      title="Checking each poster's required fields…"
     />
 
     <UAlert
@@ -605,15 +635,16 @@ onUnmounted(() => {
       color="error"
       variant="soft"
       icon="i-lucide-circle-alert"
-      title="Required metadata is incomplete"
+      title="Some posters need fixes"
     >
       <template #description>
         <p class="text-sm">
           {{ invalidMetadataItems.length }} of
-          {{ reviewableItems.length }} poster(s) still need fixes before you can
-          continue. Use Edit poster on each poster. The same required fields
-          as a single poster upload apply here.
+          {{ reviewableItems.length }}
+          {{ reviewableItems.length === 1 ? "poster needs" : "posters need" }}
+          fixes. Use Edit poster to fix each one.
         </p>
+
         <ul class="mt-3 max-h-40 space-y-1 overflow-y-auto text-sm">
           <li
             v-for="item in invalidMetadataItems"
@@ -621,8 +652,11 @@ onUnmounted(() => {
             class="flex flex-wrap items-baseline gap-x-2"
           >
             <span class="font-medium">{{ item.fileName }}</span>
+
             <span
-              v-if="item.posterId != null && validationByPosterId[item.posterId]"
+              v-if="
+                item.posterId != null && validationByPosterId[item.posterId]
+              "
               class="text-muted text-xs"
             >
               {{
@@ -631,7 +665,7 @@ onUnmounted(() => {
                     validationByPosterId[item.posterId]!.issues[0]!.path,
                     validationByPosterId[item.posterId]!.issues[0]!.message,
                   )) ??
-                  "Missing required fields"
+                "Missing required fields"
               }}
             </span>
           </li>
@@ -667,6 +701,7 @@ onUnmounted(() => {
           <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{
             item.fileName
           }}</span>
+
           <UIcon
             v-if="
               item.posterId != null &&
@@ -675,8 +710,9 @@ onUnmounted(() => {
             "
             name="i-lucide-circle-alert"
             class="text-error mt-0.5 size-4 shrink-0"
-            aria-label="Required metadata incomplete"
+            aria-label="Required fields missing"
           />
+
           <UIcon
             v-else-if="
               item.posterId != null &&
@@ -684,12 +720,14 @@ onUnmounted(() => {
             "
             name="i-lucide-circle-check"
             class="text-success mt-0.5 size-4 shrink-0"
-            aria-label="Required metadata complete"
+            aria-label="Required fields complete"
           />
         </button>
       </nav>
 
-      <div class="border-default relative min-h-[12rem] space-y-4 rounded-lg border p-4">
+      <div
+        class="border-default relative min-h-[12rem] space-y-4 rounded-lg border p-4"
+      >
         <div
           v-if="posterLoading"
           class="flex items-center justify-center gap-2 py-8"
@@ -698,6 +736,7 @@ onUnmounted(() => {
             name="i-lucide-loader-circle"
             class="text-primary size-6 animate-spin"
           />
+
           <span class="text-muted text-sm">Loading…</span>
         </div>
 
@@ -717,6 +756,7 @@ onUnmounted(() => {
               >
                 {{ displayTitle }}
               </h4>
+
               <UButton
                 v-if="editMetadataPath"
                 class="shrink-0"
@@ -730,10 +770,7 @@ onUnmounted(() => {
             </div>
 
             <UAlert
-              v-if="
-                selectedPosterValidation &&
-                !selectedPosterValidation.valid
-              "
+              v-if="selectedPosterValidation && !selectedPosterValidation.valid"
               color="error"
               variant="subtle"
               icon="i-lucide-circle-alert"
@@ -742,14 +779,14 @@ onUnmounted(() => {
               <template #description>
                 <ul class="mt-1 list-inside list-disc text-sm">
                   <li
-                    v-for="(issue, index) in selectedPosterValidation.issues.slice(
-                      0,
-                      6,
-                    )"
+                    v-for="(
+                      issue, index
+                    ) in selectedPosterValidation.issues.slice(0, 6)"
                     :key="`${issue.path}-${index}`"
                   >
                     {{ strictIssueMessage(issue.path, issue.message) }}
                   </li>
+
                   <li
                     v-if="selectedPosterValidation.issues.length > 6"
                     class="text-muted list-none text-xs"
@@ -771,6 +808,7 @@ onUnmounted(() => {
                 decoding="async"
                 class="max-h-full max-w-full object-contain"
               />
+
               <div
                 v-else-if="posterPreviewMissing"
                 class="flex flex-col items-center gap-2 p-4 text-center"
@@ -779,7 +817,9 @@ onUnmounted(() => {
                   name="i-lucide-image-off"
                   class="size-8 text-gray-400 dark:text-gray-500"
                 />
+
                 <span class="text-muted text-xs">Preview unavailable</span>
+
                 <UButton
                   size="xs"
                   color="neutral"
@@ -790,42 +830,45 @@ onUnmounted(() => {
                   @click="regeneratePreview"
                 />
               </div>
+
               <div
                 v-else
                 class="flex flex-col items-center gap-2 p-4 text-center"
               >
                 <UIcon
                   name="i-lucide-loader-circle"
-                  class="size-8 animate-spin text-primary"
+                  class="text-primary size-8 animate-spin"
                 />
+
                 <span class="text-muted text-xs">Generating preview…</span>
               </div>
             </div>
 
             <div v-if="creators.length > 0">
-              <p class="text-muted text-xs font-medium uppercase tracking-wide">
-                Creators
+              <p class="text-muted text-xs font-medium tracking-wide uppercase">
+                Authors
               </p>
+
               <p class="mt-1 text-sm">{{ creators.join(", ") }}</p>
             </div>
+
             <p v-else class="text-muted text-sm">
-              No contributors were extracted. Add them on the Creators tab of
-              the batch metadata step.
+              No authors found. Add them with Edit poster.
             </p>
 
             <div>
-              <p class="text-muted text-xs font-medium uppercase tracking-wide">
+              <p class="text-muted text-xs font-medium tracking-wide uppercase">
                 Description
               </p>
+
               <p
                 v-if="displayDescription"
                 class="mt-1 line-clamp-6 text-sm whitespace-pre-wrap"
               >
                 {{ displayDescription }}
               </p>
-              <p v-else class="text-muted mt-1 text-sm">
-                No description yet.
-              </p>
+
+              <p v-else class="text-muted mt-1 text-sm">No description yet.</p>
             </div>
           </div>
         </template>

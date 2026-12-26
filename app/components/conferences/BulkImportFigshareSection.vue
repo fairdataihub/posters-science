@@ -8,6 +8,7 @@ import type {
 } from "#shared/types/figsharePublishForm";
 import FigshareAccountConnect from "~/components/share/FigshareAccountConnect.vue";
 import FigshareItemChoices from "~/components/share/FigshareItemChoices.vue";
+import FigshareExportNotice from "~/components/share/FigshareExportNotice.vue";
 import CompletionEmailNotice from "~/components/share/CompletionEmailNotice.vue";
 import { parseApiError } from "~/utils/apiError";
 import { publishPosterViaFigshareStream } from "~/utils/figsharePublishStream";
@@ -62,7 +63,7 @@ watch(
 const batchLicense = computed(() => status.value?.batchLicense ?? null);
 
 // The batch keeps one license. When the account offers nothing matching it,
-// publishing waits until the batch license is changed in the License step.
+// publishing waits until the batch license is changed.
 const licenseUnavailable = computed(
   () =>
     !!status.value?.connected &&
@@ -72,8 +73,8 @@ const licenseUnavailable = computed(
 
 const licenseHelp = computed(() =>
   batchLicense.value
-    ? `Applies to every poster in this upload. Matched to the batch license (${batchLicense.value}). Changing it here also changes each poster's license.`
-    : "Applies to every poster in this upload.",
+    ? `Applies to every poster in this batch. Matched to the batch license (${batchLicense.value}). Changing it here also changes each poster's license.`
+    : "Applies to every poster in this batch.",
 );
 
 const postersById = computed(
@@ -94,6 +95,33 @@ const postersMissingDetails = computed(() =>
       missing: postersById.value.get(row.posterId)?.missing ?? [],
     }))
     .filter((entry) => entry.missing.length > 0),
+);
+
+const postersOverLimit = computed(() =>
+  unpublishedRows.value.flatMap((row) => {
+    const overLimit = postersById.value.get(row.posterId)?.overLimit ?? [];
+
+    return overLimit.length > 0
+      ? [
+          {
+            id: row.posterId,
+            name: row.title,
+            overLimit,
+            editTo: sharePosterEditPath(row.posterId, {
+              bulkImportJobId: props.jobId,
+              bulkWizardStep: "publish",
+            }),
+          },
+        ]
+      : [];
+  }),
+);
+const truncationAccepted = ref(false);
+watch(
+  () => JSON.stringify(postersOverLimit.value),
+  () => {
+    truncationAccepted.value = false;
+  },
 );
 
 const anyUnderReview = computed(() =>
@@ -146,6 +174,8 @@ const readyToPublish = computed(
 );
 
 async function publishAll() {
+  if (postersOverLimit.value.length > 0 && !truncationAccepted.value) return;
+
   const licenseId = selectedLicenseId.value;
 
   if (!readyToPublish.value || publishing.value || !licenseId) return;
@@ -174,6 +204,7 @@ async function publishAll() {
       licenseId,
       categoryIds: selectedCategoryIds.value,
       draftReason,
+      acceptTruncation: truncationAccepted.value,
       bulkRun: {
         jobId: props.jobId,
         remaining: runRows.length - index - 1,
@@ -249,7 +280,7 @@ async function publishAll() {
     <div class="mb-4 flex items-center gap-2">
       <UIcon name="i-simple-icons-figshare" class="size-6" />
 
-      <h3 class="text-lg font-semibold">Archive to Figshare</h3>
+      <h3 class="text-lg font-semibold">Publish to Figshare</h3>
     </div>
 
     <p v-if="showPublishControls" class="mb-5 text-sm">
@@ -259,12 +290,16 @@ async function publishAll() {
         class="text-primary underline"
         >Figshare</ULink
       >
-      is a repository where researchers share posters, figures, datasets and
-      other outputs. Each poster in this batch is published on your own Figshare
-      account as its own item of type Poster, with a DOI. The whole batch uses
-      one license and one set of categories. Posters are processed one at a
-      time.
+      is a repository where researchers share posters, figures and datasets.
+      Each poster is published on your own Figshare account with its own DOI.
     </p>
+
+    <FigshareExportNotice
+      v-if="status && !statusPending"
+      v-model:accepted="truncationAccepted"
+      :posters="postersOverLimit"
+      class="mb-5"
+    />
 
     <UiSpinner v-if="statusPending && !status" class="py-8" />
 
@@ -292,6 +327,13 @@ async function publishAll() {
     <MaintenanceNotice v-else-if="status?.paused" maintenance-key="figshare" />
 
     <template v-else-if="status">
+      <h4
+        v-if="showPublishControls || !status.connected"
+        class="mb-4 text-base font-semibold"
+      >
+        {{ status.connected ? "Figshare account" : "Log in" }}
+      </h4>
+
       <FigshareAccountConnect
         v-if="showPublishControls || !status.connected"
         :status="status"
@@ -329,7 +371,7 @@ async function publishAll() {
           icon="i-lucide-flask-conical"
           class="mb-4"
           title="Test site: nothing is published to Figshare"
-          description="Here the button creates each poster's Figshare item as a private draft with its metadata and files, then stops. Only you can see the drafts, and you can delete them on Figshare. Real publishing happens only on posters.science."
+          description="This creates a private draft of each poster, with its metadata and files. Only you can see the drafts, and you can delete them on Figshare."
         />
 
         <UAlert
@@ -349,7 +391,7 @@ async function publishAll() {
           icon="i-lucide-hourglass"
           class="mb-4"
           title="Waiting for your institution's review"
-          description="Some posters were submitted to your institution's Figshare and are waiting for its review. Publish again to check whether they are public yet; nothing is sent to Figshare twice."
+          description="Your institution is reviewing some posters. Publish again to check whether they're public yet. Nothing is sent twice."
         />
 
         <UAlert
@@ -363,7 +405,7 @@ async function publishAll() {
               ? `Your Figshare account doesn't offer this batch's license (${batchLicense})`
               : 'This batch has no license yet'
           "
-          description="Every poster in a batch keeps the same license. Choose a license Figshare offers, such as CC BY 4.0, in the License step, then come back here. You can also publish this batch to Zenodo instead."
+          description="Choose one Figshare offers, such as CC BY 4.0, on the License step, or publish this batch to Zenodo instead."
         />
 
         <UAlert
@@ -391,7 +433,7 @@ async function publishAll() {
                   "
                   class="text-primary ml-2 underline"
                 >
-                  Edit metadata
+                  Edit poster
                 </ULink>
 
                 <ul class="list-inside list-disc">
@@ -402,31 +444,43 @@ async function publishAll() {
           </template>
         </UAlert>
 
-        <FigshareItemChoices
-          v-model:category-ids="selectedCategoryIds"
-          v-model:license-id="selectedLicenseId"
-          :licenses="status.licenses ?? []"
-          :categories="status.categories ?? []"
-          category-help="Applies to every poster in this upload. Pick the closest fields. Figshare requires at least one."
-          :license-help="licenseHelp"
-          :disabled="publishing || licenseUnavailable"
-        />
+        <section class="border-default mt-6 space-y-4 border-t pt-6">
+          <h4 class="text-base font-semibold">Categories and license</h4>
 
-        <p class="text-muted mt-5 max-w-xl text-xs">
-          Figshare has no fields for affiliations, language, funder identifiers
-          or most conference details. The conference goes into each description,
-          and everything else stays in poster.json, which is uploaded with each
-          poster. Once published, a Figshare item can't be deleted, only updated
-          with new versions.
-        </p>
+          <FigshareItemChoices
+            v-model:category-ids="selectedCategoryIds"
+            v-model:license-id="selectedLicenseId"
+            :licenses="status.licenses ?? []"
+            :categories="status.categories ?? []"
+            category-help="Applies to every poster in this batch. Pick the closest fields. Figshare requires at least one."
+            :license-help="licenseHelp"
+            :disabled="publishing || licenseUnavailable"
+          />
 
-        <div class="mt-6">
+          <p class="text-muted text-sm">
+            Some details, such as language and funder IDs, stay in the complete
+            metadata file. The full details go in poster.json, uploaded with
+            each poster.
+          </p>
+        </section>
+
+        <section class="border-default mt-6 space-y-3 border-t pt-6">
+          <h4 class="text-base font-semibold">Publish</h4>
+
+          <p v-if="!status.draftOnly" class="text-sm">
+            Once published, posters can't be deleted from Figshare, only updated
+            with new versions.
+          </p>
+
           <UButton
             color="primary"
             size="lg"
             icon="i-lucide-upload-cloud"
             :loading="publishing"
-            :disabled="!readyToPublish"
+            :disabled="
+              !readyToPublish ||
+              (postersOverLimit.length > 0 && !truncationAccepted)
+            "
             @click="publishAll"
           >
             {{
@@ -441,7 +495,7 @@ async function publishAll() {
             class="mt-2"
             what="publishing to Figshare"
           />
-        </div>
+        </section>
 
         <UAlert
           v-if="draftsCreated > 0 && !publishing"
@@ -454,7 +508,7 @@ async function publishAll() {
               ? 'Private draft created on Figshare'
               : `${draftsCreated} private drafts created on Figshare`
           "
-          description="Nothing was published, so the posters stay unpublished here. Open each draft from the table below. You can delete the drafts on Figshare."
+          description="Nothing was published. Open each draft from the table below."
         />
 
         <UAlert

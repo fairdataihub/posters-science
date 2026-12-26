@@ -31,6 +31,10 @@ const DASHBOARD_VIEWS: DashboardView[] = [
 ];
 
 const dashboardView = computed<DashboardView | null>(() => {
+  if (route.path === "/share" || route.path.startsWith("/share/")) {
+    return "in-progress";
+  }
+
   if (route.path !== "/dashboard") return null;
 
   const tab = route.query.tab;
@@ -97,6 +101,11 @@ const libraryItems = computed<NavigationMenuItem[]>(() => [
     to: "/collections",
   },
 ]);
+const exploreItems: NavigationMenuItem[] = [
+  { label: "Explore", type: "label" },
+  { label: "Find posters", icon: "i-lucide-search", to: "/discover" },
+  { label: "Metrics", icon: "i-lucide-chart-no-axes-combined", to: "/metrics" },
+];
 </script>
 
 <template>
@@ -114,5 +123,13 @@ const libraryItems = computed<NavigationMenuItem[]>(() => [
     orientation="vertical"
     tooltip
     aria-label="Library"
+  />
+
+  <UNavigationMenu
+    :collapsed="collapsed"
+    :items="exploreItems"
+    orientation="vertical"
+    tooltip
+    aria-label="Explore"
   />
 </template>

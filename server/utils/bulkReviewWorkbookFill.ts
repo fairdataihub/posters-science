@@ -23,6 +23,9 @@ import {
   BULK_REVIEW_WORKBOOK_SHEET_TABLE_CAPTIONS,
   contributorAffiliationNameFillKey,
   contributorAffiliationRorFillKey,
+  MORE_AFFILIATIONS_KEY,
+  moreAffiliationsCell,
+  namedAffiliations,
   type BulkReviewWorkbookColumn,
 } from "#shared/bulkReviewWorkbookManifest";
 import { bulkReviewWorkbookConferenceCellsFromBatch } from "#shared/bulkReviewWorkbookPrefill";
@@ -59,6 +62,7 @@ function cellString(value: unknown): string {
   if (typeof value === "number" || typeof value === "boolean") {
     return String(value);
   }
+
   return "";
 }
 
@@ -108,6 +112,7 @@ function emptyContributorAffiliationCells(): Record<string, string> {
     cells[contributorAffiliationNameFillKey(slot)] = "";
     cells[contributorAffiliationRorFillKey(slot)] = "";
   }
+
   return cells;
 }
 
@@ -123,6 +128,7 @@ function contributorAffiliationCellsFromList(
       const name = aff.trim();
       if (!name) return;
       cells[contributorAffiliationNameFillKey(slot)] = name;
+
       return;
     }
 
@@ -134,6 +140,7 @@ function contributorAffiliationCellsFromList(
       affObj?.affiliationIdentifier,
     );
   });
+
   return cells;
 }
 
@@ -143,6 +150,7 @@ function normalizePosterContent(raw: unknown) {
     return { sections: raw, unstructuredContent: "", submissionAbstract: "" };
   }
   const sections = asArray(record?.sections);
+
   return {
     sections,
     unstructuredContent: cellString(record?.unstructuredContent),
@@ -157,6 +165,7 @@ function presentedStartDateFromMetadata(meta: PosterMetadata) {
   }>;
   const presented = datesArr.find((d) => d.dateType === "Presented");
   if (!presented?.date) return "";
+
   return presented.date.split("/")[0] ?? "";
 }
 
@@ -208,6 +217,7 @@ function collectBulkReviewSheetPayloads(
     sheetName: BULK_REVIEW_WORKBOOK_SHEET_ABOUT,
     rows: posters.map((poster) => {
       const meta = poster.posterMetadata;
+
       return {
         poster_id: poster.id,
         file_name: poster.extractionJob?.fileName ?? "",
@@ -222,6 +232,7 @@ function collectBulkReviewSheetPayloads(
     sheetName: BULK_REVIEW_WORKBOOK_SHEET_CONFERENCE,
     rows: posters.map((poster) => {
       const meta = poster.posterMetadata;
+
       return {
         poster_id: poster.id,
         file_name: poster.extractionJob?.fileName ?? "",
@@ -264,6 +275,11 @@ function collectBulkReviewSheetPayloads(
         name_type: cellString(creator.nameType) || "Personal",
         name_identifier: cellString(firstId?.nameIdentifier),
         ...affiliationCells,
+        [MORE_AFFILIATIONS_KEY]: moreAffiliationsCell(
+          namedAffiliations(
+            affiliations.slice(BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT),
+          ),
+        ),
       });
     });
   }
@@ -429,6 +445,7 @@ export function buildBulkReviewSheetRows(
   batchConference?: BulkImportConferenceMetadata | null,
 ): BulkReviewSheetRows[] {
   const payloads = collectBulkReviewSheetPayloads(posters, batchConference);
+
   return BULK_REVIEW_WORKBOOK_SHEETS.map((sheetDef) => {
     const payload = payloads.find((p) => p.sheetName === sheetDef.name);
     const rows = (payload?.rows ?? []).map((raw) => {
@@ -437,8 +454,13 @@ export function buildBulkReviewSheetRows(
         const value = raw[column.fillKey];
         row[column.fillKey] = value == null ? "" : String(value);
       }
+      if (sheetDef.name === BULK_REVIEW_WORKBOOK_SHEET_CREATORS) {
+        row[MORE_AFFILIATIONS_KEY] = String(raw[MORE_AFFILIATIONS_KEY] ?? "");
+      }
+
       return row;
     });
+
     return { sheetName: sheetDef.name, rows };
   });
 }
@@ -482,5 +504,6 @@ export async function buildBulkReviewWorkbookBuffer(
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
+
   return Buffer.from(buffer);
 }

@@ -45,7 +45,7 @@ export function useAccountMenu() {
   ]);
 
   const logout = async () => {
-    clear();
+    await clear();
     await navigateTo("/");
   };
 

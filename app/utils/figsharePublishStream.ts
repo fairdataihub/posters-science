@@ -12,6 +12,7 @@ export type FigshareStreamEvent = {
 export type FigsharePublishRequest = {
   posterId: string | number;
   licenseId: number;
+  acceptTruncation?: boolean;
   categoryIds: number[];
   /**
    * Set when the form showed a private draft run, so the run stays a draft
@@ -55,6 +56,7 @@ export async function publishPosterViaFigshareStream(
       body: JSON.stringify({
         posterId: String(body.posterId),
         licenseId: body.licenseId,
+        acceptTruncation: body.acceptTruncation ?? false,
         categoryIds: body.categoryIds,
         draftReason: body.draftReason,
         bulkJobId: body.bulkRun?.jobId,

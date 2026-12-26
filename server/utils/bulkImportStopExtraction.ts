@@ -25,11 +25,12 @@ async function bulkImportPosterIds(
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
   const summary = (job.submissionSummary ?? {}) as BulkImportSubmissionSummary;
+
   return (summary.createdPosters ?? []).map((entry) => entry.posterId);
 }
 

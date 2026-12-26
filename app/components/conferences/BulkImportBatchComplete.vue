@@ -38,14 +38,16 @@ const publishedDescription = computed(() => {
 useSeoMeta({
   title: () =>
     data.value?.name
-      ? `${data.value.name}: bulk import complete`
-      : "Bulk import complete",
+      ? `${data.value.name}: published`
+      : "Your batch is published",
 });
 </script>
 
 <template>
   <!-- The page's whole panel, so the header can show the batch it loads. -->
-  <DashboardPage title="Bulk import complete">
+  <DashboardPage
+    :title="data && !error ? 'Your batch is published' : 'Batch summary'"
+  >
     <template v-if="data?.name || completedLabel" #description>
       <span v-if="data?.name" class="text-default font-medium">
         {{ data.name }}
@@ -74,7 +76,7 @@ useSeoMeta({
         variant="soft"
         icon="i-lucide-circle-alert"
         title="Could not load batch summary"
-        description="This bulk import may not exist or you may not have access."
+        description="This batch may not exist or you may not have access."
       />
 
       <template v-else-if="data">

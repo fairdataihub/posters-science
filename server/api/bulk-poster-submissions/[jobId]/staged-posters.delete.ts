@@ -12,6 +12,7 @@ import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPoster
 function posterFolderPathFromObjectPath(objectPath: string) {
   const lastSlash = objectPath.lastIndexOf("/");
   if (lastSlash < 0) return null;
+
   return objectPath.substring(0, lastSlash + 1);
 }
 
@@ -32,7 +33,7 @@ export default defineEventHandler(async (event) => {
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -80,9 +81,7 @@ export default defineEventHandler(async (event) => {
     );
 
     for (const object of storedObjects) {
-      if (
-        !isBulkImportPosterObjectPath(object.path, folderExtension, jobId)
-      ) {
+      if (!isBulkImportPosterObjectPath(object.path, folderExtension, jobId)) {
         continue;
       }
       const folder = posterFolderPathFromObjectPath(object.path);

@@ -4,15 +4,15 @@
  */
 const INSTRUCTIONS: Record<string, string> = {
   poster_id:
-    "Links this row to a poster in your bulk import. Must be a valid poster ID from this batch.",
+    "Links this row to a poster in your batch. Must be a valid poster ID from this batch.",
   file_name:
     "Original upload file name for reference when sorting or copying rows; import matching uses Poster ID.",
   title: "Poster title. Required to publish.",
-  description:
-    "Short description of the poster. Required to publish.",
+  description: "Short description of the poster. Required to publish.",
   keywords:
     "Keywords for the poster (e.g. Machine Learning, Type 2 Diabetes). In the downloaded spreadsheet, separate them with semicolons. At least one keyword is required to submit.",
-  identifier: "Alternate or additional identifier value. Required on each identifier row.",
+  identifier:
+    "Alternate or additional identifier value. Required on each identifier row.",
   identifier_type:
     "Type for the identifier (DOI, URL, etc.). Required on each identifier row.",
   given_name:
@@ -27,12 +27,11 @@ const INSTRUCTIONS: Record<string, string> = {
     "Name of the conference or event where the poster was presented. Required to publish.",
   conference_year:
     "Four-digit year the conference took place. Required to publish.",
-  conference_location:
-    "Where the event took place (e.g. Seattle, WA, USA).",
+  conference_location: "Where the event took place (e.g. Seattle, WA, USA).",
   conference_acronym: "Short acronym (e.g. ARVO).",
-  conference_uri:
-    "Conference website URL. Must be a valid URL if provided.",
-  conference_identifier: "Optional external identifier for the conference series or event.",
+  conference_uri: "Conference website URL. Must be a valid URL if provided.",
+  conference_identifier:
+    "Optional external identifier for the conference series or event.",
   conference_identifier_type:
     "Type for the conference identifier (when an identifier is provided).",
   conference_series: "Name of the recurring conference series, if applicable.",
@@ -40,12 +39,10 @@ const INSTRUCTIONS: Record<string, string> = {
     "Start of the conference date range (YYYY-MM-DD). Optional; the end must not be before the start.",
   conference_end_date:
     "End of the conference date range (YYYY-MM-DD). Optional; if set, must be on or after the start date.",
-  presented_date:
-    "When the poster was first presented (YYYY-MM-DD).",
+  presented_date: "When the poster was first presented (YYYY-MM-DD).",
   submission_abstract:
     "Poster abstract exactly as submitted to the conference.",
-  language:
-    "Primary language as an ISO 639-1 code (e.g. en).",
+  language: "Primary language as an ISO 639-1 code (e.g. en).",
   domain:
     "Domain or field of study (e.g. Machine Learning, Clinical Medicine).",
   related_identifier:
@@ -56,8 +53,7 @@ const INSTRUCTIONS: Record<string, string> = {
     "How the resource relates to your poster (A = your poster, B = the resource).",
   relation_description:
     "Explain the relationship. Recommended when relation type is Other.",
-  resource_type_general:
-    "General type of the related resource (optional).",
+  resource_type_general: "General type of the related resource (optional).",
   funder_name:
     "Funding organization name. Required when this funding row is used.",
   funder_identifier_type:
@@ -75,8 +71,7 @@ const INSTRUCTIONS: Record<string, string> = {
     "Text of the section, extracted from your poster. Required when the section has a title.",
   item_id:
     "Stable ID for the table or figure on the poster (used to match captions to items).",
-  caption:
-    "Caption text. Must not be empty when the caption row is used.",
+  caption: "Caption text. Must not be empty when the caption row is used.",
 };
 
 const AFFILIATION_NAME_INSTRUCTION =
@@ -93,6 +88,7 @@ export function bulkReviewWorkbookInstructionForFillKey(
   const nameMatch = /^contributor_affiliation_(\d+)_name$/.exec(fillKey);
   if (nameMatch) {
     const slot = Number(nameMatch[1]);
+
     return slot === 1
       ? `${AFFILIATION_NAME_INSTRUCTION} Add Affiliation 2, 3, … on the same row for more institutions.`
       : AFFILIATION_NAME_INSTRUCTION;

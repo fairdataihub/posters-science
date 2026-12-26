@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { CollectionSummary } from "#shared/types/collection";
-import { parseApiError } from "~/utils/apiError";
 import type { ProfilePoster } from "~/components/profile/PosterCard.vue";
 
 type PublicProfile = {
@@ -34,11 +33,7 @@ const committedSearch = computed(() =>
   typeof route.query.search === "string" ? route.query.search : undefined,
 );
 
-const {
-  data: profile,
-  error,
-  refresh,
-} = await useFetch<PublicProfile>(
+const { data: profile, error } = await useFetch<PublicProfile>(
   `/api/profile/${encodeURIComponent(handle)}`,
   { query: { search: committedSearch } },
 );
@@ -124,39 +119,6 @@ const seoDescription = computed(() => {
   );
 });
 
-// Owners can open their own private profile to preview it. The banner says so
-// and lets them publish it from here.
-const toast = useToast();
-const makingPublic = ref(false);
-
-async function makeProfilePublic() {
-  makingPublic.value = true;
-
-  try {
-    await $fetch("/api/user", {
-      method: "PATCH",
-      body: { profilePublic: true },
-    });
-    await refresh();
-    toast.add({
-      title: "Your profile is public",
-      description: "Anyone with the link can now see this page.",
-      color: "success",
-      icon: "i-heroicons-check-circle",
-    });
-  } catch (err: unknown) {
-    toast.add({
-      title: "Could not update your profile",
-      description:
-        parseApiError(err).statusMessage ?? "Something went wrong. Try again.",
-      color: "error",
-      icon: "i-heroicons-exclamation-circle",
-    });
-  } finally {
-    makingPublic.value = false;
-  }
-}
-
 // The preview card shown when the profile is shared, drawn by Kalai like the
 // other pages. Set for X as well, which would otherwise use the site default.
 const ogImage = computed(() => {
@@ -216,19 +178,36 @@ useSeoMeta({
           description="Only you can see this page. Make it public to share it with others."
           :actions="[
             {
-              label: 'Make profile public',
-              color: 'warning',
-              variant: 'solid',
-              icon: 'i-heroicons-globe-alt',
-              loading: makingPublic,
-              onClick: makeProfilePublic,
-            },
-            {
               label: 'Visibility settings',
               to: '/settings#visibility',
               color: 'neutral',
               variant: 'outline',
               icon: 'i-heroicons-cog-6-tooth',
+            },
+          ]"
+        />
+
+        <UAlert
+          v-if="profile.isOwner"
+          color="info"
+          variant="subtle"
+          icon="i-lucide-eye"
+          title="Your public profile"
+          description="This is how other users see your profile. Only you can see these controls."
+          :actions="[
+            {
+              label: 'My Dashboard',
+              to: '/dashboard',
+              icon: 'i-lucide-layout-dashboard',
+              color: 'primary',
+              variant: 'outline',
+            },
+            {
+              label: 'Edit profile',
+              to: '/settings#profile-details',
+              icon: 'i-lucide-pencil',
+              color: 'neutral',
+              variant: 'outline',
             },
           ]"
         />
@@ -256,17 +235,6 @@ useSeoMeta({
                     {{ profile.affiliation }}
                   </p>
                 </div>
-
-                <UButton
-                  v-if="profile.isOwner"
-                  to="/settings#profile-details"
-                  size="sm"
-                  color="neutral"
-                  variant="subtle"
-                  icon="i-heroicons-pencil-square"
-                >
-                  Edit profile
-                </UButton>
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
@@ -291,25 +259,6 @@ useSeoMeta({
         </UCard>
 
         <section class="space-y-6">
-          <div
-            v-if="profile.isOwner"
-            class="border-default bg-default flex items-start gap-3 rounded-lg border p-4"
-          >
-            <UIcon
-              name="i-heroicons-eye"
-              class="text-primary mt-0.5 size-5 shrink-0"
-            />
-
-            <div>
-              <p class="text-sm font-medium">This is how others see you</p>
-
-              <p class="text-muted text-sm">
-                Posters show here once they are published or claimed. Only you
-                can see this note.
-              </p>
-            </div>
-          </div>
-
           <UTabs
             v-model="activeTab"
             :items="tabItems"

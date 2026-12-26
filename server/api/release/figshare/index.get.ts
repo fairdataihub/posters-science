@@ -62,6 +62,7 @@ export default defineEventHandler(async (event) => {
   const site = await figshareSiteStatus();
   const base = {
     ...site,
+    ...figsharePosterFixes(poster),
     familyRepository,
     isVersion: !!poster.versionRootId,
     linked: poster.figshareDeposition
@@ -100,7 +101,8 @@ export default defineEventHandler(async (event) => {
     return {
       ...base,
       ...connection,
-      optionsError: FIGSHARE_OPTIONS_ERROR,
+      optionsError:
+        figshareInstitutionError(error, rawAccount) ?? FIGSHARE_OPTIONS_ERROR,
     };
   }
 
@@ -130,6 +132,6 @@ export default defineEventHandler(async (event) => {
     ...figshareFormChoices(licenses, categories),
     suggestedLicenseId: suggestedLicense?.value ?? null,
     suggestedCategoryIds,
-    missing: figshareMissingDetails(poster),
+    ...figsharePosterFixes(poster),
   };
 });

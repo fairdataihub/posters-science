@@ -20,6 +20,8 @@ import {
   bulkReviewWorkbookResolveSheetName,
   contributorAffiliationNameFillKey,
   contributorAffiliationRorFillKey,
+  MORE_AFFILIATIONS_KEY,
+  parseMoreAffiliations,
   type BulkReviewWorkbookSheet,
 } from "#shared/bulkReviewWorkbookManifest";
 import { bulkReviewWorkbookCellText } from "#shared/bulkReviewWorkbookCellText";
@@ -99,6 +101,7 @@ function findWorksheet(
     const sheet = workbook.getWorksheet(name);
     if (sheet) return sheet;
   }
+
   return undefined;
 }
 
@@ -129,7 +132,11 @@ function checkSubmissionAbstractLength(
   });
 }
 
-function parsePosterId(raw: string, issues: BulkImportValidationIssue[], rowNumber: number) {
+function parsePosterId(
+  raw: string,
+  issues: BulkImportValidationIssue[],
+  rowNumber: number,
+) {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const id = Number.parseInt(trimmed, 10);
@@ -141,8 +148,10 @@ function parsePosterId(raw: string, issues: BulkImportValidationIssue[], rowNumb
       rowNumber,
       field: "poster_id",
     });
+
     return null;
   }
+
   return id;
 }
 
@@ -163,7 +172,9 @@ function columnIndexByFillKey(
     const header = cellText(headerRow.getCell(col).value);
     if (!header) continue;
 
-    const fromManifest = sheetDef.columns.find((column) => column.header === header);
+    const fromManifest = sheetDef.columns.find(
+      (column) => column.header === header,
+    );
     if (fromManifest) {
       indexByFillKey.set(fromManifest.fillKey, col);
       continue;
@@ -236,6 +247,7 @@ function readSheetRow(
     }
     values[fillKey] = cellText(row.getCell(col).value);
   }
+
   return values;
 }
 
@@ -269,7 +281,14 @@ function allFillKeysForSheet(sheetDef: BulkReviewWorkbookSheet): string[] {
     return [...keys, "entry_order"];
   }
   if (sheetDef.name === BULK_REVIEW_WORKBOOK_SHEET_POSTER_CONTENT) {
-    return [...keys, "section_order", "content_kind", "title", "body", "item_order"];
+    return [
+      ...keys,
+      "section_order",
+      "content_kind",
+      "title",
+      "body",
+      "item_order",
+    ];
   }
   if (
     sheetDef.name === BULK_REVIEW_WORKBOOK_SHEET_TABLE_CAPTIONS ||
@@ -277,6 +296,7 @@ function allFillKeysForSheet(sheetDef: BulkReviewWorkbookSheet): string[] {
   ) {
     return [...keys, "item_order", "body"];
   }
+
   return keys;
 }
 
@@ -309,6 +329,7 @@ function enrichAffiliationIdentifier(
   if (!schemeUri && scheme) {
     schemeUri = schemeUriForScheme(scheme) ?? "";
   }
+
   return {
     ...(id && { affiliationIdentifier: id }),
     ...(scheme && { affiliationIdentifierScheme: scheme }),
@@ -424,6 +445,7 @@ function parseWorkbookSheets(
       patch = emptyPatch();
       patches.set(posterId, patch);
     }
+
     return patch;
   }
 
@@ -445,7 +467,11 @@ function parseWorkbookSheets(
       sheetDef.columns.length,
     );
 
-    for (let rowNumber = firstDataRow; rowNumber <= sheet.rowCount; rowNumber++) {
+    for (
+      let rowNumber = firstDataRow;
+      rowNumber <= sheet.rowCount;
+      rowNumber++
+    ) {
       const values = readSheetRow(sheet, rowNumber, indexByFillKey, fillKeys);
       const posterId = parsePosterId(values.poster_id ?? "", issues, rowNumber);
       if (posterId == null) continue;
@@ -453,7 +479,7 @@ function parseWorkbookSheets(
       if (!allowedPosterIds.has(posterId)) {
         issues.push({
           code: "poster_not_in_batch",
-          message: `Row ${rowNumber} on "${sheetDef.name}": poster ${posterId} is not part of this bulk import.`,
+          message: `Row ${rowNumber} on "${sheetDef.name}": poster ${posterId} is not part of this batch.`,
           severity: "error",
           rowNumber,
           field: "poster_id",
@@ -563,9 +589,19 @@ function parseLegacyOptionalSheets(
       description: "legacy",
       grain: "links",
       columns: [
-        { header: "Poster ID", fillKey: "poster_id", schemaPath: "", tier: "system" },
+        {
+          header: "Poster ID",
+          fillKey: "poster_id",
+          schemaPath: "",
+          tier: "system",
+        },
         { header: "Kind", fillKey: "kind", schemaPath: "", tier: "system" },
-        { header: "Entry order", fillKey: "entry_order", schemaPath: "", tier: "system" },
+        {
+          header: "Entry order",
+          fillKey: "entry_order",
+          schemaPath: "",
+          tier: "system",
+        },
         {
           header: "Related identifier",
           fillKey: "related_identifier",
@@ -578,7 +614,12 @@ function parseLegacyOptionalSheets(
           schemaPath: "",
           tier: "optional",
         },
-        { header: "Relation type", fillKey: "relation_type", schemaPath: "", tier: "optional" },
+        {
+          header: "Relation type",
+          fillKey: "relation_type",
+          schemaPath: "",
+          tier: "optional",
+        },
         {
           header: "Relation description",
           fillKey: "relation_description",
@@ -591,7 +632,12 @@ function parseLegacyOptionalSheets(
           schemaPath: "",
           tier: "optional",
         },
-        { header: "Funder name", fillKey: "funder_name", schemaPath: "", tier: "optional" },
+        {
+          header: "Funder name",
+          fillKey: "funder_name",
+          schemaPath: "",
+          tier: "optional",
+        },
         {
           header: "Funder identifier type",
           fillKey: "funder_identifier_type",
@@ -604,10 +650,30 @@ function parseLegacyOptionalSheets(
           schemaPath: "",
           tier: "optional",
         },
-        { header: "Scheme URI", fillKey: "scheme_uri", schemaPath: "", tier: "optional" },
-        { header: "Award number", fillKey: "award_number", schemaPath: "", tier: "optional" },
-        { header: "Award title", fillKey: "award_title", schemaPath: "", tier: "optional" },
-        { header: "Award URI", fillKey: "award_uri", schemaPath: "", tier: "optional" },
+        {
+          header: "Scheme URI",
+          fillKey: "scheme_uri",
+          schemaPath: "",
+          tier: "optional",
+        },
+        {
+          header: "Award number",
+          fillKey: "award_number",
+          schemaPath: "",
+          tier: "optional",
+        },
+        {
+          header: "Award title",
+          fillKey: "award_title",
+          schemaPath: "",
+          tier: "optional",
+        },
+        {
+          header: "Award URI",
+          fillKey: "award_uri",
+          schemaPath: "",
+          tier: "optional",
+        },
       ],
     };
 
@@ -631,9 +697,24 @@ function parseLegacyOptionalSheets(
       description: "legacy",
       grain: "links",
       columns: [
-        { header: "Poster ID", fillKey: "poster_id", schemaPath: "", tier: "system" },
-        { header: "Entry order", fillKey: "entry_order", schemaPath: "", tier: "system" },
-        { header: "Identifier", fillKey: "identifier", schemaPath: "", tier: "optional" },
+        {
+          header: "Poster ID",
+          fillKey: "poster_id",
+          schemaPath: "",
+          tier: "system",
+        },
+        {
+          header: "Entry order",
+          fillKey: "entry_order",
+          schemaPath: "",
+          tier: "system",
+        },
+        {
+          header: "Identifier",
+          fillKey: "identifier",
+          schemaPath: "",
+          tier: "optional",
+        },
         {
           header: "Identifier type",
           fillKey: "identifier_type",
@@ -684,8 +765,9 @@ function buildAffiliationFromRow(row: RowValues) {
   if (!affName) return null;
   const affId = row.affiliation_identifier?.trim() ?? "";
   const affScheme = row.affiliation_identifier_scheme?.trim() ?? "";
-  let affSchemeUri = row.affiliation_scheme_uri?.trim() ?? "";
+  const affSchemeUri = row.affiliation_scheme_uri?.trim() ?? "";
   const enriched = enrichAffiliationIdentifier(affId, affScheme, affSchemeUri);
+
   return {
     name: affName,
     ...enriched,
@@ -710,6 +792,8 @@ function buildInlineAffiliationsFromContributorRow(
       ...enrichAffiliationIdentifier(affId, "", ""),
     });
   }
+
+  affiliations.push(...parseMoreAffiliations(row[MORE_AFFILIATIONS_KEY]));
 
   const legacyName = row.contributor_affiliation_name?.trim();
   if (legacyName && affiliations.length === 0) {
@@ -796,6 +880,7 @@ function buildCreatorsFromContributorsAndAffiliations(
       const affA = parseOptionalInt(a.affiliation_order ?? "") ?? 0;
       const affB = parseOptionalInt(b.affiliation_order ?? "") ?? 0;
       if (affA !== affB) return affA - affB;
+
       return 0;
     });
   }
@@ -850,6 +935,7 @@ function parseOptionalInt(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const value = Number.parseInt(trimmed, 10);
+
   return Number.isFinite(value) ? value : null;
 }
 
@@ -866,6 +952,7 @@ function buildIdentifiersFromRows(rows: RowValues[]) {
       }),
     });
   }
+
   return identifiers;
 }
 
@@ -890,6 +977,7 @@ function buildRelatedFromResourceRows(rows: RowValues[]) {
       }),
     });
   }
+
   return relatedIdentifiers;
 }
 
@@ -918,16 +1006,15 @@ function buildFundingFromRows(rows: RowValues[]) {
       ...(row.award_uri?.trim() && { awardUri: row.award_uri.trim() }),
     });
   }
+
   return fundingReferences;
 }
 
 function buildSectionsFromRows(rows: RowValues[]) {
   return rows
     .map((row) => ({
-      sectionTitle:
-        row.section_title?.trim() ?? row.title?.trim() ?? "",
-      sectionContent:
-        row.section_content?.trim() ?? row.body?.trim() ?? "",
+      sectionTitle: row.section_title?.trim() ?? row.title?.trim() ?? "",
+      sectionContent: row.section_content?.trim() ?? row.body?.trim() ?? "",
     }))
     .filter((section) => section.sectionTitle || section.sectionContent);
 }
@@ -1065,7 +1152,8 @@ function buildPosterContentFromRows(
   let captionIndex = 0;
   for (
     ;
-    captionIndex < captionOnlyRows.length && captionIndex < existingImages.length;
+    captionIndex < captionOnlyRows.length &&
+    captionIndex < existingImages.length;
     captionIndex++
   ) {
     imageCaptions.push({
@@ -1200,7 +1288,11 @@ async function applyPatchToPoster(
     const a = patch.additional;
     const existingContent = meta.posterContent;
     const contentRecord = Array.isArray(existingContent)
-      ? { sections: existingContent, unstructuredContent: "", submissionAbstract: "" }
+      ? {
+          sections: existingContent,
+          unstructuredContent: "",
+          submissionAbstract: "",
+        }
       : { ...(existingContent as object) };
 
     const nextContent = {
@@ -1213,7 +1305,10 @@ async function applyPatchToPoster(
     data.domain = a.domain?.trim() || null;
   }
 
-  if (patch.identifierRows.length > 0 || patch.clearWhenEmpty?.has("identifiers")) {
+  if (
+    patch.identifierRows.length > 0 ||
+    patch.clearWhenEmpty?.has("identifiers")
+  ) {
     data.identifiers = buildIdentifiersFromRows(
       patch.identifierRows,
     ) as Prisma.InputJsonValue;
@@ -1221,7 +1316,10 @@ async function applyPatchToPoster(
 
   // Every creator row deleted in the grid clears the list (validation then
   // asks for at least one), instead of silently keeping the old creators.
-  if (patch.contributorRows.length > 0 || patch.clearWhenEmpty?.has("creators")) {
+  if (
+    patch.contributorRows.length > 0 ||
+    patch.clearWhenEmpty?.has("creators")
+  ) {
     data.creators = buildCreatorsFromContributorsAndAffiliations(
       patch.contributorRows,
       patch.affiliationRows,
@@ -1260,7 +1358,11 @@ async function applyPatchToPoster(
   if (hasSectionUpdates || hasLegacyContent) {
     const existingRaw = meta.posterContent;
     const base = Array.isArray(existingRaw)
-      ? { sections: existingRaw, unstructuredContent: "", submissionAbstract: "" }
+      ? {
+          sections: existingRaw,
+          unstructuredContent: "",
+          submissionAbstract: "",
+        }
       : { ...((existingRaw as object) ?? {}) };
 
     let sections = buildSectionsFromRows(sectionRows);
@@ -1299,26 +1401,41 @@ async function applyPatchToPoster(
           : ""),
     } as Prisma.InputJsonValue;
 
-    if (imageCaptions.length > 0 || patch.clearWhenEmpty?.has("imageCaptions")) {
+    if (
+      imageCaptions.length > 0 ||
+      patch.clearWhenEmpty?.has("imageCaptions")
+    ) {
       data.imageCaptions = imageCaptions as Prisma.InputJsonValue;
     }
-    if (tableCaptions.length > 0 || patch.clearWhenEmpty?.has("tableCaptions")) {
+    if (
+      tableCaptions.length > 0 ||
+      patch.clearWhenEmpty?.has("tableCaptions")
+    ) {
       data.tableCaptions = tableCaptions as Prisma.InputJsonValue;
     }
   } else {
-    if (patch.imageCaptionRows.length > 0 || patch.clearWhenEmpty?.has("imageCaptions")) {
+    if (
+      patch.imageCaptionRows.length > 0 ||
+      patch.clearWhenEmpty?.has("imageCaptions")
+    ) {
       data.imageCaptions = buildCaptionsFromRows(
         patch.imageCaptionRows,
       ) as Prisma.InputJsonValue;
     }
-    if (patch.tableCaptionRows.length > 0 || patch.clearWhenEmpty?.has("tableCaptions")) {
+    if (
+      patch.tableCaptionRows.length > 0 ||
+      patch.clearWhenEmpty?.has("tableCaptions")
+    ) {
       data.tableCaptions = buildCaptionsFromRows(
         patch.tableCaptionRows,
       ) as Prisma.InputJsonValue;
     }
   }
 
-  if (Object.keys(data).length === 0 && Object.keys(posterUpdate).length === 0) {
+  if (
+    Object.keys(data).length === 0 &&
+    Object.keys(posterUpdate).length === 0
+  ) {
     return true;
   }
 
@@ -1384,7 +1501,12 @@ async function applyBulkReviewPatches(
     const chunk = work.slice(i, i + SAVE_CONCURRENCY);
     const applied = await Promise.all(
       chunk.map(({ posterId, patch }) =>
-        applyPatchToPoster(userId, posterId, patch, posterById.get(posterId) ?? null),
+        applyPatchToPoster(
+          userId,
+          posterId,
+          patch,
+          posterById.get(posterId) ?? null,
+        ),
       ),
     );
     // A poster removed before or during the save is skipped, not failed.
@@ -1395,12 +1517,16 @@ async function applyBulkReviewPatches(
     );
   }
 
-  if (updatedPosterIds.length === 0 && !issues.some((i) => i.severity === "error")) {
+  if (
+    updatedPosterIds.length === 0 &&
+    !issues.some((i) => i.severity === "error")
+  ) {
     issues.push({
       code: "nothing_to_apply",
       message: "No editable values were found to apply.",
       severity: "error",
     });
+
     return { updatedPosterIds: [], issues };
   }
 
@@ -1426,7 +1552,7 @@ export async function importBulkReviewWorkbookFromBuffer(
       issues: [
         {
           code: "no_posters",
-          message: "This bulk import has no submitted posters yet.",
+          message: "This batch has no posters yet.",
           severity: "error",
         },
       ],
@@ -1477,7 +1603,7 @@ export async function importBulkReviewGridRows(
       issues: [
         {
           code: "no_posters",
-          message: "This bulk import has no submitted posters yet.",
+          message: "This batch has no posters yet.",
           severity: "error",
         },
       ],
@@ -1491,6 +1617,7 @@ export async function importBulkReviewGridRows(
       patch = emptyPatch();
       patches.set(posterId, patch);
     }
+
     return patch;
   }
 
@@ -1498,6 +1625,9 @@ export async function importBulkReviewGridRows(
     const rows = sheets[sheetDef.name];
     if (!rows) continue;
     const fillKeys = sheetDef.columns.map((column) => column.fillKey);
+    if (sheetDef.name === BULK_REVIEW_WORKBOOK_SHEET_CREATORS) {
+      fillKeys.push(MORE_AFFILIATIONS_KEY);
+    }
 
     rows.forEach((raw, index) => {
       const rowNumber = index + 1;
@@ -1511,11 +1641,12 @@ export async function importBulkReviewGridRows(
       if (!allowedPosterIds.has(posterId)) {
         issues.push({
           code: "poster_not_in_batch",
-          message: `Row ${rowNumber} on "${sheetDef.name}": poster ${posterId} is not part of this bulk import.`,
+          message: `Row ${rowNumber} on "${sheetDef.name}": poster ${posterId} is not part of this batch.`,
           severity: "error",
           rowNumber,
           field: "poster_id",
         });
+
         return;
       }
       checkSubmissionAbstractLength(
@@ -1537,28 +1668,43 @@ export async function importBulkReviewGridRows(
   const clearable = new Set<BulkReviewClearableList>();
   const sentSheet = (name: string) => Array.isArray(sheets[name]);
   if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_CREATORS)) clearable.add("creators");
-  if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_IDENTIFIERS)) clearable.add("identifiers");
-  if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_RELATED_RESOURCES)) clearable.add("related");
+  if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_IDENTIFIERS))
+    clearable.add("identifiers");
+  if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_RELATED_RESOURCES))
+    clearable.add("related");
   if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_FUNDING)) clearable.add("funding");
-  if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_POSTER_CONTENT)) clearable.add("sections");
-  if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_TABLE_CAPTIONS)) clearable.add("tableCaptions");
-  if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_IMAGE_CAPTIONS)) clearable.add("imageCaptions");
+  if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_POSTER_CONTENT))
+    clearable.add("sections");
+  if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_TABLE_CAPTIONS))
+    clearable.add("tableCaptions");
+  if (sentSheet(BULK_REVIEW_WORKBOOK_SHEET_IMAGE_CAPTIONS))
+    clearable.add("imageCaptions");
 
   if (clearable.size > 0) {
     for (const posterId of sentPosterIds) {
       const patch = patchFor(posterId);
       const clear = new Set<BulkReviewClearableList>();
-      if (clearable.has("creators") && patch.contributorRows.length === 0) clear.add("creators");
+      if (clearable.has("creators") && patch.contributorRows.length === 0)
+        clear.add("creators");
       if (clearable.has("identifiers") && patch.identifierRows.length === 0) {
         clear.add("identifiers");
       }
-      if (clearable.has("related") && patch.relatedResourceRows.length === 0) clear.add("related");
-      if (clearable.has("funding") && patch.fundingRows.length === 0) clear.add("funding");
-      if (clearable.has("sections") && patch.sectionRows.length === 0) clear.add("sections");
-      if (clearable.has("tableCaptions") && patch.tableCaptionRows.length === 0) {
+      if (clearable.has("related") && patch.relatedResourceRows.length === 0)
+        clear.add("related");
+      if (clearable.has("funding") && patch.fundingRows.length === 0)
+        clear.add("funding");
+      if (clearable.has("sections") && patch.sectionRows.length === 0)
+        clear.add("sections");
+      if (
+        clearable.has("tableCaptions") &&
+        patch.tableCaptionRows.length === 0
+      ) {
         clear.add("tableCaptions");
       }
-      if (clearable.has("imageCaptions") && patch.imageCaptionRows.length === 0) {
+      if (
+        clearable.has("imageCaptions") &&
+        patch.imageCaptionRows.length === 0
+      ) {
         clear.add("imageCaptions");
       }
       if (clear.size > 0) patch.clearWhenEmpty = clear;

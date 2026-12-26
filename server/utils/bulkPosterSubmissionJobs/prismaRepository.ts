@@ -1,14 +1,17 @@
 import { createError } from "h3";
 import { Prisma } from "#shared/generated/client";
-import type { BulkPosterSubmissionJob } from "#shared/types/bulkPosterSubmissionJob";
-import type { BulkImportStagedPoster } from "#shared/types/bulkPosterSubmissionJob";
+import type {
+  BulkPosterSubmissionJob,
+  BulkImportStagedPoster,
+  UpdateBulkPosterSubmissionJobBody,
+} from "#shared/types/bulkPosterSubmissionJob";
+
 import prisma from "~~/server/utils/prisma";
 import { currentWizardRelease } from "~~/server/utils/bulkImportWizardRelease";
 import type {
   BulkPosterSubmissionJobRepository,
   CreateBulkPosterSubmissionJobInput,
 } from "~~/server/utils/bulkPosterSubmissionJobs/repository.types";
-import type { UpdateBulkPosterSubmissionJobBody } from "#shared/types/bulkPosterSubmissionJob";
 
 type BulkSubmissionRow = {
   id: string;
@@ -29,6 +32,7 @@ type BulkSubmissionRow = {
 
 function parseStagedPosters(value: unknown): BulkImportStagedPoster[] {
   if (!Array.isArray(value)) return [];
+
   return value.filter(
     (item): item is BulkImportStagedPoster =>
       !!item &&
@@ -130,6 +134,7 @@ export const prismaBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRep
       const record = await prisma.bulkSubmission.findFirst({
         where: { id, userId },
       });
+
       return record ? toApiJob(record) : null;
     },
 
@@ -138,6 +143,7 @@ export const prismaBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRep
         where: { userId },
         orderBy: { updated: "desc" },
       });
+
       return records.map(toApiJob);
     },
 
@@ -149,7 +155,7 @@ export const prismaBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRep
       if (!existing) {
         throw createError({
           statusCode: 404,
-          statusMessage: "Bulk import not found",
+          statusMessage: "Batch not found",
         });
       }
 
@@ -169,7 +175,7 @@ export const prismaBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRep
       if (!existing) {
         throw createError({
           statusCode: 404,
-          statusMessage: "Bulk import not found",
+          statusMessage: "Batch not found",
         });
       }
 
@@ -187,7 +193,7 @@ export const prismaBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRep
         if (!locked.length) {
           throw createError({
             statusCode: 404,
-            statusMessage: "Bulk import not found",
+            statusMessage: "Batch not found",
           });
         }
 

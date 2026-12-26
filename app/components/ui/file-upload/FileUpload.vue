@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { posterFileIcon } from "~/utils/posterFileIcon";
 import type { HTMLAttributes } from "vue";
 import { cn } from "@inspira-ui/plugins";
 import { Motion } from "motion-v";
@@ -117,6 +118,7 @@ function removeFile(index: number) {
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
@@ -131,6 +133,7 @@ function onFileChange(e: Event) {
 function handleClick() {
   if (props.disabled) {
     emit("onDisabledInteraction");
+
     return;
   }
   fileInputRef.value?.click();
@@ -140,6 +143,7 @@ function handleFolderClick(event: MouseEvent) {
   event.stopPropagation();
   if (props.disabled) {
     emit("onDisabledInteraction");
+
     return;
   }
   folderInputRef.value?.click();
@@ -156,6 +160,7 @@ function handleDrop(e: DragEvent) {
   isActive.value = false;
   if (props.disabled) {
     emit("onDisabledInteraction");
+
     return;
   }
   if (!e.dataTransfer) return;
@@ -191,10 +196,7 @@ const showInlineFiles = computed(
 );
 
 function fileIcon(file: File) {
-  if (file.type === "application/pdf") return "i-lucide-file-text";
-  if (file.type.startsWith("image/")) return "i-lucide-file-image";
-
-  return "i-lucide-file";
+  return posterFileIcon(file.name, file.type);
 }
 
 const isDragging = computed(() => dragDepth.value > 0);
@@ -242,7 +244,7 @@ defineExpose({ clearFiles });
       "
       :class="
         cn(
-          'flex h-full w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors outline-none',
+          '@container flex h-full w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors outline-none',
           'focus-visible:ring-primary focus-visible:ring-2 focus-visible:ring-offset-2',
           disabled
             ? 'border-default cursor-not-allowed opacity-60'
@@ -315,14 +317,14 @@ defineExpose({ clearFiles });
                 :disabled="disabled"
                 @click.stop="handleClick"
               >
-                <span class="hidden sm:inline">Replace</span>
+                <span class="hidden @md:inline">Replace</span>
               </UButton>
 
               <UButton
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                icon="i-lucide-x"
+                icon="i-lucide-trash-2"
                 :aria-label="`Remove ${file.name}`"
                 :disabled="disabled"
                 @click.stop="removeFile(idx)"
@@ -500,6 +502,7 @@ defineExpose({ clearFiles });
             >
               Select a folder
             </button>
+
             <span> or drop a folder or archive here.</span>
           </p>
 

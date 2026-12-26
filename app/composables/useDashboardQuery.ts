@@ -2,6 +2,7 @@ import type { LocationQueryValue } from "vue-router";
 import type { PosterRepository } from "#shared/types/dashboardFeed";
 import type {
   DashboardView,
+  DashboardDraftType,
   InProgressFilter,
   PublishedFilter,
   PublishedSort,
@@ -110,12 +111,15 @@ export function useDashboardQuery(defaultView: Ref<DashboardView>) {
 
   const progressKind = computed<InProgressFilter>({
     get: () =>
-      oneOf(route.query.progress, ["all", "individual", "bulk"] as const) ??
-      "all",
+      oneOf(route.query.progress, [
+        "all",
+        "individual",
+        "bulk",
+        "downloaded",
+      ] as const) ?? "all",
     set: (value) =>
       updateQuery({
         progress: value === "all" ? undefined : value,
-        ...(value === "individual" ? { batchStatus: undefined } : {}),
       }),
   });
   const progressSearch = computed<string>({
@@ -136,10 +140,17 @@ export function useDashboardQuery(defaultView: Ref<DashboardView>) {
     set: (values) =>
       updateQuery({
         batchStatus: values.length ? values : undefined,
-        ...(values.length && progressKind.value === "individual"
-          ? { progress: "bulk" }
-          : {}),
       }),
+  });
+
+  const draftTypes = computed<DashboardDraftType[]>({
+    get: () =>
+      queryList(route.query.draftType).filter(
+        (value): value is DashboardDraftType =>
+          value === "first" || value === "version",
+      ),
+    set: (values) =>
+      updateQuery({ draftType: values.length ? values : undefined }),
   });
 
   // The submitted search, in the Discover syntax.
@@ -217,6 +228,7 @@ export function useDashboardQuery(defaultView: Ref<DashboardView>) {
     progressKind,
     progressSearch,
     batchStatuses,
+    draftTypes,
     search,
     sort,
     repositories,

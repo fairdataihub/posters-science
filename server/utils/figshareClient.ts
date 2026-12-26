@@ -45,6 +45,26 @@ export type FigshareAccount = {
   maximum_file_size?: number;
 };
 
+/**
+ * Why an institution's account was refused, or null for any other error. API v3
+ * answers 403 until the institution's portal moves to Figshare's new metadata.
+ */
+export function figshareInstitutionError(
+  error: unknown,
+  account: Pick<FigshareAccount, "institution_id">,
+) {
+  if (
+    !account.institution_id ||
+    !(error instanceof FigshareApiError) ||
+    error.status !== 403 ||
+    error.message.includes("AccountLimitsReached")
+  ) {
+    return null;
+  }
+
+  return "Your institution's Figshare refused the request. It may not support Figshare's new API yet. Connect a personal figshare.com account, or publish to Zenodo instead.";
+}
+
 export type FigshareLicense = { value: number; name: string; url?: string };
 
 export type FigshareCategory = {
@@ -66,10 +86,18 @@ export type FigshareAuthor = {
   orcid_id?: string;
 };
 
+export type FigshareAffiliation = { name: string; ror_id?: string };
+
 /** What the create and update payloads may carry. */
 export type FigshareAuthorInput =
-  | { user_id: number }
-  | { type: 1; first_name?: string; last_name: string; orcid_id?: string }
+  | { user_id: number; affiliations?: FigshareAffiliation[] }
+  | {
+      type: 1;
+      first_name?: string;
+      last_name: string;
+      orcid_id?: string;
+      affiliations?: FigshareAffiliation[];
+    }
   | { type: 2; name: string };
 
 export type FigshareRelatedMaterial = {

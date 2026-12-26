@@ -1,9 +1,12 @@
 import { createError } from "h3";
-import type { BulkImportStagedPoster } from "#shared/types/bulkPosterSubmissionJob";
+import type {
+  BulkImportStagedPoster,
+  BulkPosterSubmissionJob,
+} from "#shared/types/bulkPosterSubmissionJob";
 import prisma from "~~/server/utils/prisma";
 import type { Prisma } from "#shared/generated/client";
 import type { BulkImportSubmissionSummary } from "#shared/types/bulkImportLicenses";
-import type { BulkPosterSubmissionJob } from "#shared/types/bulkPosterSubmissionJob";
+
 import { posterMetadataCreateFromBulkSubmissionSummary } from "~~/server/utils/bulkImportPosterMetadata";
 import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPosterSubmissionJobs";
 
@@ -21,6 +24,7 @@ export type BulkSubmitResult = {
 
 function parseStagedPosters(value: unknown): BulkImportStagedPoster[] {
   if (!Array.isArray(value)) return [];
+
   return value.filter(
     (item): item is BulkImportStagedPoster =>
       item &&
@@ -32,6 +36,7 @@ function parseStagedPosters(value: unknown): BulkImportStagedPoster[] {
 
 export function posterTitleFromFileName(fileName: string) {
   const base = fileName.replace(/\.[^.]+$/, "").trim();
+
   return base.length > 0 ? base : fileName;
 }
 
@@ -40,8 +45,8 @@ function validateSummaryForSubmit(summary: BulkImportSubmissionSummary | null) {
   if (!license) {
     throw createError({
       statusCode: 400,
-      statusMessage: "License is required before submit",
-      message: "Choose a license on the conference information step.",
+      statusMessage: "Choose a license first",
+      message: "Choose a license on the License step first.",
     });
   }
 
@@ -53,7 +58,7 @@ function validateSummaryForSubmit(summary: BulkImportSubmissionSummary | null) {
     throw createError({
       statusCode: 400,
       statusMessage: "Conference information is incomplete",
-      message: "Conference name and year are required before submit.",
+      message: "Add the conference name and year on the Conference step first.",
     });
   }
 
@@ -71,7 +76,10 @@ export function triggerPosterExtractionWorker() {
   setImmediate(() => {
     fetch(`${posterExtractionApi}/jobs/check`, { method: "POST" }).catch(
       (error) => {
-        console.error("[bulk-import/submit] Failed to trigger jobs/check:", error);
+        console.error(
+          "[bulk-import/submit] Failed to trigger jobs/check:",
+          error,
+        );
       },
     );
   });
@@ -85,7 +93,7 @@ export async function submitBulkPosterSubmissionJob(
     throw createError({
       statusCode: 503,
       statusMessage: "Bulk submit requires database persistence",
-      message: "Unset BULK_SUBMISSION_REPOSITORY=mock to submit bulk imports.",
+      message: "Unset BULK_SUBMISSION_REPOSITORY=mock to extract batches.",
     });
   }
 
@@ -95,15 +103,15 @@ export async function submitBulkPosterSubmissionJob(
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
   if (job.status !== "draft" && job.status !== "processing") {
     throw createError({
       statusCode: 409,
-      statusMessage: "Bulk import cannot accept more posters",
-      message: `This batch is "${job.status}" and cannot be submitted again.`,
+      statusMessage: "Batch cannot accept more posters",
+      message: `This batch is "${job.status}" and cannot accept more posters.`,
     });
   }
 
@@ -111,8 +119,8 @@ export async function submitBulkPosterSubmissionJob(
   if (parseStagedPosters(job.stagedPosters).length === 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: "No staged posters",
-      message: "Add at least one poster file before submitting.",
+      statusMessage: "No posters to extract",
+      message: "Add at least one poster file first.",
     });
   }
   validateSummaryForSubmit(
@@ -144,14 +152,14 @@ export async function submitBulkPosterSubmissionJob(
       if (!locked) {
         throw createError({
           statusCode: 404,
-          statusMessage: "Bulk import not found",
+          statusMessage: "Batch not found",
         });
       }
       if (locked.status !== "draft" && locked.status !== "processing") {
         throw createError({
           statusCode: 409,
-          statusMessage: "Bulk import cannot accept more posters",
-          message: `This batch is "${locked.status}" and cannot be submitted again.`,
+          statusMessage: "Batch cannot accept more posters",
+          message: `This batch is "${locked.status}" and cannot accept more posters.`,
         });
       }
 
@@ -159,8 +167,8 @@ export async function submitBulkPosterSubmissionJob(
       if (staged.length === 0) {
         throw createError({
           statusCode: 400,
-          statusMessage: "No staged posters",
-          message: "Add at least one poster file before submitting.",
+          statusMessage: "No posters to extract",
+          message: "Add at least one poster file first.",
         });
       }
 
@@ -176,7 +184,7 @@ export async function submitBulkPosterSubmissionJob(
       if (!metadataCreate) {
         throw createError({
           statusCode: 500,
-          statusMessage: "Failed to build poster metadata from bulk import",
+          statusMessage: "Failed to build poster metadata from batch",
         });
       }
 
@@ -243,7 +251,12 @@ export async function submitBulkPosterSubmissionJob(
           nextBatchIndex = (last._max.batchIndex ?? -1) + 1;
         } else {
           extractionBatch = await tx.extractionBatch.create({
-            data: { userId, requestKey, name: job.name, totalFiles: newPosterCount },
+            data: {
+              userId,
+              requestKey,
+              name: job.name,
+              totalFiles: newPosterCount,
+            },
             select: { id: true },
           });
         }
@@ -371,7 +384,7 @@ export async function submitBulkPosterSubmissionJob(
   if (!updated) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 

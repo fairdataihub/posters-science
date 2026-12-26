@@ -147,26 +147,64 @@ const router = useRouter();
 // The open section follows the URL hash, so other pages can link to one.
 const sections = [
   { id: "profile-details", label: "Profile details" },
+  { id: "orcid", label: "ORCID connection" },
   { id: "visibility", label: "Visibility" },
   { id: "account", label: "Account" },
+  { id: "delete-account", label: "Delete account" },
 ];
 
 const activeSection = ref("profile-details");
-
+const settingsContent = ref<HTMLElement | null>(null);
+let scrollContainer: HTMLElement | null = null;
+let resizeObserver: ResizeObserver | undefined;
+let scrollFrame = 0;
+function updateActiveSection() {
+  if (!scrollContainer) return;
+  const top = scrollContainer.getBoundingClientRect().top + 32;
+  let current = sections[0]!.id;
+  for (const section of sections) {
+    const element = document.getElementById(section.id);
+    if (element && element.getBoundingClientRect().top <= top)
+      current = section.id;
+  }
+  if (
+    scrollContainer.scrollTop > 0 &&
+    scrollContainer.scrollTop + scrollContainer.clientHeight >=
+      scrollContainer.scrollHeight - 2
+  )
+    current = sections.at(-1)!.id;
+  activeSection.value = current;
+}
+function onSettingsScroll() {
+  cancelAnimationFrame(scrollFrame);
+  scrollFrame = requestAnimationFrame(updateActiveSection);
+}
 async function openHash(hash: string) {
+  if (!import.meta.client) return;
   const id = hash.slice(1);
-  const isSection = sections.some((section) => section.id === id);
-  activeSection.value = isSection ? id : "profile-details";
-  if (!id) return;
-
-  // The page scrolls inside its panel, so the router can't scroll it.
+  if (!sections.some((section) => section.id === id)) return;
+  activeSection.value = id;
   await nextTick();
   document
     .getElementById(id)
-    ?.scrollIntoView({ behavior: isSection ? "auto" : "smooth" });
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
-
 watch(() => route.hash, openHash);
+onMounted(() => {
+  scrollContainer =
+    settingsContent.value?.closest<HTMLElement>("[data-slot=body]") ?? null;
+  scrollContainer?.addEventListener("scroll", onSettingsScroll, {
+    passive: true,
+  });
+  resizeObserver = new ResizeObserver(onSettingsScroll);
+  if (settingsContent.value) resizeObserver.observe(settingsContent.value);
+  updateActiveSection();
+});
+onBeforeUnmount(() => {
+  scrollContainer?.removeEventListener("scroll", onSettingsScroll);
+  resizeObserver?.disconnect();
+  cancelAnimationFrame(scrollFrame);
+});
 
 onMounted(async () => {
   void openHash(route.hash);
@@ -596,40 +634,56 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     description="What your profile shows, who can see it, and your account."
   >
     <div
-      class="mx-auto w-full max-w-(--ui-container) lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8"
+      ref="settingsContent"
+      class="mx-auto grid w-full max-w-(--ui-container) gap-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-8"
     >
-      <nav
-        aria-label="Settings sections"
-        class="mb-6 lg:sticky lg:top-0 lg:mb-0 lg:self-start"
-      >
-        <ul
-          class="border-default flex border-b text-sm lg:flex-col lg:border-s lg:border-b-0"
-        >
-          <li v-for="section in sections" :key="section.id">
+      <aside class="self-start lg:sticky lg:top-4">
+        <details class="border-default rounded-lg border p-3 lg:hidden">
+          <summary class="cursor-pointer text-sm font-medium">
+            On this page
+          </summary>
+
+          <nav aria-label="Settings contents" class="mt-3 flex flex-wrap gap-3">
             <NuxtLink
+              v-for="section in sections"
+              :key="section.id"
+              :to="{ hash: `#${section.id}` }"
+              class="text-primary text-sm"
+              @click="route.hash === `#${section.id}` && openHash(route.hash)"
+              >{{ section.label }}</NuxtLink
+            >
+          </nav>
+        </details>
+
+        <div class="hidden lg:block">
+          <h2 class="mb-3 text-sm font-semibold">On this page</h2>
+
+          <nav
+            aria-label="Settings contents"
+            class="border-default flex flex-col border-s"
+          >
+            <NuxtLink
+              v-for="section in sections"
+              :key="section.id"
               :to="{ hash: `#${section.id}` }"
               :aria-current="
                 activeSection === section.id ? 'location' : undefined
               "
-              class="-mb-px block border-b-2 px-3 py-1.5 transition-colors lg:-ms-px lg:mb-0 lg:border-s-2 lg:border-b-0"
+              class="-ms-px border-s-2 px-4 py-2 text-sm transition-colors"
               :class="
                 activeSection === section.id
-                  ? 'border-primary text-highlighted font-medium'
-                  : 'text-muted hover:text-default border-transparent'
+                  ? 'border-primary text-primary font-medium'
+                  : 'text-muted hover:text-primary border-transparent'
               "
+              @click="route.hash === `#${section.id}` && openHash(route.hash)"
+              >{{ section.label }}</NuxtLink
             >
-              {{ section.label }}
-            </NuxtLink>
-          </li>
-        </ul>
-      </nav>
+          </nav>
+        </div>
+      </aside>
 
-      <div class="min-w-0">
-        <section
-          v-show="activeSection === 'profile-details'"
-          id="profile-details"
-          class="scroll-mt-4 space-y-4"
-        >
+      <div class="min-w-0 space-y-8 pb-[60vh]">
+        <section id="profile-details" class="scroll-mt-4 space-y-4">
           <div>
             <h2 class="text-lg font-semibold">Profile details</h2>
 
@@ -949,11 +1003,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           </UCard>
         </section>
 
-        <section
-          v-show="activeSection === 'visibility'"
-          id="visibility"
-          class="scroll-mt-4 space-y-4"
-        >
+        <section id="visibility" class="scroll-mt-4 space-y-4">
           <div>
             <h2 class="text-lg font-semibold">Visibility</h2>
 
@@ -1037,11 +1087,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           </UCard>
         </section>
 
-        <section
-          v-show="activeSection === 'account'"
-          id="account"
-          class="scroll-mt-4 space-y-4"
-        >
+        <section id="account" class="scroll-mt-4 space-y-4">
           <div>
             <h2 class="text-lg font-semibold">Account</h2>
 
@@ -1170,7 +1216,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
               class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div>
-                <h3 class="text-error font-semibold">Delete account</h3>
+                <h3
+                  id="delete-account"
+                  class="text-error scroll-mt-4 font-semibold"
+                >
+                  Delete account
+                </h3>
 
                 <p class="text-muted text-sm">
                   Permanently delete your account and everything in it.

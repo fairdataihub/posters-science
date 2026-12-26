@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { BulkStorageWarning } from "#shared/types/bulkStorageSync";
+import { bulkStorageWarning } from "#shared/utils/bulkStorageWarning";
+import { posterFileIcon } from "~/utils/posterFileIcon";
 import type { ColumnDef } from "@tanstack/vue-table";
 import {
   ALLOWED_POSTER_FILE_LABEL,
@@ -23,6 +26,7 @@ import {
   BULK_IMPORT_UNTITLED_NAME,
   bulkImportEditableName,
   bulkImportNameSchema,
+  normalizeBulkImportWizardStep,
 } from "#shared/types/bulkImportWizard";
 import {
   StrictConferenceSchema,
@@ -37,15 +41,14 @@ import {
 } from "#shared/data/bulkImportAcceptableLicenses";
 import identifierTypes from "@/assets/data/identifier-types.json";
 import type { BulkImportWizardStep } from "#shared/types/bulkImportWizard";
-import { normalizeBulkImportWizardStep } from "#shared/types/bulkImportWizard";
 import type {
   BulkImportStagedPoster,
   BulkPosterSubmissionJob,
 } from "#shared/types/bulkPosterSubmissionJob";
-import {
-  type BulkImportBatchItem,
-  type BulkImportBatchItemStatus,
-  type BulkImportSubmissionRow,
+import type {
+  BulkImportBatchItem,
+  BulkImportBatchItemStatus,
+  BulkImportSubmissionRow,
 } from "#shared/types/conferenceBulkImport";
 import { buildSubmissionRowsFromSeparateUpload } from "~/utils/conferenceBulkImportSubmissions";
 import { buildSpreadsheetRowsForUniformLicense } from "~/utils/conferenceImportSpreadsheet";
@@ -70,6 +73,7 @@ import {
   BULK_POSTER_UPLOAD_ACCEPT,
   expandBulkPosterUploadSelection,
   isBulkPosterArchive,
+  isPosterWorksheetFile,
   readBulkPosterUploadDataTransfer,
 } from "~/utils/bulkPosterUploadExpansion";
 import { shareBulkCompletionPath, shareNewBulkPath } from "~/utils/sharePaths";
@@ -119,6 +123,7 @@ function fetchErrorStatusCode(error: unknown): number | undefined {
   ) {
     return (error.data as { statusCode: number }).statusCode;
   }
+
   return undefined;
 }
 
@@ -126,11 +131,16 @@ function fetchErrorDescription(error: unknown): string | undefined {
   if (!error || typeof error !== "object") return undefined;
   if ("data" in error && error.data && typeof error.data === "object") {
     const data = error.data as { message?: string; statusMessage?: string };
+
     return data.message ?? data.statusMessage;
   }
   if ("statusMessage" in error && typeof error.statusMessage === "string") {
     return error.statusMessage;
   }
+
+  if ("message" in error && typeof error.message === "string")
+    return error.message;
+
   return undefined;
 }
 
@@ -160,11 +170,28 @@ const validatePosterFile = (file: File) =>
     size: file.size,
   });
 
+/**
+ * Worksheets dropped with the posters go to Poster worksheets, so the poster
+ * drop takes them (and the file picker lists them) when that section is on.
+ */
+const worksheetsWithPosters = computed(
+  () => !!featureFlags.value?.poster_sheet_mapping,
+);
+const posterUploadAccept = computed(() =>
+  worksheetsWithPosters.value
+    ? `${BULK_POSTER_UPLOAD_ACCEPT},.xlsx,.xlsm,.xls,.csv,.tsv`
+    : BULK_POSTER_UPLOAD_ACCEPT,
+);
+
 function validatePosterUploadFile(file: File): string | null {
+  if (worksheetsWithPosters.value && isPosterWorksheetFile(file.name)) {
+    return null;
+  }
   if (isBulkPosterArchive(file.name)) {
     if (file.size === 0) {
       return "File is empty. Choose a different file.";
     }
+
     return null;
   }
 
@@ -210,7 +237,7 @@ type PosterListRow = {
   id: string;
   fileName: string;
   filePath?: string;
-  status: "uploading" | "stored";
+  status: "queued" | "uploading" | "saving" | "stored";
 };
 
 type FailedPosterUploadRow = {
@@ -227,11 +254,37 @@ function compareFileNames(a: string, b: string) {
 
 const posterFileUploadRef = ref<{ clearFiles: () => void } | null>(null);
 const posterRowStatus = ref<
-  Record<string, { status: "uploading" | "error"; error?: string; file?: File }>
+  Record<
+    string,
+    {
+      status: "queued" | "uploading" | "saving" | "error";
+      error?: string;
+      file?: File;
+    }
+  >
 >({});
 const activePosterUploads = ref(0);
 const posterUploadQueueTotal = ref(0);
-const posterUploadQueueFinished = ref(0);
+const posterUploadQueueNames = ref(new Set<string>());
+const posterUploadSuccessfulNames = ref(new Set<string>());
+const posterUploadWorkersRunning = ref(false);
+const pendingPosterUploadFiles: File[] = [];
+const archiveProgress = ref<{
+  archive: string;
+  fileName: string;
+  completed: number;
+  total: number;
+} | null>(null);
+const posterUploadFailureCount = computed(
+  () =>
+    Object.entries(posterRowStatus.value).filter(
+      ([name, state]) =>
+        posterUploadQueueNames.value.has(name) && state.status === "error",
+    ).length,
+);
+const posterUploadQueueFinished = computed(
+  () => posterUploadSuccessfulNames.value.size + posterUploadFailureCount.value,
+);
 const posterSelectionExpanding = ref(false);
 /** Progress (0-100) of each in-flight upload, keyed by file name. */
 const posterUploadPercents = ref<Record<string, number>>({});
@@ -242,54 +295,69 @@ const deleteAllPostersModalOpen = ref(false);
 const deleteAllPostersLoading = ref(false);
 const discardFailedConfirmOpen = ref(false);
 const stagedPostersLoading = ref(false);
+const storageSyncWarning = ref<BulkStorageWarning | null>(null);
+const feedbackOpen = useState("feedbackOpen", () => false);
+const storageSyncActions = computed(() => {
+  const warning = storageSyncWarning.value;
+  if (!warning) return [];
+
+  return [
+    {
+      label: warning.retryLabel,
+      icon: "i-lucide-refresh-cw",
+      color: "neutral" as const,
+      variant: "outline" as const,
+      loading: stagedPostersLoading.value,
+      onClick: refreshStagedPostersFromStorage,
+    },
+    ...(warning.showContactSupport
+      ? [
+          {
+            label: "Contact us",
+            icon: "i-lucide-message-circle",
+            color: "neutral" as const,
+            variant: "outline" as const,
+            onClick: () => {
+              feedbackOpen.value = true;
+            },
+          },
+        ]
+      : []),
+  ];
+});
 const resumeWizardHydrated = ref(false);
 const resumeJobLoading = ref(false);
 
 const posterUploadRunning = computed(
-  () => activePosterUploads.value > 0 || posterSelectionExpanding.value,
+  () =>
+    posterUploadWorkersRunning.value ||
+    activePosterUploads.value > 0 ||
+    posterSelectionExpanding.value,
 );
 
 const posterUploadProgressVisible = computed(
-  () => posterUploadQueueTotal.value > 0,
+  () => posterUploadQueueTotal.value > 0 && !deleteAllPostersLoading.value,
 );
 
 const posterUploadOverallPercent = computed(() => {
   const total = posterUploadQueueTotal.value;
   if (total === 0) return 0;
 
-  const completed = posterUploadQueueFinished.value;
-  const inFlightFraction = Object.values(posterUploadPercents.value).reduce(
-    (sum, percent) => sum + percent / 100,
-    0,
-  );
-
-  return Math.min(
-    100,
-    Math.round(((completed + inFlightFraction) / total) * 100),
-  );
+  // Only confirmed outcomes complete a file. Transfer progress belongs on each
+  // row; sending the request body does not mean storage has accepted the file.
+  return Math.round((posterUploadQueueFinished.value / total) * 100);
 });
 
 const posterUploadProgressLabel = computed(() => {
   const total = posterUploadQueueTotal.value;
   if (total === 0) return "";
 
-  const completed = Math.min(posterUploadQueueFinished.value, total);
+  const uploaded = posterUploadSuccessfulNames.value.size;
+  const failed = posterUploadFailureCount.value;
+  const remaining = Math.max(0, total - uploaded - failed);
 
-  return `${completed} of ${total} file${total === 1 ? "" : "s"} uploaded`;
+  return `${uploaded} of ${total} uploaded${failed ? `, ${failed} failed` : ""}${remaining ? `, ${remaining} remaining` : ""}`;
 });
-
-function resetPosterUploadProgressIfIdle() {
-  if (activePosterUploads.value > 0) return;
-
-  if (
-    posterUploadQueueTotal.value > 0 &&
-    posterUploadQueueFinished.value >= posterUploadQueueTotal.value
-  ) {
-    posterUploadQueueTotal.value = 0;
-    posterUploadQueueFinished.value = 0;
-    posterUploadPercents.value = {};
-  }
-}
 
 const stagedPosterFileNames = computed(() =>
   stagedPosters.value.map((poster) => poster.fileName),
@@ -306,7 +374,10 @@ const posterSheetFileNames = computed(() => {
     names.set(name.toLowerCase(), name);
   }
   for (const [name, state] of Object.entries(posterRowStatus.value)) {
-    if (state.status === "uploading" && !names.has(name.toLowerCase())) {
+    if (
+      ["queued", "uploading", "saving"].includes(state.status) &&
+      !names.has(name.toLowerCase())
+    ) {
       names.set(name.toLowerCase(), name);
     }
   }
@@ -327,14 +398,14 @@ const posterListRows = computed((): PosterListRow[] => {
   }
 
   for (const [fileName, state] of Object.entries(posterRowStatus.value)) {
-    if (state.status !== "uploading") continue;
+    if (state.status === "error") continue;
 
     const key = fileName.toLowerCase();
     const row = byKey.get(key);
     if (row) {
-      row.status = "uploading";
+      row.status = state.status;
     } else {
-      byKey.set(key, { id: `upload-${key}`, fileName, status: "uploading" });
+      byKey.set(key, { id: `upload-${key}`, fileName, status: state.status });
     }
   }
 
@@ -360,11 +431,33 @@ function clearPosterRowStatus(fileName: string) {
   posterRowStatus.value = rest;
 }
 
+/** A removed file must also leave the upload summary, including failed rows. */
+function forgetPosterUploadProgress(fileName: string) {
+  posterUploadQueueNames.value.delete(fileName);
+  posterUploadSuccessfulNames.value.delete(fileName);
+  const { [fileName]: _removed, ...remaining } = posterUploadPercents.value;
+  posterUploadPercents.value = remaining;
+  posterUploadQueueTotal.value = posterUploadQueueNames.value.size;
+}
+
+function resetPosterUploadProgress() {
+  posterUploadQueueNames.value = new Set();
+  posterUploadSuccessfulNames.value = new Set();
+  posterUploadQueueTotal.value = 0;
+  posterUploadPercents.value = {};
+}
+
+function dismissFailedPosterUpload(fileName: string) {
+  clearPosterRowStatus(fileName);
+  forgetPosterUploadProgress(fileName);
+}
+
 async function onPosterFilesSelected(files: File[]) {
   if (files.length === 0) return;
 
   if (!(await ensureJobForUploads())) {
     posterFileUploadRef.value?.clearFiles();
+
     return;
   }
 
@@ -374,11 +467,18 @@ async function onPosterFilesSelected(files: File[]) {
   posterSelectionExpanding.value = true;
 
   let posterFiles: File[] = [];
+  let worksheetFiles: File[] = [];
 
   try {
-    const expanded = await expandBulkPosterUploadSelection(batch);
+    const expanded = await expandBulkPosterUploadSelection(batch, {
+      keepSheets: worksheetsWithPosters.value,
+      onArchiveProgress: (progress) => {
+        archiveProgress.value = progress;
+      },
+    });
     notifySkippedBulkPosterUploads(expanded.skipped);
     posterFiles = expanded.files;
+    worksheetFiles = expanded.sheets;
   } catch {
     toast.add({
       title: "Could not read files",
@@ -386,9 +486,22 @@ async function onPosterFilesSelected(files: File[]) {
         "Try again with individual poster files or a smaller archive.",
       color: "error",
     });
+
     return;
   } finally {
     posterSelectionExpanding.value = false;
+    archiveProgress.value = null;
+  }
+
+  if (worksheetFiles.length > 0) {
+    // The section mounts once the batch exists. The posters from the same
+    // drop are named, so the worksheet is checked against them before they
+    // start uploading.
+    await nextTick();
+    posterSheetRef.value?.addFromPosters(
+      worksheetFiles,
+      posterFiles.map((file) => file.name),
+    );
   }
 
   if (posterFiles.length === 0) {
@@ -414,6 +527,8 @@ async function onPosterFilesSelected(files: File[]) {
     );
 
     if (choice === "cancel") {
+      posterSheetRef.value?.forgetIncomingPosters();
+
       return;
     }
 
@@ -439,12 +554,16 @@ async function onPosterFilesSelected(files: File[]) {
             "The existing files could not be removed from storage.",
           color: "error",
         });
+        posterSheetRef.value?.forgetIncomingPosters();
+
         return;
       }
     }
   }
 
   if (filesToUpload.length === 0) {
+    posterSheetRef.value?.forgetIncomingPosters();
+
     return;
   }
 
@@ -453,25 +572,51 @@ async function onPosterFilesSelected(files: File[]) {
 
 /** Uploads a few at a time instead of one by one, in the list's order. */
 async function uploadPosterFiles(files: File[]) {
-  if (files.length === 0) return;
-
-  posterUploadQueueTotal.value += files.length;
-
-  const queue = [...files].sort((a, b) => compareFileNames(a.name, b.name));
+  const accepted = files.filter(
+    (file) =>
+      !["queued", "uploading", "saving"].includes(
+        posterRowStatus.value[file.name]?.status ?? "",
+      ),
+  );
+  if (!accepted.length) return;
+  if (!posterUploadWorkersRunning.value) {
+    posterUploadPercents.value = {};
+  }
+  for (const file of accepted) {
+    posterUploadQueueNames.value.add(file.name);
+    posterUploadSuccessfulNames.value.delete(file.name);
+    posterRowStatus.value[file.name] = { status: "queued", file };
+  }
+  posterUploadQueueTotal.value = posterUploadQueueNames.value.size;
+  pendingPosterUploadFiles.push(
+    ...accepted.sort((a, b) => compareFileNames(a.name, b.name)),
+  );
+  if (posterUploadWorkersRunning.value) return;
+  posterUploadWorkersRunning.value = true;
   const worker = async () => {
-    for (let file = queue.shift(); file; file = queue.shift()) {
+    for (
+      let file = pendingPosterUploadFiles.shift();
+      file;
+      file = pendingPosterUploadFiles.shift()
+    ) {
       await uploadPosterFileImmediately(file);
-      posterUploadQueueFinished.value += 1;
     }
   };
-  await Promise.all(
-    Array.from(
-      { length: Math.min(POSTER_UPLOAD_CONCURRENCY, queue.length) },
-      worker,
-    ),
-  );
-
-  resetPosterUploadProgressIfIdle();
+  try {
+    await Promise.all(
+      Array.from(
+        {
+          length: Math.min(
+            POSTER_UPLOAD_CONCURRENCY,
+            pendingPosterUploadFiles.length,
+          ),
+        },
+        worker,
+      ),
+    );
+  } finally {
+    posterUploadWorkersRunning.value = false;
+  }
 }
 
 function retryFailedPosterUploads(rows: FailedPosterUploadRow[]) {
@@ -519,7 +664,20 @@ const uploadStepComplete = computed(() => stagedPosters.value.length > 0);
 
 const canProceedFromReview = computed(() => {
   if (submissionRows.value.length === 0) return false;
+
   return submissionRows.value.every((row) => row.status === "ready");
+});
+
+const reviewBlockedMessage = computed(() => {
+  const statuses = new Set(submissionRows.value.map((row) => row.status));
+  if (statuses.has("missing_license") || statuses.has("invalid_license")) {
+    return "Choose a license on the License step first.";
+  }
+  if (statuses.has("missing_file") || submissionRows.value.length === 0) {
+    return "Add poster files on the Upload step first.";
+  }
+
+  return "Go back to the License step and save it first.";
 });
 
 const conferenceIdentifierTypeOptions = identifierTypes.map((entry) => ({
@@ -578,8 +736,8 @@ const conferenceFormSchema = StrictConferenceSchema.extend({
     !bulkImportConferenceYearMismatch(form as BulkImportConferenceFormState),
   {
     path: ["conferenceStartDate"],
-    error:
-      "The conference date range (specifically the start date) must match the selected conference year",
+    error: (issue) =>
+      `The start date must be in ${(issue.input as BulkImportConferenceFormState).conferenceYear}.`,
   },
 );
 
@@ -756,6 +914,7 @@ function shouldHydrateExtractionStatuses(
   const summary = job.submissionSummary as BulkImportSubmissionSummary | null;
   const created = summary?.createdPosters ?? [];
   if (created.length === 0) return false;
+
   return (
     job.status === "processing" ||
     job.status === "completed" ||
@@ -811,10 +970,12 @@ async function ensureResumeJobLoaded() {
         }>(`/api/bulk-poster-submissions/${job.id}/completion`);
         if (!completion.awaitingEmbargoRelease && completion.completedAt) {
           await navigateTo(shareBulkCompletionPath(job.id));
+
           return;
         }
       } catch {
         await navigateTo(shareBulkCompletionPath(job.id));
+
         return;
       }
     }
@@ -899,6 +1060,7 @@ watch(
     if (!id) {
       resumeWizardHydrated.value = false;
       stagedPosters.value = [];
+
       return;
     }
     resumeWizardHydrated.value = false;
@@ -1000,7 +1162,11 @@ async function refreshStagedPostersFromStorage() {
   try {
     const result = await syncBulkStagedPostersFromStorage(jobId.value);
     stagedPosters.value = result.stagedPosters;
+    storageSyncWarning.value =
+      result.storageWarning ??
+      (result.syncedFromStorage ? null : bulkStorageWarning("unavailable"));
   } catch {
+    storageSyncWarning.value = bulkStorageWarning("unavailable");
     try {
       const job = await getBulkPosterSubmissionJob(jobId.value);
       stagedPosters.value = job.stagedPosters ?? [];
@@ -1034,6 +1200,7 @@ async function persistSetupJob(): Promise<string> {
   if (jobId.value) {
     try {
       const job = await updateBulkPosterSubmissionJob(jobId.value, { name });
+
       return job.id;
     } catch (error) {
       if (fetchErrorStatusCode(error) !== 404) {
@@ -1045,6 +1212,7 @@ async function persistSetupJob(): Promise<string> {
 
   const job = await createBulkPosterSubmissionJob({ name });
   jobId.value = job.id;
+
   return job.id;
 }
 
@@ -1066,10 +1234,10 @@ async function ensureJobForUploads(): Promise<boolean> {
     savedJobId = await persistSetupJob();
   } catch (error) {
     toast.add({
-      title: "Could not start import",
+      title: "Could not save batch",
       description:
         fetchErrorDescription(error) ??
-        "We could not save this bulk import. Please try again.",
+        "We could not save this batch. Please try again.",
       color: "error",
     });
 
@@ -1111,6 +1279,7 @@ async function refreshSubmissionRows() {
         ),
         posterFileNames: stagedPosterFileNames.value,
       });
+
       return;
     }
 
@@ -1155,15 +1324,25 @@ function askDuplicateReplace(fileNames: string[]) {
 }
 
 async function uploadPosterFileImmediately(file: File) {
-  if (!jobId.value) return;
+  if (!jobId.value) {
+    posterRowStatus.value[file.name] = {
+      status: "error",
+      error:
+        "The batch is no longer available. Reload the page before retrying.",
+      file,
+    };
+
+    return;
+  }
 
   const rejection = validatePosterUploadFile(file);
   if (rejection) {
-    toast.add({
-      title: "File not accepted",
-      description: `${file.name}: ${rejection}`,
-      color: "error",
-    });
+    posterRowStatus.value[file.name] = {
+      status: "error",
+      error: rejection,
+      file,
+    };
+
     return;
   }
 
@@ -1180,6 +1359,8 @@ async function uploadPosterFileImmediately(file: File) {
           ...posterUploadPercents.value,
           [file.name]: percent,
         };
+        if (percent === 100)
+          posterRowStatus.value[file.name] = { status: "saving", file };
       },
     });
     // Responses can arrive out of order, so only merge in this file's entry.
@@ -1198,6 +1379,7 @@ async function uploadPosterFileImmediately(file: File) {
       applyBatchStateFromJob(response.job);
       await refreshSubmissionRows();
     }
+    posterUploadSuccessfulNames.value.add(file.name);
     clearPosterRowStatus(file.name);
     void persistWizardStep("upload");
   } catch (error) {
@@ -1218,7 +1400,6 @@ async function uploadPosterFileImmediately(file: File) {
       posterUploadPercents.value;
     posterUploadPercents.value = stillUploading;
     activePosterUploads.value = Math.max(0, activePosterUploads.value - 1);
-    resetPosterUploadProgressIfIdle();
   }
 }
 
@@ -1240,6 +1421,7 @@ async function removeAllStagedPosters() {
 
   deleteAllPostersLoading.value = true;
   // Optimistic. If it fails, reload from storage since some files may be gone.
+  const previousRowStatus = posterRowStatus.value;
   stagedPosters.value = [];
   posterRowStatus.value = {};
   deleteAllPostersModalOpen.value = false;
@@ -1247,13 +1429,15 @@ async function removeAllStagedPosters() {
   try {
     const { job } = await deleteAllBulkStagedPosters(jobId.value);
     stagedPosters.value = job.stagedPosters ?? [];
+    resetPosterUploadProgress();
     applyBatchStateFromJob(job);
     toast.add({
       title: "All posters removed",
-      description: "Every staged poster file was deleted from this import.",
+      description: "Every poster file was deleted from this batch.",
       color: "success",
     });
   } catch (error) {
+    posterRowStatus.value = previousRowStatus;
     await refreshStagedPostersFromStorage();
     toast.add({
       title: "Could not remove all posters",
@@ -1292,6 +1476,7 @@ async function removeStagedPoster(poster: BulkImportStagedPoster) {
 
   try {
     const { job } = await deleteBulkStagedPoster(jobId.value, poster.filePath);
+    forgetPosterUploadProgress(poster.fileName);
     // Don't take job.stagedPosters here, other deletes may still be in flight.
     applyBatchStateFromJob(job);
   } catch (error) {
@@ -1327,6 +1512,7 @@ const batchProgress = computed(() => {
   const completed = batchItems.value.filter(
     (item) => item.status === "completed",
   ).length;
+
   return Math.round((completed / batchItems.value.length) * 100);
 });
 
@@ -1341,7 +1527,7 @@ const overallProgress = computed(() => {
 const overallProgressLabel = computed(() => {
   const lookup = orcidLookup.value;
   if (lookup) {
-    return `Looking up ORCID iDs for your worksheet authors (${lookup.done} of ${lookup.total})`;
+    return `Looking up ORCID iDs for the authors in the spreadsheet you uploaded (${lookup.done} of ${lookup.total})`;
   }
 
   return orcidLookupDone.value
@@ -1389,6 +1575,7 @@ function batchStatusFromExtractionJob(
   if (job.status === "pending-extraction") return "waitingInQueue";
   if (job.status === "pending-thumbnail") return "extracting";
   if (job.status === "processing") return "extracting";
+
   return "waitingInQueue";
 }
 
@@ -1427,8 +1614,7 @@ async function retryBatchExtraction(item: BulkImportBatchItem) {
     toast.add({
       title: "Could not retry extraction",
       description:
-        fetchErrorDescription(error) ??
-        "The extraction job could not be restarted.",
+        fetchErrorDescription(error) ?? "Extraction could not be restarted.",
       color: "error",
     });
   } finally {
@@ -1549,6 +1735,7 @@ async function refreshBatchExtractionStatuses() {
   } catch {
     // Keep last known statuses if this poll fails; the next poll retries.
     batchExtractionStatusesFetched.value = true;
+
     return;
   }
 
@@ -1657,36 +1844,38 @@ const batchFailedColumns: ColumnDef<BulkImportBatchItem>[] = [
 
 const submitStepIntro = computed(() => {
   if (batchImportRunning.value) {
-    return "Starting metadata extraction for your posters…";
+    return "Starting extraction…";
   }
   if (!batchImportFinished.value) {
     if (!canProceedFromReview.value) {
-      return "Resolve license or file issues on earlier steps, then go back to the license step before continuing.";
+      return reviewBlockedMessage.value;
     }
     if (submissionLoading.value) {
-      return "Preparing your batch for AI poster extraction…";
+      return "Preparing your batch…";
     }
-    return "AI extraction fills in each poster's details. Once it finishes, you'll review and correct them on the next step, before anything is published.";
+
+    return "AI fills in each poster's details. You'll check them before anything is published.";
   }
   if (hasUnsubmittedStagedPosters.value) {
-    return "AI extraction fills in the details for the new poster files. Once it finishes, you'll review and correct them on the next step, before anything is published.";
+    return "AI fills in the details for the new poster files. You'll check them before anything is published.";
   }
   if (batchStoppedCount.value > 0) {
     return "Extraction is paused. Choose Resume extraction to continue.";
   }
   if (batchExtractionsInProgress.value) {
-    return "Wait until all posters have had their metadata extracted. You can leave this page and come back later if you are submitting a large batch.";
+    return "Extracting details. You can leave and come back later.";
   }
   if (batchFailedCount.value > 0) {
-    return "Some posters could not be extracted. Retry failed items below, or choose Save and Continue when the rest are ready. You will be asked to remove any posters that could not be extracted from the pipeline.";
+    return "Retry the failed posters, or continue without them. Posters that still fail will be removed from the batch.";
   }
   if (orcidLookup.value) {
-    return "Looking up ORCID iDs for your worksheet authors. This is the last part of extraction.";
+    return "Looking up ORCID iDs for the authors in the spreadsheet you uploaded…";
   }
+
   return "Extraction is complete. You can continue to the next step.";
 });
 
-const submitStepContinueLabel = computed(() => "Save and Continue");
+const submitStepContinueLabel = computed(() => "Save and continue");
 
 /** Staged posters are waiting for the user to confirm and start extraction. */
 const submitStepAwaitingStart = computed(
@@ -1774,6 +1963,7 @@ function isStagedPosterAlreadySubmitted(
 ) {
   if (!created?.length) return false;
   if (created.some((entry) => entry.filePath === staged.filePath)) return true;
+
   return created.some(
     (entry) => !entry.filePath && entry.fileName === staged.fileName,
   );
@@ -1876,6 +2066,7 @@ async function onEnterSubmitStep() {
 
   if (batchImportRunning.value) {
     batchExtractionStatusesLoading.value = false;
+
     return;
   }
 
@@ -1930,11 +2121,11 @@ async function saveUploadStep(): Promise<boolean> {
     return false;
   }
 
-  // Poster worksheet cards: one must be chosen; each card adds its own checks.
+  // Poster worksheets are optional; a worksheet that was added must be ready.
   const worksheetProblem = posterSheetRef.value?.validate() ?? null;
   if (worksheetProblem) {
     toast.add({
-      title: "Poster worksheets",
+      title: "Conference spreadsheets",
       description: worksheetProblem,
       color: "warning",
     });
@@ -1967,8 +2158,7 @@ async function saveConferenceStep(): Promise<boolean> {
     if (bulkImportConferenceYearMismatch(conferenceForm)) {
       toast.add({
         title: "Conference dates don't match the year",
-        description:
-          "The conference date range (specifically the start date) must match the selected conference year.",
+        description: `The start date must be in ${conferenceForm.conferenceYear}.`,
         color: "warning",
       });
     }
@@ -2072,14 +2262,14 @@ async function runWorksheetOrcidLookup() {
   if (found) {
     toast.add({
       title: "ORCID iDs found",
-      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for worksheet authors.`,
+      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for the authors in the spreadsheet you uploaded.`,
       color: "info",
     });
   }
   if (failed) {
     toast.add({
       title: "Some ORCID iD lookups didn't finish",
-      description: `We couldn't look up ${failed} worksheet author${failed === 1 ? "" : "s"}. Use Find ORCID on a cell, or open AI Poster Extraction again to retry.`,
+      description: `We couldn't look up ${failed} author${failed === 1 ? "" : "s"} from the spreadsheet you uploaded. Use Find ORCID on a cell, or open Extract details again to retry.`,
       color: "warning",
     });
   }
@@ -2144,7 +2334,7 @@ async function discardFailedAndContinue() {
         description:
           result.removedCount === 1
             ? `${result.removedFileNames[0] ?? "One poster"} was removed from this batch.`
-            : `${result.removedCount} poster(s) that failed extraction were removed from this batch.`,
+            : `${result.removedCount} posters that failed extraction were removed from this batch.`,
         color: "neutral",
       });
     }
@@ -2189,7 +2379,7 @@ function requireCompletedExtractions(): boolean {
   toast.add({
     title: "No extracted posters",
     description:
-      "No posters in this batch have finished extraction. Go back to the AI poster extraction step.",
+      "No posters in this batch have finished extraction. Go back to the Extract details step.",
     color: "warning",
   });
 
@@ -2248,7 +2438,7 @@ function requireWorksheetOrcidLookup(): BulkImportStepBlock | null {
   return {
     title: "ORCID iDs still to look up",
     description:
-      "Some worksheet authors have not been looked up yet. This finishes on the AI Poster Extraction step.",
+      "Some authors from the spreadsheet you uploaded have not been looked up yet. This finishes on the Extract details step.",
     openInstead: "submit",
   };
 }
@@ -2259,7 +2449,7 @@ function requireExtractedPosters(): BulkImportStepBlock | null {
   return {
     title: "Extract new posters first",
     description:
-      "You added poster files after the last extraction run. Open the AI poster extraction step to process them.",
+      "You added poster files after the last extraction run. Open the Extract details step to process them.",
     openInstead: "submit",
   };
 }
@@ -2299,12 +2489,12 @@ defineStepHandlers({
           ? {
               title: "Extraction is paused",
               description:
-                "Resume extraction on the AI Poster Extraction step before opening Review Posters.",
+                "Resume extraction on the Extract details step first.",
             }
           : {
               title: "Extraction still in progress",
               description:
-                "Wait until every poster has finished or failed before opening Review Posters.",
+                "Wait until every poster has finished or failed extracting.",
             }
         : null),
     open: syncSubmitStepBatchProgress,
@@ -2326,9 +2516,9 @@ defineStepHandlers({
       (canContinueFromPreviewStep.value
         ? null
         : {
-            title: "Complete poster previews first",
+            title: "Some posters need fixes",
             description:
-              "Open the poster previews step and fix required metadata on every poster.",
+              "Fix the required fields on the Final check step first.",
           }),
     open: syncSubmitStepBatchProgress,
   },
@@ -2340,54 +2530,76 @@ async function startImport() {
 
   if (!hasUnsubmittedStagedPosters.value && stagedPosters.value.length === 0) {
     toast.add({
-      title: "Nothing to import",
-      description: "Add at least one poster file before submitting.",
+      title: "No posters yet",
+      description: "Add at least one poster file first.",
       color: "warning",
     });
+
     return;
   }
 
   if (!hasUnsubmittedStagedPosters.value) {
     toast.add({
-      title: "Nothing new to submit",
-      description: "Every staged file already has an extraction job.",
+      title: "Nothing new to extract",
+      description: "All posters are already extracted.",
       color: "info",
     });
+
     return;
   }
 
   if (!canProceedFromReview.value) {
     toast.add({
-      title: "Fix submission issues",
-      description: "Resolve license or file issues before submitting.",
+      title: "Can't start extraction",
+      description: reviewBlockedMessage.value,
       color: "warning",
     });
+
     return;
   }
 
   if (batchItems.value.length === 0 && stagedPosters.value.length === 0) {
     toast.add({
-      title: "Nothing to import",
-      description: "Fix submission issues before submitting.",
+      title: "No posters yet",
+      description: "Add at least one poster file first.",
       color: "warning",
     });
+
     return;
   }
 
   if (!jobId.value) {
     toast.add({
       title: "Save your batch first",
-      description:
-        "Complete the name step so this import is saved before submitting.",
+      description: "Name the batch on the Upload step first.",
       color: "warning",
     });
+
     return;
   }
 
   batchImportRunning.value = true;
 
   try {
-    await syncBulkStagedPostersFromStorage(jobId.value);
+    const storageCheck = await syncBulkStagedPostersFromStorage(jobId.value);
+    storageSyncWarning.value =
+      storageCheck.storageWarning ??
+      (storageCheck.syncedFromStorage
+        ? null
+        : bulkStorageWarning("unavailable"));
+    if (!storageCheck.syncedFromStorage) {
+      toast.add({
+        title:
+          storageSyncWarning.value?.title ??
+          "We couldn't verify your uploaded files",
+        description:
+          storageSyncWarning.value?.message ??
+          "Try again shortly, or contact us if this continues.",
+        color: "warning",
+      });
+
+      return;
+    }
     const jobAfterSync = await getBulkPosterSubmissionJob(jobId.value);
     stagedPosters.value = jobAfterSync.stagedPosters ?? [];
     rebuildBatchItemsFromJobAndStaged(
@@ -2396,10 +2608,11 @@ async function startImport() {
 
     if (!hasUnsubmittedStagedPosters.value) {
       toast.add({
-        title: "Nothing new to submit",
-        description: "Every staged file already has an extraction job.",
+        title: "Nothing new to extract",
+        description: "All posters are already extracted.",
         color: "info",
       });
+
       return;
     }
 
@@ -2412,17 +2625,17 @@ async function startImport() {
     await loadBatchExtractionStatusesFromItems();
     const addedCount = result.posters.length;
     toast.add({
-      title: addedCount > 0 ? "Posters submitted" : "Nothing new to submit",
+      title: addedCount > 0 ? "Extraction started" : "Nothing new to extract",
       description:
         addedCount > 0
-          ? `Created extraction jobs for ${addedCount} poster(s).`
-          : "Every staged file already has an extraction job.",
+          ? `Extracting ${addedCount} ${addedCount === 1 ? "poster" : "posters"}.`
+          : "All posters are already extracted.",
       color: addedCount > 0 ? "success" : "info",
     });
   } catch (error) {
     batchItems.value = [];
     toast.add({
-      title: "Could not submit batch",
+      title: "Could not start extraction",
       description:
         fetchErrorDescription(error) ??
         "Try again. If the problem persists, contact support.",
@@ -2454,9 +2667,27 @@ async function startImport() {
           />
         </div>
 
+        <ShareWorkflowProgress
+          mobile-only
+          :active="
+            Math.max(
+              0,
+              wizardSteps.findIndex((step) => stepShownActive(step.id)),
+            )
+          "
+          :labels="wizardSteps.map((step) => step.label)"
+          :available="wizardSteps.map((step) => canGoToStep(step.id))"
+          @select="
+            (index) => {
+              const step = wizardSteps[index];
+              if (step) openStep(step.id);
+            }
+          "
+        />
+
         <nav
-          aria-label="Bulk import progress"
-          class="relative min-w-0 overflow-visible"
+          aria-label="Batch progress"
+          class="relative hidden min-w-0 overflow-visible sm:block"
         >
           <ol
             ref="stepperScrollRef"
@@ -2495,6 +2726,7 @@ async function startImport() {
                     name="i-lucide-check"
                     class="size-4"
                   />
+
                   <span v-else>{{ index + 1 }}</span>
                 </span>
 
@@ -2518,6 +2750,16 @@ async function startImport() {
     </template>
 
     <div class="flex flex-col gap-8">
+      <UAlert
+        v-if="storageSyncWarning"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-cloud-alert"
+        :title="storageSyncWarning.title"
+        :description="storageSyncWarning.message"
+        :actions="storageSyncActions"
+      />
+
       <div
         v-if="wizardResumePending"
         class="flex items-center justify-center py-16"
@@ -2546,8 +2788,9 @@ async function startImport() {
 
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Posters
+              Step {{ currentStepNumber }}: Upload
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
             </p>
@@ -2562,7 +2805,7 @@ async function startImport() {
             <UFormField
               label="Batch name"
               name="importName"
-              description="Give your bulk posters upload a name that you will recognize on your dashboard."
+              description="Shown on your dashboard so you can come back later."
               required
               :hint="`${BULK_IMPORT_NAME_MIN_LENGTH}–${BULK_IMPORT_NAME_MAX_LENGTH} characters`"
             >
@@ -2584,7 +2827,7 @@ async function startImport() {
               multiple
               enable-directory-picker
               title="Drag and drop your posters here"
-              :accept="BULK_POSTER_UPLOAD_ACCEPT"
+              :accept="posterUploadAccept"
               :validate-file="validatePosterUploadFile"
               :resolve-dropped-files="readBulkPosterUploadDataTransfer"
               :hint="POSTER_ONLY_HINT"
@@ -2659,7 +2902,7 @@ async function startImport() {
                         variant="ghost"
                         icon="i-lucide-x"
                         :aria-label="`Remove ${row.fileName} from failed uploads`"
-                        @click="clearPosterRowStatus(row.fileName)"
+                        @click="dismissFailedPosterUpload(row.fileName)"
                       />
                     </li>
                   </ul>
@@ -2683,7 +2926,7 @@ async function startImport() {
                       size="sm"
                       class="tabular-nums"
                     >
-                      {{ stagedPosters.length }}
+                      {{ posterListRows.length }}
                     </UBadge>
                   </div>
 
@@ -2705,10 +2948,41 @@ async function startImport() {
                 </header>
 
                 <div
+                  v-if="posterSelectionExpanding"
+                  class="border-default space-y-2 border-b px-4 py-3"
+                  role="status"
+                >
+                  <p class="text-muted text-xs">
+                    {{
+                      archiveProgress
+                        ? `Reading ${archiveProgress.archive}: ${archiveProgress.completed} of ${archiveProgress.total} files`
+                        : "Reading selected files..."
+                    }}
+                  </p>
+
+                  <p
+                    v-if="archiveProgress?.fileName"
+                    class="text-muted truncate text-xs"
+                  >
+                    {{ archiveProgress.fileName }}
+                  </p>
+
+                  <UProgress
+                    :model-value="
+                      archiveProgress && archiveProgress.total
+                        ? (archiveProgress.completed / archiveProgress.total) *
+                          100
+                        : null
+                    "
+                    size="xs"
+                  />
+                </div>
+
+                <div
                   v-if="posterUploadProgressVisible"
                   class="border-default space-y-1.5 border-b px-4 py-3"
                   aria-live="polite"
-                  aria-busy="true"
+                  :aria-busy="posterUploadWorkersRunning"
                 >
                   <div
                     class="text-muted flex items-center justify-between gap-2 text-xs"
@@ -2716,7 +2990,10 @@ async function startImport() {
                     <span>{{ posterUploadProgressLabel }}</span>
 
                     <span class="tabular-nums">
-                      {{ posterUploadOverallPercent }}%
+                      {{ posterUploadQueueFinished }}/{{
+                        posterUploadQueueTotal
+                      }}
+                      processed
                     </span>
                   </div>
 
@@ -2770,34 +3047,61 @@ async function startImport() {
                       :key="row.id"
                       class="group/row hover:bg-elevated/50 flex min-h-11 items-center gap-3 px-4 py-2"
                     >
+                      <UIcon
+                        :name="posterFileIcon(row.fileName)"
+                        class="text-muted size-6 shrink-0"
+                      />
+
                       <div class="min-w-0 flex-1">
                         <p class="truncate text-sm" :title="row.fileName">
                           {{ row.fileName }}
                         </p>
 
+                        <p
+                          v-if="row.status !== 'stored'"
+                          class="text-muted mt-1 text-xs"
+                          role="status"
+                        >
+                          {{
+                            row.status === "queued"
+                              ? "Waiting to upload"
+                              : row.status === "saving"
+                                ? "Saving to storage..."
+                                : `Uploading ${posterUploadPercents[row.fileName] ?? 0}%`
+                          }}
+                        </p>
+
                         <UProgress
-                          v-if="row.status === 'uploading'"
-                          :model-value="posterUploadPercents[row.fileName] ?? 0"
+                          v-if="
+                            row.status === 'uploading' ||
+                            row.status === 'saving'
+                          "
+                          :model-value="
+                            row.status === 'saving'
+                              ? null
+                              : (posterUploadPercents[row.fileName] ?? 0)
+                          "
                           size="2xs"
                           class="mt-1.5"
                         />
                       </div>
 
-                      <span
-                        v-if="row.status === 'uploading'"
-                        class="text-muted shrink-0 text-xs tabular-nums"
+                      <UBadge
+                        v-if="row.status === 'stored'"
+                        color="success"
+                        variant="subtle"
+                        size="xs"
+                        >Uploaded</UBadge
                       >
-                        {{ posterUploadPercents[row.fileName] ?? 0 }}%
-                      </span>
 
                       <UButton
-                        v-if="row.filePath && row.status !== 'uploading'"
-                        color="neutral"
+                        v-if="row.filePath && row.status === 'stored'"
+                        color="error"
                         variant="ghost"
                         size="xs"
-                        icon="i-lucide-x"
+                        icon="i-lucide-trash-2"
                         :aria-label="`Remove ${row.fileName}`"
-                        class="shrink-0 opacity-100 transition-opacity focus-visible:opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100"
+                        class="text-error/60 hover:text-error shrink-0 opacity-100 transition focus-visible:opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100"
                         :disabled="
                           !jobId ||
                           posterUploadRunning ||
@@ -2831,11 +3135,12 @@ async function startImport() {
             label="Back"
             to="/dashboard"
           />
+
           <UButton
             color="primary"
             icon="i-lucide-arrow-right"
             trailing
-            label="Save and Continue"
+            label="Save and continue"
             :loading="
               posterUploadRunning || batchNameSaving || stepTransitionPending
             "
@@ -2848,8 +3153,9 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Conference Information
+              Step {{ currentStepNumber }}: Conference
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
             </p>
@@ -3000,11 +3306,12 @@ async function startImport() {
             label="Back"
             @click="backStep()"
           />
+
           <UButton
             color="primary"
             icon="i-lucide-arrow-right"
             trailing
-            label="Save and Continue"
+            label="Save and continue"
             :loading="stepTransitionPending"
             @click="continueStep()"
           />
@@ -3015,11 +3322,18 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: License Information
+              Step {{ currentStepNumber }}: License
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
             </p>
+
+            <p class="mt-2 text-sm font-medium">
+              You need permission from each poster's authors to share it under
+              this license.
+            </p>
+
             <p class="text-muted mt-2 text-sm">
               Not sure which license to pick? Compare common licenses at
               <ULink
@@ -3089,11 +3403,12 @@ async function startImport() {
             label="Back"
             @click="backStep()"
           />
+
           <UButton
             color="primary"
             icon="i-lucide-arrow-right"
             trailing
-            label="Save and Continue"
+            label="Save and continue"
             :loading="stepTransitionPending"
             @click="continueStep()"
           />
@@ -3104,8 +3419,9 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: AI Poster Extraction
+              Step {{ currentStepNumber }}: Extract details
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ submitStepIntro }}
             </p>
@@ -3122,7 +3438,7 @@ async function startImport() {
             variant="soft"
             icon="i-lucide-shield-check"
             title="Your posters stay private"
-            description="Extraction uses an open model that runs on our own server. Your poster files and extracted data are not remembered by the model and are never used to train or improve it."
+            description="Extraction runs on our own server. Your posters are never used to train AI."
           />
 
           <div
@@ -3142,15 +3458,16 @@ async function startImport() {
               name="i-lucide-loader-circle"
               class="text-primary size-10 animate-spin"
             />
+
             <p v-if="batchImportRunning" class="text-muted text-sm">
-              Starting metadata extraction for your posters…
+              Starting extraction…
             </p>
           </div>
 
           <div v-else-if="submitStepAwaitingStart" class="space-y-4">
             <UCheckbox
               v-model="extractionAccuracyConfirmed"
-              label="I understand that due to the nature and unstructured variability of conference posters, there may be minor defects in the extraction of my posters, and it is my responsibility to review them after extraction."
+              label="AI can make mistakes. I'll review the extracted details before publishing."
             />
 
             <div class="flex flex-wrap items-center gap-3">
@@ -3169,6 +3486,7 @@ async function startImport() {
 
               <span class="text-muted flex items-center gap-1 text-sm">
                 <UIcon name="i-lucide-chart-bar" class="size-4 shrink-0" />
+
                 <ULink
                   to="https://docs.posters.science/docs/extraction.html#accuracy"
                   target="_blank"
@@ -3190,8 +3508,10 @@ async function startImport() {
             <div v-if="batchItems.length > 0" class="space-y-2">
               <div class="flex items-center justify-between text-sm">
                 <span class="text-muted">{{ overallProgressLabel }}</span>
+
                 <span class="font-medium">{{ overallProgress }}%</span>
               </div>
+
               <UProgress :model-value="overallProgress" size="sm" />
             </div>
 
@@ -3202,6 +3522,7 @@ async function startImport() {
               <p class="text-muted text-sm">
                 You can pause extraction at any time and resume it later.
               </p>
+
               <UButton
                 size="sm"
                 color="neutral"
@@ -3224,6 +3545,7 @@ async function startImport() {
                     : `Extraction is paused for ${batchStoppedCount} posters.`
                 }}
               </p>
+
               <UButton
                 size="sm"
                 color="primary"
@@ -3245,6 +3567,7 @@ async function startImport() {
                 class="flex min-w-0 flex-1 flex-col gap-2"
               >
                 <h4 class="text-sm font-semibold">Extraction progress</h4>
+
                 <div
                   class="border-default max-h-[1000px] overflow-auto rounded-lg border"
                 >
@@ -3257,6 +3580,7 @@ async function startImport() {
                         class="flex w-full items-center justify-between gap-4 pe-1"
                       >
                         <span>Poster file</span>
+
                         <span class="text-muted font-medium">Progress</span>
                       </div>
                     </template>
@@ -3271,6 +3595,7 @@ async function startImport() {
                         >
                           {{ row.original.fileName }}
                         </span>
+
                         <UBadge
                           class="shrink-0"
                           :color="batchStatusColor(row.original.status)"
@@ -3294,6 +3619,7 @@ async function startImport() {
                   <h4 class="text-sm font-semibold">
                     Failed extractions ({{ batchFailedItems.length }})
                   </h4>
+
                   <UButton
                     size="sm"
                     color="neutral"
@@ -3389,7 +3715,7 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 id="bulk-workbook-heading" class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Review Posters
+              Step {{ currentStepNumber }}: Review posters
             </h3>
           </div>
 
@@ -3420,7 +3746,7 @@ async function startImport() {
             color="primary"
             icon="i-lucide-arrow-right"
             trailing
-            label="Save and Continue"
+            label="Save and continue"
             :loading="stepTransitionPending"
             @click="continueStep()"
           />
@@ -3434,8 +3760,9 @@ async function startImport() {
               id="bulk-poster-previews-heading"
               class="text-base font-semibold"
             >
-              Step {{ currentStepNumber }}: Poster Previews
+              Step {{ currentStepNumber }}: Final check
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
             </p>
@@ -3468,7 +3795,7 @@ async function startImport() {
             color="primary"
             icon="i-lucide-arrow-right"
             trailing
-            label="Save and Continue"
+            label="Save and continue"
             @click="continueStep()"
           />
         </div>
@@ -3478,8 +3805,9 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Submit
+              Step {{ currentStepNumber }}: Publish
             </h3>
+
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
             </p>
@@ -3518,6 +3846,7 @@ async function startImport() {
           One poster could not be extracted. Continuing will permanently remove
           it from this batch, including its stored file and draft record.
         </template>
+
         <template v-else>
           {{ batchFailedCount }} posters could not be extracted. Continuing will
           permanently remove them from this batch, including their stored files
@@ -3530,6 +3859,7 @@ async function startImport() {
       >
         <li v-for="item in batchFailedItems" :key="item.id" class="px-3 py-2">
           <span class="font-medium">{{ item.fileName }}</span>
+
           <p
             v-if="item.error"
             class="text-muted mt-0.5 text-xs"
@@ -3553,6 +3883,7 @@ async function startImport() {
         :disabled="continueToReviewSaving"
         @click="discardFailedConfirmOpen = false"
       />
+
       <UButton
         color="warning"
         label="Remove and continue"
@@ -3564,8 +3895,8 @@ async function startImport() {
 
   <UModal
     v-model:open="deleteAllPostersModalOpen"
-    title="Delete all staged posters?"
-    description="This removes every poster file from storage for this bulk import."
+    title="Delete all posters?"
+    description="This removes every poster file from this batch."
     class="max-w-md"
   >
     <template #footer>
@@ -3576,6 +3907,7 @@ async function startImport() {
         :disabled="deleteAllPostersLoading"
         @click="deleteAllPostersModalOpen = false"
       />
+
       <UButton
         color="error"
         label="Delete all"
@@ -3588,19 +3920,20 @@ async function startImport() {
   <UModal
     v-model:open="duplicateReplaceModalOpen"
     :dismissible="false"
-    title="File names already in this import"
+    title="File names already in this batch"
     class="max-w-lg"
   >
     <template #body>
       <p class="text-muted text-sm">
         {{
           duplicateReplaceNames.length === 1
-            ? "1 poster file matches a name already saved for this import."
-            : `${duplicateReplaceNames.length} poster files match names already saved for this import.`
+            ? "1 poster file matches a name already in this batch."
+            : `${duplicateReplaceNames.length} poster files match names already in this batch.`
         }}
         Choose once for all of them. Other files in your selection will still
         upload.
       </p>
+
       <ul
         class="border-default divide-default mt-3 max-h-60 divide-y overflow-y-auto rounded-md border text-sm"
       >
@@ -3613,6 +3946,7 @@ async function startImport() {
           {{ name }}
         </li>
       </ul>
+
       <p class="text-muted mt-3 text-sm">
         Replace all removes the saved copies and uploads your new files. Keep
         existing skips uploading these names only.
@@ -3626,6 +3960,7 @@ async function startImport() {
         label="Cancel upload"
         @click="resolveDuplicateReplace('cancel')"
       />
+
       <UButton
         color="neutral"
         variant="soft"
@@ -3636,6 +3971,7 @@ async function startImport() {
         "
         @click="resolveDuplicateReplace('skip')"
       />
+
       <UButton
         color="primary"
         :label="duplicateReplaceNames.length === 1 ? 'Replace' : 'Replace all'"
@@ -3646,14 +3982,14 @@ async function startImport() {
 
   <UModal
     v-model:open="previewValidationModalOpen"
-    title="Fix metadata before publishing"
+    title="Some posters need fixes"
     class="max-w-xl"
   >
     <template #body>
       <p class="text-muted text-sm">
-        Every poster must have its required metadata before you can continue to
-        submit. Open a poster below to fix its issues.
+        Fill in the required fields for each poster below before publishing.
       </p>
+
       <p class="text-muted mt-3 mb-2 text-xs">
         {{
           previewValidationGroups.length || bulkMetadataValidation.invalidCount
@@ -3666,11 +4002,12 @@ async function startImport() {
         }}
         with issues
       </p>
+
       <div
         class="border-default max-h-[min(24rem,55vh)] overflow-y-auto overscroll-y-contain rounded-md border p-3"
         tabindex="0"
         role="region"
-        aria-label="Posters with incomplete metadata"
+        aria-label="Posters with missing fields"
       >
         <section
           v-for="group in previewValidationGroups"
@@ -3680,6 +4017,7 @@ async function startImport() {
           <div class="mb-1.5 flex items-center justify-between gap-2">
             <h4 class="flex min-w-0 items-center gap-2 text-sm font-semibold">
               <span class="truncate">{{ group.fileName }}</span>
+
               <UBadge
                 color="error"
                 variant="subtle"
@@ -3687,6 +4025,7 @@ async function startImport() {
                 :label="String(group.issues.length)"
               />
             </h4>
+
             <UButton
               size="xs"
               color="primary"
@@ -3697,12 +4036,14 @@ async function startImport() {
               class="shrink-0"
             />
           </div>
+
           <ul class="list-disc space-y-1 pl-4 text-sm">
             <li v-for="(issue, index) in group.issues" :key="index">
               {{ issue }}
             </li>
           </ul>
         </section>
+
         <p v-if="previewValidationGroups.length === 0" class="text-sm">
           {{
             bulkMetadataValidation.invalidCount === 1

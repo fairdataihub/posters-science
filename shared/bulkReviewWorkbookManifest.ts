@@ -9,7 +9,8 @@ export const BULK_REVIEW_WORKBOOK_HEADER_ROW = 1;
 export const BULK_REVIEW_WORKBOOK_INSTRUCTION_ROW = 2;
 export const BULK_REVIEW_WORKBOOK_REQUIREMENT_ROW = 3;
 /** @deprecated Use BULK_REVIEW_WORKBOOK_REQUIREMENT_ROW */
-export const BULK_REVIEW_WORKBOOK_TIER_ROW = BULK_REVIEW_WORKBOOK_REQUIREMENT_ROW;
+export const BULK_REVIEW_WORKBOOK_TIER_ROW =
+  BULK_REVIEW_WORKBOOK_REQUIREMENT_ROW;
 export const BULK_REVIEW_WORKBOOK_FIRST_DATA_ROW = 4;
 
 /** Columns locked when the sheet is protected (empty = all data cells stay editable). */
@@ -18,10 +19,7 @@ export const BULK_REVIEW_WORKBOOK_LOCKED_FILL_KEYS = [] as const;
 export const BULK_IMPORT_METADATA_REVIEW_TEMPLATE_RELATIVE_PATH =
   "public/bulk-submission-templates/metadata-review.xlsx";
 
-export type BulkReviewFieldTier =
-  | "system"
-  | "extracted"
-  | "optional";
+export type BulkReviewFieldTier = "system" | "extracted" | "optional";
 
 export type BulkReviewWorkbookColumn = {
   /** Human-readable column title in row 1 */
@@ -155,12 +153,14 @@ export const BULK_REVIEW_WORKBOOK_SHEET_TABLE_CAPTIONS = "Table captions";
 export const BULK_REVIEW_WORKBOOK_SHEET_IMAGE_CAPTIONS = "Image captions";
 
 /** Older templates may use these tab titles; import still accepts them. */
-export const BULK_REVIEW_WORKBOOK_SHEET_LEGACY_ALIASES: Record<string, string[]> =
-  {
-    [BULK_REVIEW_WORKBOOK_SHEET_ABOUT]: ["About the poster"],
-    [BULK_REVIEW_WORKBOOK_SHEET_CREATORS]: ["Contributors"],
-    [BULK_REVIEW_WORKBOOK_SHEET_ADDITIONAL]: ["Additional Information"],
-  };
+export const BULK_REVIEW_WORKBOOK_SHEET_LEGACY_ALIASES: Record<
+  string,
+  string[]
+> = {
+  [BULK_REVIEW_WORKBOOK_SHEET_ABOUT]: ["About the poster"],
+  [BULK_REVIEW_WORKBOOK_SHEET_CREATORS]: ["Contributors"],
+  [BULK_REVIEW_WORKBOOK_SHEET_ADDITIONAL]: ["Additional Information"],
+};
 
 export function bulkReviewWorkbookResolveSheetName(
   canonicalName: string,
@@ -172,7 +172,7 @@ export function bulkReviewWorkbookResolveSheetName(
 }
 
 /** Inline affiliation pairs on the Creators sheet (name + ROR per slot). */
-export const BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT = 10;
+export const BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT = 30;
 
 export function contributorAffiliationNameFillKey(slot: number): string {
   return `contributor_affiliation_${slot}_name`;
@@ -180,6 +180,62 @@ export function contributorAffiliationNameFillKey(slot: number): string {
 
 export function contributorAffiliationRorFillKey(slot: number): string {
   return `contributor_affiliation_${slot}_ror`;
+}
+
+/**
+ * Not a column: a creator's affiliations past the last slot, as JSON, so the
+ * in-app grid can save them back. Every creator row has it, empty or not.
+ */
+export const MORE_AFFILIATIONS_KEY = "contributor_affiliation_more";
+
+export type MoreAffiliation = {
+  name: string;
+  affiliationIdentifier?: string;
+  affiliationIdentifierScheme?: string;
+  schemeURI?: string;
+};
+
+/** Affiliations with a name, from stored metadata or a parsed cell. */
+export function namedAffiliations(value: unknown): MoreAffiliation[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.flatMap((entry) => {
+    const fields: Record<string, unknown> =
+      typeof entry === "string" ? { name: entry } : (entry ?? {});
+    const text = (key: string) => {
+      const field = fields[key];
+
+      return typeof field === "string" ? field.trim() : "";
+    };
+    const name = text("name");
+    const affiliationIdentifier = text("affiliationIdentifier");
+    const affiliationIdentifierScheme = text("affiliationIdentifierScheme");
+    const schemeURI = text("schemeURI");
+
+    return name
+      ? [
+          {
+            name,
+            ...(affiliationIdentifier && { affiliationIdentifier }),
+            ...(affiliationIdentifierScheme && { affiliationIdentifierScheme }),
+            ...(schemeURI && { schemeURI }),
+          },
+        ]
+      : [];
+  });
+}
+
+export function parseMoreAffiliations(cell?: string): MoreAffiliation[] {
+  if (!cell) return [];
+  try {
+    return namedAffiliations(JSON.parse(cell));
+  } catch {
+    return [];
+  }
+}
+
+export function moreAffiliationsCell(affiliations: MoreAffiliation[]): string {
+  return affiliations.length > 0 ? JSON.stringify(affiliations) : "";
 }
 
 function contributorAffiliationColumns(): BulkReviewWorkbookColumn[] {
@@ -209,18 +265,22 @@ function contributorAffiliationColumns(): BulkReviewWorkbookColumn[] {
         contributorAffiliationRorFillKey(slot),
         `creators[].affiliation[${slot - 1}].affiliationIdentifier`,
         "optional",
-        { requirement: "optional", width: 28, hint: "ROR URL for this affiliation" },
+        {
+          requirement: "optional",
+          width: 28,
+          hint: "ROR URL for this affiliation",
+        },
       ),
     );
   }
+
   return columns;
 }
 
 export const BULK_REVIEW_WORKBOOK_SHEETS: BulkReviewWorkbookSheet[] = [
   {
     name: BULK_REVIEW_WORKBOOK_SHEET_ABOUT,
-    description:
-      "Mandatory: title, description, keywords.",
+    description: "Mandatory: title, description, keywords.",
     grain: "poster",
     columns: [
       col("Poster ID", "poster_id", "poster.id", "system", { width: 12 }),
@@ -492,9 +552,15 @@ export const BULK_REVIEW_WORKBOOK_SHEETS: BulkReviewWorkbookSheet[] = [
         "optional",
         { width: 36 },
       ),
-      col("Scheme URI", "scheme_uri", "fundingReferences[].schemeUri", "optional", {
-        width: 28,
-      }),
+      col(
+        "Scheme URI",
+        "scheme_uri",
+        "fundingReferences[].schemeUri",
+        "optional",
+        {
+          width: 28,
+        },
+      ),
       col(
         "Award number",
         "award_number",
@@ -509,16 +575,21 @@ export const BULK_REVIEW_WORKBOOK_SHEETS: BulkReviewWorkbookSheet[] = [
         "optional",
         { width: 28 },
       ),
-      col("Award URI", "award_uri", "fundingReferences[].awardUri", "optional", {
-        width: 32,
-      }),
+      col(
+        "Award URI",
+        "award_uri",
+        "fundingReferences[].awardUri",
+        "optional",
+        {
+          width: 32,
+        },
+      ),
     ],
   },
   {
     name: BULK_REVIEW_WORKBOOK_SHEET_POSTER_CONTENT,
     rowNoun: "section",
-    description:
-      "Optional: poster body sections. One row per section.",
+    description: "Optional: poster body sections. One row per section.",
     grain: "section",
     columns: [
       col("Poster ID", "poster_id", "poster.id", "system", { width: 12 }),
@@ -601,12 +672,15 @@ export function bulkReviewWorkbookColumnByFillKey(
 
 function requirementRowValues(columns: BulkReviewWorkbookColumn[]): string[] {
   return columns.map(
-    (col) => BULK_REVIEW_REQUIREMENT_ROW_LABEL[bulkReviewColumnRequirementFor(col)],
+    (col) =>
+      BULK_REVIEW_REQUIREMENT_ROW_LABEL[bulkReviewColumnRequirementFor(col)],
   );
 }
 
 function rowHasRequirementLabels(
-  sheet: { getRow: (n: number) => { getCell: (c: number) => { value: unknown } } },
+  sheet: {
+    getRow: (n: number) => { getCell: (c: number) => { value: unknown } };
+  },
   rowNumber: number,
   columnCount: number,
 ): boolean {
@@ -620,20 +694,30 @@ function rowHasRequirementLabels(
           : String(raw).trim();
     if (text === "Required" || text === "Optional") return true;
   }
+
   return false;
 }
 
 /** New templates use row 4+; older templates used row 3 after a single Required/Optional row. */
 export function bulkReviewWorkbookDetectFirstDataRow(
-  sheet: { getRow: (n: number) => { getCell: (c: number) => { value: unknown } } },
+  sheet: {
+    getRow: (n: number) => { getCell: (c: number) => { value: unknown } };
+  },
   columnCount: number,
 ): number {
-  if (rowHasRequirementLabels(sheet, BULK_REVIEW_WORKBOOK_REQUIREMENT_ROW, columnCount)) {
+  if (
+    rowHasRequirementLabels(
+      sheet,
+      BULK_REVIEW_WORKBOOK_REQUIREMENT_ROW,
+      columnCount,
+    )
+  ) {
     return BULK_REVIEW_WORKBOOK_FIRST_DATA_ROW;
   }
   if (rowHasRequirementLabels(sheet, 2, columnCount)) {
     return 3;
   }
+
   return BULK_REVIEW_WORKBOOK_FIRST_DATA_ROW;
 }
 

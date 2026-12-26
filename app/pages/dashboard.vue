@@ -174,6 +174,7 @@ const {
   progressKind: inProgressFilter,
   progressSearch: inProgressSearch,
   batchStatuses,
+  draftTypes,
   search: publishedSearch,
   sort: publishedSort,
   repositories: repositoryFilter,
@@ -249,31 +250,35 @@ const inProgressFilterOptions = computed((): InProgressFilterOption[] => {
     {
       value: "all",
       label: "All in progress",
+      icon: "i-lucide-pencil-line",
       count: inProgressDashboardItems.value.length,
     },
     {
       value: "individual",
       label: "Individual uploads",
+      icon: "i-lucide-file-up",
       count: inProgressDashboardItems.value.filter(
         (item) => item.type === "poster",
       ).length,
     },
     {
       value: "bulk",
-      label: "Bulk uploads",
+      label: "Batches",
+      icon: "i-lucide-files",
       count: bulkSubmissions.value.length,
     },
   ];
 
-  // While the feed loads, keep every kind so the dropdown shows at once.
-  return options.filter(
-    (option) =>
-      feedLoading.value ||
-      option.value === "all" ||
-      option.count > 0 ||
-      (activeDashboardTab.value === "in-progress" &&
-        option.value === inProgressFilter.value),
-  );
+  options.push({
+    value: "downloaded",
+    label: "Downloaded entries",
+    icon: "i-lucide-download",
+    count: inProgressDashboardItems.value.filter(
+      (item) => item.type === "poster" && item.poster.status === "downloaded",
+    ).length,
+  });
+
+  return options;
 });
 
 const filteredInProgressItems = computed(() => {
@@ -284,11 +289,41 @@ const filteredInProgressItems = computed(() => {
     if (inProgressFilter.value === "individual" && item.type !== "poster")
       return false;
     if (
-      batchStatuses.value.length &&
-      (item.type !== "bulk" ||
-        !batchStatuses.value.includes(dashboardBatchStatus(item.bulk)))
+      inProgressFilter.value === "downloaded" &&
+      (item.type !== "poster" || item.poster.status !== "downloaded")
     )
       return false;
+    if (
+      draftTypes.value.length &&
+      (item.type !== "poster" ||
+        item.poster.status !== "draft" ||
+        !draftTypes.value.includes(
+          item.poster.versionRootId ? "version" : "first",
+        ))
+    )
+      return false;
+    if (batchStatuses.value.length) {
+      const status =
+        item.type === "bulk"
+          ? dashboardBatchStatus(item.bulk)
+          : item.poster.extractionJob?.status === "failed"
+            ? "failed"
+            : item.poster.extractionJob &&
+                !item.poster.extractionJob.completed &&
+                ["pending", "processing", "queued"].includes(
+                  item.poster.extractionJob.status,
+                )
+              ? "extracting"
+              : item.poster.status === "draft"
+                ? "review"
+                : "ready";
+      const isDraft = item.type === "bulk" || item.poster.status === "draft";
+      if (
+        !(batchStatuses.value.includes("draft") && isDraft) &&
+        !batchStatuses.value.includes(status)
+      )
+        return false;
+    }
     const text =
       item.type === "bulk"
         ? item.bulk.name
@@ -301,6 +336,7 @@ const filteredInProgressItems = computed(() => {
 function clearInProgressSearchAndFilters() {
   inProgressSearch.value = "";
   batchStatuses.value = [];
+  draftTypes.value = [];
 }
 
 const publishedPosters = computed(() =>
@@ -392,10 +428,10 @@ const publishedFilterTests: Record<
 // Only show specialized categories once the account has relevant content.
 const publishedFilterOptions = computed((): PublishedFilterOption[] => {
   const options: Omit<PublishedFilterOption, "count">[] = [
-    { value: "all", label: "All published" },
+    { value: "all", label: "All published", icon: "i-lucide-circle-check" },
     { value: "owned", label: "Shared by you", icon: "i-lucide-upload" },
     { value: "claimed", label: "Claimed", icon: "i-heroicons-hand-raised" },
-    { value: "bulk", label: "Bulk uploads", icon: "i-lucide-library-big" },
+    { value: "bulk", label: "Batches", icon: "i-lucide-library-big" },
     // FEATURE FLAG (versioning)
     ...(versioningEnabled
       ? [
@@ -424,7 +460,7 @@ const publishedFilterOptions = computed((): PublishedFilterOption[] => {
       .filter(
         (option) =>
           feedLoading.value ||
-          option.value === "all" ||
+          ["all", "owned", "claimed", "bulk"].includes(option.value) ||
           option.count > 0 ||
           (option.value === "bulk" &&
             completedBulkSubmissions.value.length > 0) ||
@@ -873,7 +909,7 @@ const publishedTabHasItems = computed(
 const activeTabHasItems = computed(() => activeTabListItems.value.length > 0);
 const activeDashboardDescription = computed(() => {
   if (activeDashboardTab.value === "in-progress") {
-    return "Posters and bulk submissions that still need your attention.";
+    return "Posters and batches that still need your attention.";
   }
 
   // FEATURE FLAG (versioning)
@@ -1154,6 +1190,12 @@ const modalPoster = ref<Poster | null>(null);
 const modalDoi = ref("");
 const modalLicense = ref("");
 const modalPublisher = ref("");
+const modalPublisherChoice = ref("");
+const publisherOptions = [
+  { label: "Zenodo", value: "Zenodo", icon: "i-simple-icons-zenodo" },
+  { label: "Figshare", value: "Figshare", icon: "i-simple-icons-figshare" },
+  { label: "Other", value: "other", icon: "i-lucide-globe" },
+];
 const isSaving = ref(false);
 const doiError = ref("");
 const toast = useToast();
@@ -1736,11 +1778,11 @@ async function deleteBulkImport() {
 
     const kept = result.keptPublishedPosterCount ?? 0;
     toast.add({
-      title: "Bulk submission deleted",
+      title: "Batch deleted",
       description:
         kept > 0
           ? `Draft posters were removed. ${kept === 1 ? "One published poster" : `${kept} published posters`} from this batch remain on your dashboard.`
-          : "Your bulk submission and its draft posters have been removed.",
+          : "Your batch and its draft posters have been removed.",
       color: "success",
     });
 
@@ -1751,7 +1793,7 @@ async function deleteBulkImport() {
     console.error(err);
     toast.add({
       title: "Error",
-      description: "There was a problem deleting this bulk submission.",
+      description: "There was a problem deleting this batch.",
       color: "error",
     });
   } finally {
@@ -2402,6 +2444,12 @@ function openPublicationModal(poster: Poster) {
   modalDoi.value = poster.posterMetadata?.doi ?? "";
   modalLicense.value = poster.posterMetadata?.license ?? "";
   modalPublisher.value = poster.posterMetadata?.publisher ?? "";
+  modalPublisherChoice.value =
+    publisherOptions.find(
+      (option) =>
+        option.value.toLowerCase() === modalPublisher.value.toLowerCase() &&
+        option.value !== "other",
+    )?.value ?? (modalPublisher.value ? "other" : "");
   doiError.value = "";
   modalOpen.value = true;
 }
@@ -2423,7 +2471,10 @@ async function savePublicationInfo() {
       body: {
         doi: modalDoi.value ? normalizeDoi(modalDoi.value) : undefined,
         license: modalLicense.value || undefined,
-        publisher: modalPublisher.value || undefined,
+        publisher:
+          (modalPublisherChoice.value === "other"
+            ? modalPublisher.value.trim()
+            : modalPublisherChoice.value) || undefined,
       },
     });
 
@@ -2711,13 +2762,13 @@ function posterMenuItems(poster: Poster) {
     <template #actions>
       <!-- /share lets people choose one poster or a batch. -->
       <UButton
-        label="Share Posters"
+        label="New draft"
         to="/share"
         size="md"
         trailing-icon="line-md:file-upload"
         color="primary"
         variant="solid"
-        aria-label="Share Posters"
+        aria-label="New draft"
         :ui="{ label: 'max-sm:hidden' }"
       />
     </template>
@@ -2730,14 +2781,15 @@ function posterMenuItems(poster: Poster) {
             inProgressDashboardItems.length > 0 ||
             inProgressSearch ||
             batchStatuses.length ||
+            draftTypes.length ||
             inProgressFilter !== 'all')
         "
         v-model:search="inProgressSearch"
         v-model:kind="inProgressFilter"
         v-model:statuses="batchStatuses"
+        v-model:draft-types="draftTypes"
         :kinds="inProgressFilterOptions"
         :result-summary="activeResultSummary"
-        :has-batches="bulkSubmissions.length > 0"
         :loading="feedLoading"
       />
 
@@ -2823,6 +2875,7 @@ function posterMenuItems(poster: Poster) {
           (inProgressDashboardItems.length > 0 ||
             inProgressSearch ||
             batchStatuses.length ||
+            draftTypes.length ||
             inProgressFilter !== 'all'))
       "
       class="space-y-3"
@@ -3359,7 +3412,7 @@ function posterMenuItems(poster: Poster) {
                             size="sm"
                             icon="i-lucide-library-big"
                             class="max-w-56"
-                            :title="`From the bulk upload ${poster.bulkSubmission.name}`"
+                            :title="`From the batch ${poster.bulkSubmission.name}`"
                           >
                             <span class="truncate">
                               {{ poster.bulkSubmission.name }}
@@ -3878,7 +3931,7 @@ function posterMenuItems(poster: Poster) {
           {{
             activeDashboardTab === "published"
               ? "Your published posters will appear here after your first submission."
-              : "Start sharing a poster or bulk upload. Your drafts will appear here."
+              : "Start sharing a poster or a batch. Your drafts will appear here."
           }}
         </p>
       </NuxtLink>
@@ -3975,14 +4028,15 @@ function posterMenuItems(poster: Poster) {
 
             <UiFileUpload
               v-if="versionFileMode === 'upload'"
+              variant="compact"
+              title="Drag and drop your new poster file here"
               :accept="POSTER_FILE_ACCEPT"
               :validate-file="validateVersionFile"
               :hint="VERSION_FILE_HINT"
+              class="min-h-56"
               @on-change="versionFiles = $event"
               @on-reject="onVersionFileRejected"
-            >
-              <UiFileUploadGrid />
-            </UiFileUpload>
+            />
 
             <UFormField v-if="versionFileMode === 'upload'" label="Metadata">
               <URadioGroup
@@ -4353,21 +4407,21 @@ function posterMenuItems(poster: Poster) {
       </template>
     </UModal>
 
-    <UModal v-model:open="bulkDeleteModalOpen" title="Delete bulk submission">
+    <UModal v-model:open="bulkDeleteModalOpen" title="Delete batch">
       <template #body>
         <p class="text-sm">
           Are you sure you want to delete
           <span class="font-medium">{{
-            bulkToDelete?.name || "this bulk submission"
+            bulkToDelete?.name || "this batch"
           }}</span
           >?
 
           <template v-if="bulkToDelete?.status === 'processing'">
-            Staged files and draft posters from this submission will be removed.
+            Poster files and draft posters in this batch will be removed.
           </template>
 
           <template v-else>
-            Staged poster files for this submission will be removed.
+            Poster files in this batch will be removed.
           </template>
           This cannot be undone.
         </p>
@@ -4391,7 +4445,12 @@ function posterMenuItems(poster: Poster) {
     </UModal>
 
     <!-- Publication info modal -->
-    <UModal v-model:open="modalOpen" title="Update Publication Information">
+    <USlideover
+      v-model:open="modalOpen"
+      title="Update Publication Information"
+      description="Add publication metadata to this downloaded entry."
+      :ui="{ content: 'max-w-xl' }"
+    >
       <template #body>
         <p class="text-muted mb-4 text-sm">
           Now that your poster has been shared, add the details below to keep
@@ -4418,9 +4477,22 @@ function posterMenuItems(poster: Poster) {
           </UFormField>
 
           <UFormField label="Publisher" name="publisher">
+            <USelect
+              v-model="modalPublisherChoice"
+              :items="publisherOptions"
+              placeholder="Select a publisher"
+              class="w-full"
+            />
+          </UFormField>
+
+          <UFormField
+            v-if="modalPublisherChoice === 'other'"
+            label="Other publisher"
+            name="otherPublisher"
+          >
             <UInput
               v-model="modalPublisher"
-              placeholder="e.g. Zenodo, Figshare"
+              placeholder="Publisher name"
               class="w-full"
             />
           </UFormField>
@@ -4442,6 +4514,6 @@ function posterMenuItems(poster: Poster) {
           </UButton>
         </div>
       </template>
-    </UModal>
+    </USlideover>
   </DashboardPage>
 </template>

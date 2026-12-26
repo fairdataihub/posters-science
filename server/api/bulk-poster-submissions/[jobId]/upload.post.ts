@@ -104,7 +104,7 @@ export default defineEventHandler(async (event) => {
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
   // New posters couldn't start extraction while held, so refuse them here.
@@ -123,11 +123,12 @@ export default defineEventHandler(async (event) => {
   });
 
   if (rejection) {
-    const statusCode = fileEntry.data.length > MAX_POSTER_FILE_SIZE_BYTES
-      ? 413
-      : fileEntry.data.length === 0
-        ? 400
-        : 415;
+    const statusCode =
+      fileEntry.data.length > MAX_POSTER_FILE_SIZE_BYTES
+        ? 413
+        : fileEntry.data.length === 0
+          ? 400
+          : 415;
 
     throw createError({
       statusCode,

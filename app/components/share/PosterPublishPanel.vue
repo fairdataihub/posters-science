@@ -43,7 +43,7 @@ async function openPosterJsonPreview() {
     );
   } catch (err) {
     toast.add({
-      title: "Preview Failed",
+      title: "Preview failed",
       description:
         err instanceof Error ? err.message : "Could not load poster.json",
       color: "error",
@@ -132,7 +132,6 @@ watch(figshareOff, (off) => {
 
 // Download state
 const isDownloading = ref(false);
-const downloadAcknowledged = ref(false);
 
 async function downloadMetadata() {
   isDownloading.value = true;
@@ -156,7 +155,7 @@ async function downloadMetadata() {
         if (text) message = text.slice(0, 120);
       }
       toast.add({
-        title: "Download Failed",
+        title: "Download failed",
         description: message,
         color: "error",
       });
@@ -183,7 +182,7 @@ async function downloadMetadata() {
   } catch (err) {
     console.error("[download]", err);
     toast.add({
-      title: "Download Failed",
+      title: "Download failed",
       description:
         err instanceof Error
           ? err.message
@@ -233,11 +232,11 @@ const selectableDepositions = computed(() =>
 
 const depositionModeOptions = [
   {
-    label: "Create a new Zenodo deposition",
+    label: "Create a new Zenodo record",
     value: "new",
   },
   {
-    label: "Create a new version of an existing Zenodo deposition",
+    label: "Add a new version to an existing Zenodo record",
     value: "existing",
   },
 ];
@@ -599,7 +598,7 @@ async function handleArchive() {
 
     <!-- File tree -->
     <div class="border-default mb-6 rounded-xl border p-6">
-      <h3 class="mb-3 text-lg font-semibold">Submission Files</h3>
+      <h3 class="mb-3 text-lg font-semibold">Files</h3>
 
       <div class="flex flex-col">
         <div
@@ -636,19 +635,16 @@ async function handleArchive() {
 
     <!-- Repository selection -->
     <div class="border-default mb-6 rounded-xl border p-6">
-      <h3 class="mb-2 text-lg font-semibold">Select a Repository</h3>
+      <h3 class="mb-4 text-lg font-semibold">
+        Choose where to publish or download
+      </h3>
 
-      <p class="text-muted mb-6 text-sm">
-        Choose where you would like to archive your poster. Click one of the
-        following options:
-      </p>
-
-      <div class="grid grid-cols-3 gap-4 md:grid-cols-3">
+      <div class="grid grid-cols-3 gap-2 sm:gap-4">
         <UButton
           v-for="repo in repositories"
           :key="repo.id"
           :disabled="!repo.enabled"
-          class="border-default hover:border-primary flex flex-col items-center gap-3 rounded-xl border-2 p-6 transition-all"
+          class="border-default hover:border-primary flex flex-col items-center gap-2 rounded-xl border-2 p-3 whitespace-normal transition-all sm:gap-3 sm:p-6"
           :class="[
             selectedRepository === repo.id ? 'border-primary bg-primary/5' : '',
             !repo.enabled && 'cursor-not-allowed opacity-50',
@@ -657,11 +653,15 @@ async function handleArchive() {
           variant="outline"
           @click="selectRepository(repo)"
         >
-          <UIcon :name="repo.icon" class="size-12" />
+          <UIcon :name="repo.icon" class="size-9 sm:size-12" />
 
-          <span class="font-medium">{{ repo.name }}</span>
+          <span class="text-xs leading-snug font-medium sm:text-sm">{{
+            repo.name
+          }}</span>
 
-          <span class="text-muted text-xs">{{ repo.description }}</span>
+          <span class="text-muted hidden text-center text-xs sm:block">{{
+            repo.description
+          }}</span>
 
           <FigshareDraftsBadge
             v-if="repo.id === 'figshare' && figshareDraftsOnly"
@@ -672,11 +672,11 @@ async function handleArchive() {
           </UBadge>
 
           <UBadge v-else-if="repo.unavailable" color="warning" variant="subtle">
-            Temporarily Unavailable
+            Temporarily unavailable
           </UBadge>
 
           <UBadge v-else-if="!repo.enabled" color="neutral" variant="subtle">
-            Coming Soon
+            Coming soon
           </UBadge>
         </UButton>
       </div>
@@ -690,10 +690,10 @@ async function handleArchive() {
       <div class="mb-4 flex items-center gap-2">
         <UIcon name="i-simple-icons-zenodo" class="size-6" />
 
-        <h3 class="text-lg font-semibold">Archive to Zenodo</h3>
+        <h3 class="text-lg font-semibold">Publish to Zenodo</h3>
       </div>
 
-      <p class="mb-5 text-sm">
+      <p class="text-muted mb-6 text-sm">
         <ULink
           v-if="zenodo.zenodoSiteUrl.value"
           :to="zenodo.zenodoSiteUrl.value"
@@ -703,11 +703,13 @@ async function handleArchive() {
         >
 
         <template v-else>Zenodo</template>
-        is a free and open-source general-purpose repository developed and
-        maintained by the European Organization for Nuclear Research (CERN) in
-        partnership with OpenAIRE. It is one of the most popular repositories
-        for sharing posters.
+        is an open repository run by CERN where researchers share posters,
+        papers, datasets and software. Your poster gets its own record and DOI.
       </p>
+
+      <h4 v-if="!isArchiving" class="mb-4 text-base font-semibold">
+        {{ zenodo.zenodoTokenExists.value ? "Zenodo account" : "Log in" }}
+      </h4>
 
       <ZenodoConnectPanel :zenodo="zenodo">
         <!-- Archive progress -->
@@ -773,7 +775,7 @@ async function handleArchive() {
           <div v-if="archiveError" class="mt-5">
             <p class="text-error mb-3 text-sm">{{ archiveError }}</p>
 
-            <UButton color="primary" @click="resetArchive"> Try Again </UButton>
+            <UButton color="primary" @click="resetArchive"> Try again </UButton>
           </div>
 
           <!-- Success state -->
@@ -815,12 +817,14 @@ async function handleArchive() {
 
         <!-- Archive controls (shown when not archiving) -->
         <template v-else>
-          <div>
+          <div class="border-default mt-6 border-t pt-6">
+            <h4 class="mb-4 text-base font-semibold">Record</h4>
+
             <p class="text-muted mb-4 text-sm">
               {{
                 isPosterVersion
                   ? "This will be published as a new version of an existing Zenodo record."
-                  : "Is your poster already published on Zenodo or would you like to create a new Zenodo publication?"
+                  : "Is your poster already on Zenodo?"
               }}
             </p>
 
@@ -909,7 +913,7 @@ async function handleArchive() {
                   Version <span class="text-error">*</span>
                 </p>
 
-                <p class="text-muted mb-2 text-xs">Suggested version.</p>
+                <p class="text-muted mb-2 text-xs">We suggested one for you.</p>
 
                 <UInput
                   v-model="publicationVersion"
@@ -942,8 +946,9 @@ async function handleArchive() {
                 />
               </div>
 
-              <!-- Archive button -->
-              <div class="mt-6">
+              <div class="border-default mt-6 border-t pt-6">
+                <h4 class="mb-4 text-base font-semibold">Publish</h4>
+
                 <UButton
                   color="primary"
                   size="lg"
@@ -952,8 +957,8 @@ async function handleArchive() {
                 >
                   {{
                     depositionMode === "new"
-                      ? "Create New Deposition"
-                      : "Archive to Selected Deposition"
+                      ? "Publish to Zenodo"
+                      : "Publish as new version"
                   }}
                 </UButton>
               </div>
@@ -979,7 +984,7 @@ async function handleArchive() {
       <div class="mb-4 flex items-center gap-2">
         <UIcon name="i-lucide-download" class="size-6" />
 
-        <h3 class="text-lg font-semibold">Download Files</h3>
+        <h3 class="text-lg font-semibold">Download files</h3>
       </div>
 
       <!-- Success state -->
@@ -988,26 +993,24 @@ async function handleArchive() {
           color="success"
           variant="subtle"
           icon="i-lucide-circle-check"
-          title="Files Downloaded"
-          description="Your poster files have been downloaded successfully."
+          title="Files downloaded"
         />
 
         <p class="text-sm">
-          Your poster remains a draft. Once you have published it to a
-          repository, return to your dashboard to add the publication details
-          and make it discoverable on Posters.science.
+          Your poster stays a draft. After you publish it elsewhere, add its
+          DOI, license and publisher from your dashboard.
         </p>
 
         <UAlert
           color="warning"
           variant="subtle"
           icon="i-lucide-pencil"
-          title="Your poster.json is incomplete"
-          description="Before sharing your poster anywhere, open poster.json and manually add your identifier (e.g. DOI), license, and publishing platform. Then return to your dashboard to update this information on Posters.science."
+          title="Complete poster.json before sharing"
+          description="The downloaded metadata has no DOI, license or publisher yet. Once you publish elsewhere, add these details to poster.json and update the downloaded entry from your dashboard."
         />
 
         <div class="flex gap-3">
-          <UButton color="primary" to="/dashboard"> Go to Dashboard </UButton>
+          <UButton color="primary" to="/dashboard"> Go to dashboard </UButton>
         </div>
       </template>
 
@@ -1017,13 +1020,8 @@ async function handleArchive() {
           color="warning"
           variant="subtle"
           icon="i-lucide-info"
-          title="Heads up: poster.json will be incomplete"
-          description="The downloaded poster.json will have blank identifier, license, and publisher fields. You will need to edit the file manually before sharing, or return to your dashboard to update this information via Posters.science."
-        />
-
-        <UCheckbox
-          v-model="downloadAcknowledged"
-          label="I understand that my poster.json will be incomplete"
+          title="Downloaded metadata won't include a DOI, license or publisher until you publish."
+          description="After publishing elsewhere, complete these fields in poster.json and update the downloaded entry from your dashboard so the poster can be discovered here."
         />
 
         <UButton
@@ -1031,7 +1029,6 @@ async function handleArchive() {
           size="lg"
           icon="i-lucide-download"
           :loading="isDownloading"
-          :disabled="!downloadAcknowledged"
           @click="downloadMetadata"
         >
           Download my files
@@ -1062,11 +1059,7 @@ async function handleArchive() {
 
           <UiSpinner v-if="posterJsonLoading" />
 
-          <pre
-            v-else-if="posterJsonData"
-            class="bg-muted overflow-auto rounded-lg p-4 text-xs"
-            >{{ JSON.stringify(posterJsonData, null, 2) }}</pre
-          >
+          <ShareJsonTree v-else-if="posterJsonData" :value="posterJsonData" />
         </div>
       </template>
     </UDrawer>

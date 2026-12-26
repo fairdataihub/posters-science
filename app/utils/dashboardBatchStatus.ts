@@ -11,8 +11,8 @@ export type DashboardBatchStatus =
 export const DASHBOARD_BATCH_STATUS_OPTIONS = [
   { value: "draft", label: "Draft" },
   { value: "extracting", label: "Extracting metadata" },
-  { value: "review", label: "Ready for review" },
-  { value: "ready", label: "Ready to publish" },
+  { value: "review", label: "Review details" },
+  { value: "ready", label: "Final check" },
   { value: "on_hold", label: "On hold" },
   { value: "failed", label: "Needs attention" },
 ] satisfies { value: DashboardBatchStatus; label: string }[];

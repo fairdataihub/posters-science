@@ -158,7 +158,7 @@ async function makePublic() {
   makingPublic.value = true;
 
   try {
-    await $fetch(`/api/organizations/${organization.value.id}`, {
+    await $fetch<unknown>(`/api/organizations/${organization.value.id}`, {
       method: "PATCH",
       body: { profilePublic: true },
     });
@@ -244,6 +244,10 @@ async function makePublic() {
             />
 
             <div class="min-w-0 flex-1 space-y-2">
+              <p class="text-muted flex items-center gap-2 text-sm font-medium">
+                <UIcon name="i-lucide-building-2" class="size-4" /> Organization
+              </p>
+
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <h1 class="min-w-0 text-2xl font-bold break-words">
                   {{ organization.name }}

@@ -21,7 +21,7 @@ const props = defineProps<{
 }>();
 
 // Loaded in the browser so the poster grid never waits on it.
-const { data, status } = useFetch<CollectionSearchResponse>(
+const { data, status, error, refresh } = useFetch<CollectionSearchResponse>(
   "/api/discover/collections",
   {
     query: computed(() => ({ ...props.query, limit: 3, page: 1 })),
@@ -76,7 +76,6 @@ function trackSeeAll() {
 
 <template>
   <section
-    v-if="status === 'pending' || collections.length > 0"
     class="border-default mb-6 rounded-xl border bg-gray-50/80 p-4 dark:bg-gray-900/60"
     aria-labelledby="collection-band-title"
   >
@@ -97,7 +96,52 @@ function trackSeeAll() {
     </div>
 
     <UiSpinner :loading="status === 'pending'" subtle>
-      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <UAlert
+        v-if="error"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        title="Could not load collections"
+        description="You can still explore the posters below."
+        :actions="[
+          {
+            label: 'Try again',
+            color: 'neutral',
+            variant: 'outline',
+            onClick: () => refresh(),
+          },
+        ]"
+      />
+
+      <UAlert
+        v-else-if="status !== 'pending' && !collections.length"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-library-big"
+        :title="
+          active ? 'No matching collections' : 'No published collections yet'
+        "
+        :description="
+          active
+            ? 'Try another search or explore the posters below.'
+            : 'Be the first to group published posters into a collection.'
+        "
+        :actions="
+          active
+            ? []
+            : [
+                {
+                  label: 'Create a collection',
+                  to: '/collections',
+                  icon: 'i-lucide-plus',
+                  color: 'primary',
+                  variant: 'outline',
+                },
+              ]
+        "
+      />
+
+      <ul v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <li v-for="collection in collections" :key="collection.id">
           <CollectionCard
             :collection="collection"

@@ -35,6 +35,7 @@ export const mockBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRepos
       };
 
       jobsById.set(job.id, job);
+
       return job;
     },
 
@@ -43,6 +44,7 @@ export const mockBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRepos
       if (!job || job.userId !== userId) {
         return null;
       }
+
       return {
         ...job,
         stagedPosters: job.stagedPosters ?? [],
@@ -63,7 +65,7 @@ export const mockBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRepos
       if (!existing) {
         throw createError({
           statusCode: 404,
-          statusMessage: "Bulk import not found",
+          statusMessage: "Batch not found",
         });
       }
 
@@ -75,6 +77,7 @@ export const mockBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRepos
       };
 
       jobsById.set(id, updated);
+
       return updated;
     },
 
@@ -83,7 +86,7 @@ export const mockBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRepos
       if (!existing) {
         throw createError({
           statusCode: 404,
-          statusMessage: "Bulk import not found",
+          statusMessage: "Batch not found",
         });
       }
       jobsById.delete(id);
@@ -95,7 +98,7 @@ export const mockBulkPosterSubmissionJobRepository: BulkPosterSubmissionJobRepos
       if (!existing) {
         throw createError({
           statusCode: 404,
-          statusMessage: "Bulk import not found",
+          statusMessage: "Batch not found",
         });
       }
 

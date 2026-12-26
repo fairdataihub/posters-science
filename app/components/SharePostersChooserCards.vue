@@ -6,7 +6,7 @@ const options = [
   {
     key: "single",
     title: "One poster",
-    icon: "line-md:file-upload",
+    icon: "i-lucide-file-up",
     description:
       "Share a poster to be displayed on Posters.Science and archived on Zenodo.",
     points: [
@@ -18,8 +18,8 @@ const options = [
   },
   {
     key: "batch",
-    title: "Conference Organizer Submission",
-    icon: "material-symbols:library-add",
+    title: "A conference's posters",
+    icon: "i-lucide-files",
     description:
       "Share your conference's posters together, displayed on Posters.Science and archived on Zenodo.",
     points: [
@@ -35,7 +35,7 @@ const options = [
 <template>
   <!-- Cards share four subgrid rows (header, description, steps, arrow) so the
        rows line up side by side even when one header is taller. -->
-  <div class="grid gap-4 sm:grid-cols-2">
+  <div class="grid gap-8 sm:grid-cols-2 lg:gap-10">
     <button
       v-for="option in options"
       :key="option.key"
@@ -43,12 +43,13 @@ const options = [
       class="group border-default bg-default hover:border-primary/60 focus-visible:ring-primary relative row-span-4 grid grid-rows-subgrid gap-3 rounded-2xl border p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:outline-none"
       @click="option.action"
     >
-      <div class="flex items-start gap-3">
+      <div class="flex flex-col items-start gap-4">
         <span
-          class="bg-primary/10 text-primary group-hover:bg-primary/15 flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors"
+          class="bg-primary/10 text-primary group-hover:bg-primary/15 flex size-16 shrink-0 items-center justify-center rounded-xl transition-colors"
         >
-          <UIcon :name="option.icon" class="size-6" />
+          <UIcon :name="option.icon" class="size-10" />
         </span>
+
         <h2 class="text-lg font-semibold">{{ option.title }}</h2>
       </div>
 
@@ -68,13 +69,14 @@ const options = [
           >
             {{ index + 1 }}
           </span>
+
           <span>{{ point }}</span>
         </li>
       </ol>
 
       <UIcon
         name="i-lucide-arrow-right"
-        class="text-primary size-5 self-end justify-self-end transition-transform duration-200 group-hover:translate-x-0.5"
+        class="bg-primary/10 text-primary group-hover:bg-primary group-hover:text-inverted size-10 self-end justify-self-end rounded-full p-2.5 transition-colors"
         aria-hidden="true"
       />
     </button>

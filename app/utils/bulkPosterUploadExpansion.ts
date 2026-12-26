@@ -5,13 +5,30 @@ import {
   posterFileRejectionReason,
 } from "#shared/utils/posterFile";
 
+import {
+  dedupePosterUploadBaseName,
+  posterUploadBaseName,
+  posterUploadPathHint,
+} from "#shared/utils/bulkPosterUploadFileName";
+
 export type BulkPosterUploadSkip = {
   name: string;
   reason: string;
 };
 
+/** A worksheet export (EasyChair or Curious) rather than a poster. */
+export function isPosterWorksheetFile(name: string): boolean {
+  return /\.(xlsx|xlsm|xls|csv|tsv)$/i.test(name);
+}
+
+/** Excel's lock file next to an open workbook (~$name.xlsx), not a real file. */
+function isExcelLockFile(name: string): boolean {
+  return /^~\$.*\.(xlsx|xlsm|xls)$/i.test(name);
+}
+
 function posterMimeForFileName(name: string): string {
   const ext = name.trim().toLowerCase().split(".").pop() ?? "";
+
   return ALLOWED_POSTER_FILE_TYPES[ext] ?? "application/octet-stream";
 }
 
@@ -21,14 +38,10 @@ function shouldSkipArchivePath(path: string): boolean {
   if (segments.some((segment) => segment === "__MACOSX")) return true;
   const base = segments[segments.length - 1] ?? "";
   if (!base || base === ".DS_Store" || base.startsWith(".")) return true;
+  if (isExcelLockFile(base)) return true;
+
   return false;
 }
-
-import {
-  dedupePosterUploadBaseName,
-  posterUploadBaseName,
-  posterUploadPathHint,
-} from "#shared/utils/bulkPosterUploadFileName";
 
 /** Archive extensions accepted for bulk upload. ZIP uses JSZip; the rest use libarchive.js. */
 const BULK_POSTER_ARCHIVE_EXTENSIONS = [
@@ -47,13 +60,37 @@ export function isBulkPosterArchive(name: string): boolean {
 }
 
 type ArchiveEntry = { path: string; blob: Blob };
+export type ArchiveReadProgress = {
+  archive: string;
+  fileName: string;
+  completed: number;
+  total: number;
+};
+type ArchiveProgress = (progress: ArchiveReadProgress) => void;
 
-async function zipArchiveEntries(file: File): Promise<ArchiveEntry[]> {
+async function zipArchiveEntries(
+  file: File,
+  onProgress?: ArchiveProgress,
+): Promise<ArchiveEntry[]> {
   const zip = await JSZip.loadAsync(file);
   const entries: ArchiveEntry[] = [];
-  for (const [path, entry] of Object.entries(zip.files)) {
-    if (entry.dir || shouldSkipArchivePath(path)) continue;
+  const readable = Object.entries(zip.files).filter(
+    ([path, entry]) => !entry.dir && !shouldSkipArchivePath(path),
+  );
+  for (const [path, entry] of readable) {
+    onProgress?.({
+      archive: file.name,
+      fileName: path,
+      completed: entries.length,
+      total: readable.length,
+    });
     entries.push({ path, blob: await entry.async("blob") });
+    onProgress?.({
+      archive: file.name,
+      fileName: path,
+      completed: entries.length,
+      total: readable.length,
+    });
   }
 
   return entries;
@@ -91,8 +128,14 @@ async function libarchiveEntries(file: File): Promise<ArchiveEntry[]> {
   }
 }
 
-async function posterFilesFromArchive(file: File): Promise<{
+async function posterFilesFromArchive(
+  file: File,
+  keepSheets = false,
+  usedNames = new Set<string>(),
+  onProgress?: ArchiveProgress,
+): Promise<{
   files: File[];
+  sheets: File[];
   skipped: BulkPosterUploadSkip[];
 }> {
   const skipped: BulkPosterUploadSkip[] = [];
@@ -100,11 +143,12 @@ async function posterFilesFromArchive(file: File): Promise<{
   let entries: ArchiveEntry[];
   try {
     entries = file.name.toLowerCase().endsWith(".zip")
-      ? await zipArchiveEntries(file)
+      ? await zipArchiveEntries(file, onProgress)
       : await libarchiveEntries(file);
   } catch (error) {
     return {
       files: [],
+      sheets: [],
       skipped: [
         {
           name: file.name,
@@ -118,9 +162,17 @@ async function posterFilesFromArchive(file: File): Promise<{
   }
 
   const files: File[] = [];
-  const usedNames = new Set<string>();
-
+  const sheets: File[] = [];
   for (const { path, blob } of entries) {
+    if (keepSheets && isPosterWorksheetFile(path)) {
+      sheets.push(
+        new File([blob], posterUploadBaseName(path), {
+          type: blob.type,
+          lastModified: file.lastModified,
+        }),
+      );
+      continue;
+    }
     const uploadName = dedupePosterUploadBaseName(path, usedNames);
     // libarchive labels every entry application/octet-stream.
     const type =
@@ -146,18 +198,19 @@ async function posterFilesFromArchive(file: File): Promise<{
     );
   }
 
-  if (files.length === 0 && skipped.length === 0) {
+  if (files.length === 0 && sheets.length === 0 && skipped.length === 0) {
     skipped.push({
       name: file.name,
       reason: "Archive contained no accepted poster PDF or image files.",
     });
   }
 
-  return { files, skipped };
+  return { files, sheets, skipped };
 }
 
 function renameFile(file: File, uploadName: string): File {
   if (uploadName === file.name) return file;
+
   return new File([file], uploadName, {
     type: file.type,
     lastModified: file.lastModified,
@@ -165,11 +218,18 @@ function renameFile(file: File, uploadName: string): File {
 }
 
 function normalizePosterFile(file: File, usedNames: Set<string>): File {
-  const uploadName = dedupePosterUploadBaseName(posterUploadPathHint(file), usedNames);
+  const uploadName = dedupePosterUploadBaseName(
+    posterUploadPathHint(file),
+    usedNames,
+  );
+
   return renameFile(file, uploadName);
 }
 
-export function bulkPosterUploadFileForStaging(file: File, usedNames: Set<string>): File {
+export function bulkPosterUploadFileForStaging(
+  file: File,
+  usedNames: Set<string>,
+): File {
   return normalizePosterFile(file, usedNames);
 }
 
@@ -280,11 +340,9 @@ export async function readBulkPosterUploadDataTransfer(
 
       if (collected.length > 0) {
         const usedNames = new Set<string>();
+
         return collected.map(({ file, relativePath }) =>
-          renameFile(
-            file,
-            dedupePosterUploadBaseName(relativePath, usedNames),
-          ),
+          renameFile(file, dedupePosterUploadBaseName(relativePath, usedNames)),
         );
       }
     }
@@ -295,24 +353,48 @@ export async function readBulkPosterUploadDataTransfer(
 
 /**
  * Expands a file-picker or drop selection into poster files (archives → many files,
- * folder picks → unique names from relative paths).
+ * folder picks → unique names from relative paths). With keepSheets, worksheet
+ * exports (also inside folders and archives) come back in sheets instead of
+ * being skipped.
  */
-export async function expandBulkPosterUploadSelection(files: File[]): Promise<{
+export async function expandBulkPosterUploadSelection(
+  files: File[],
+  {
+    keepSheets = false,
+    onArchiveProgress,
+  }: { keepSheets?: boolean; onArchiveProgress?: ArchiveProgress } = {},
+): Promise<{
   files: File[];
+  sheets: File[];
   skipped: BulkPosterUploadSkip[];
 }> {
   const posters: File[] = [];
+  const sheets: File[] = [];
   const skipped: BulkPosterUploadSkip[] = [];
   const usedNames = new Set<string>();
 
   for (const file of files) {
     if (isBulkPosterArchive(file.name)) {
-      const fromArchive = await posterFilesFromArchive(file);
+      const fromArchive = await posterFilesFromArchive(
+        file,
+        keepSheets,
+        usedNames,
+        onArchiveProgress,
+      );
       for (const poster of fromArchive.files) {
         usedNames.add(poster.name.toLowerCase());
       }
       posters.push(...fromArchive.files);
+      sheets.push(...fromArchive.sheets);
       skipped.push(...fromArchive.skipped);
+      continue;
+    }
+
+    // Excel's lock file, dropped or in a folder next to an open workbook.
+    if (isExcelLockFile(posterUploadBaseName(file.name))) continue;
+
+    if (keepSheets && isPosterWorksheetFile(file.name)) {
+      sheets.push(file);
       continue;
     }
 
@@ -331,5 +413,5 @@ export async function expandBulkPosterUploadSelection(files: File[]): Promise<{
     posters.push(normalized);
   }
 
-  return { files: posters, skipped };
+  return { files: posters, sheets, skipped };
 }

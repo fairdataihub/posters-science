@@ -58,7 +58,7 @@ const institutionFilterValue = ref<string[]>(
 const funderFilterValue = ref<string[]>(parseStringList(route.query.funder));
 
 // The collections band above the posters. Off unless ?collections=on.
-const showCollections = ref(route.query.collections === "on");
+const showCollections = ref(route.query.collections !== "off");
 
 function setShowCollections(on: boolean) {
   showCollections.value = on;
@@ -343,7 +343,7 @@ watch(
       query.institution = institutionFilterValue.value;
     if (funderFilterValue.value.length > 0)
       query.funder = funderFilterValue.value;
-    if (showCollections.value) query.collections = "on";
+    query.collections = showCollections.value ? "on" : "off";
     router.replace({ query });
   },
   { deep: true },

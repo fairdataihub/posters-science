@@ -147,6 +147,7 @@ const footerItems: NavigationMenuItem[] = [
     </UBanner>
 
     <UHeader
+      v-if="!route.meta.appShell"
       v-model:open="mobileMenuOpen"
       :ui="{
         // Full width over an appShell page, to line up with its sidebar.

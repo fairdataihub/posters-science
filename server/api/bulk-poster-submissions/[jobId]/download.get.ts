@@ -2,10 +2,7 @@ import archiver from "archiver";
 import { Readable } from "node:stream";
 import { sendStream, setHeader } from "h3";
 import type { BulkImportSubmissionSummary } from "#shared/types/bulkImportLicenses";
-import {
-  posterIdsFromBulkSubmissionSummary,
-  posterManagedByUnfinishedBulkBatch,
-} from "~~/server/utils/bulkImportDashboard";
+import { posterIdsFromBulkSubmissionSummary } from "~~/server/utils/bulkImportDashboard";
 import { getBulkPosterSubmissionJobRepository } from "~~/server/utils/bulkPosterSubmissionJobs";
 import {
   appendPosterDownloadPackage,
@@ -39,6 +36,7 @@ function safeZipFilename(jobName: string, jobId: string) {
     .slice(0, 80);
 
   const base = fromName || `bulk-import-${jobId.slice(0, 8)}`;
+
   return `${base}-posters.zip`;
 }
 
@@ -59,7 +57,7 @@ export default defineEventHandler(async (event) => {
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -67,7 +65,7 @@ export default defineEventHandler(async (event) => {
   if (ordered.length === 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: "This bulk import has no posters to download.",
+      statusMessage: "This batch has no posters to download.",
     });
   }
 
@@ -102,7 +100,7 @@ export default defineEventHandler(async (event) => {
     if (!poster) {
       throw createError({
         statusCode: 404,
-        statusMessage: `Poster ${entry.posterId} was not found for this bulk import.`,
+        statusMessage: `Poster ${entry.posterId} was not found for this batch.`,
       });
     }
 

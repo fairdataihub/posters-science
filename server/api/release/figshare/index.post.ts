@@ -8,6 +8,7 @@ import {
 
 const payloadSchema = z.object({
   posterId: z.coerce.number().int().positive(),
+  acceptTruncation: z.boolean().default(false),
   licenseId: z.number().int().positive(),
   categoryIds: z.array(z.number().int().positive()).min(1).max(50),
   // Set when the form showed a private draft run. It can only keep a run a
@@ -42,6 +43,7 @@ export default defineEventHandler(async (event) => {
 
   const {
     posterId,
+    acceptTruncation,
     licenseId,
     categoryIds,
     draftReason,
@@ -92,6 +94,7 @@ export default defineEventHandler(async (event) => {
   try {
     const result = await beginFigsharePublication({
       posterId,
+      acceptTruncation,
       userId,
       categoryIds,
       licenseId,

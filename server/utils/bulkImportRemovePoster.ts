@@ -1,7 +1,10 @@
 import { BULK_EXTRACTION_STOPPED_ERROR } from "#shared/bulkImportStopExtraction";
 import type { BulkImportSubmissionSummary } from "#shared/types/bulkImportLicenses";
-import type { BulkImportStagedPoster } from "#shared/types/bulkPosterSubmissionJob";
-import type { BulkPosterSubmissionJob } from "#shared/types/bulkPosterSubmissionJob";
+import type {
+  BulkImportStagedPoster,
+  BulkPosterSubmissionJob,
+} from "#shared/types/bulkPosterSubmissionJob";
+
 import {
   bulkImportFolderExtension,
   isBulkImportPosterObjectPath,
@@ -37,6 +40,7 @@ type ResolvedRemoval = {
 
 function parseStagedPosters(value: unknown): BulkImportStagedPoster[] {
   if (!Array.isArray(value)) return [];
+
   return value.filter(
     (item): item is BulkImportStagedPoster =>
       item &&
@@ -57,6 +61,7 @@ function filterLicenseSpreadsheetRows(
     if (!row || typeof row !== "object") return true;
     const fileName = (row as { fileName?: string }).fileName;
     if (!fileName) return true;
+
     return !removedFileNames.has(fileName);
   });
 }
@@ -64,6 +69,7 @@ function filterLicenseSpreadsheetRows(
 function removalKey(removal: ResolvedRemoval) {
   if (removal.posterId != null) return `poster:${removal.posterId}`;
   if (removal.filePath) return `path:${removal.filePath}`;
+
   return `name:${removal.fileName}`;
 }
 
@@ -95,7 +101,7 @@ function resolveRemovals(
     if (!createdEntry && !stagedEntry) {
       throw createError({
         statusCode: 404,
-        statusMessage: "Poster file not found in this import",
+        statusMessage: "Poster file not found in this batch",
       });
     }
 
@@ -164,7 +170,7 @@ export async function removePostersFromBulkImportJob(
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -300,7 +306,7 @@ export async function discardFailedBulkExtractions(
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 

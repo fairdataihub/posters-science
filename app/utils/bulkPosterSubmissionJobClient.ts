@@ -1,6 +1,6 @@
+import type { BulkStorageSyncResponse } from "#shared/types/bulkStorageSync";
 import type {
   BulkImportExtractionStatusResponse,
-  BulkImportStagedPoster,
   BulkPosterSubmissionJob,
   CreateBulkPosterSubmissionJobBody,
 } from "#shared/types/bulkPosterSubmissionJob";
@@ -41,12 +41,12 @@ export async function getBulkImportExtractionStatus(jobId: string) {
 
 /** Reconcile `stagedPosters` with objects under this job's Bunny prefix. */
 export async function syncBulkStagedPostersFromStorage(jobId: string) {
-  return $fetch<{
-    stagedPosters: BulkImportStagedPoster[];
-    syncedFromStorage: boolean;
-  }>(`/api/bulk-poster-submissions/${jobId}/sync-staged`, {
-    method: "POST",
-  });
+  return $fetch<BulkStorageSyncResponse>(
+    `/api/bulk-poster-submissions/${jobId}/sync-staged`,
+    {
+      method: "POST",
+    },
+  );
 }
 
 export async function updateBulkPosterSubmissionJob(
@@ -114,10 +114,11 @@ export async function getBulkReviewMetadataGrid(
   jobId: string,
   options: { refresh?: boolean } = {},
 ) {
-  return $fetch<import("#shared/types/bulkReviewMetadataGrid").BulkReviewMetadataGrid>(
-    `/api/bulk-poster-submissions/${jobId}/metadata-grid`,
-    { query: options.refresh ? { refresh: "1" } : undefined },
-  );
+  return $fetch<
+    import("#shared/types/bulkReviewMetadataGrid").BulkReviewMetadataGrid
+  >(`/api/bulk-poster-submissions/${jobId}/metadata-grid`, {
+    query: options.refresh ? { refresh: "1" } : undefined,
+  });
 }
 
 /** Strict-form validation for every poster in the batch, in one request. */
@@ -151,10 +152,12 @@ export async function saveBulkReviewMetadataGrid(
   jobId: string,
   body: import("#shared/types/bulkReviewMetadataGrid").BulkReviewMetadataGridSaveBody,
 ) {
-  return $fetch<import("#shared/types/bulkReviewWorkbookImport").BulkReviewWorkbookImportResult>(
-    `/api/bulk-poster-submissions/${jobId}/metadata-grid`,
-    { method: "POST", body },
-  );
+  return $fetch<
+    import("#shared/types/bulkReviewWorkbookImport").BulkReviewWorkbookImportResult
+  >(`/api/bulk-poster-submissions/${jobId}/metadata-grid`, {
+    method: "POST",
+    body,
+  });
 }
 
 /** @deprecated Batch metadata is edited in-app via the metadata grid. */
@@ -165,13 +168,12 @@ export async function importBulkReviewMetadataWorkbook(
   const formData = new FormData();
   formData.append("workbook", file, file.name);
 
-  return $fetch<import("#shared/types/bulkReviewWorkbookImport").BulkReviewWorkbookImportResult>(
-    `/api/bulk-poster-submissions/${jobId}/metadata-workbook`,
-    {
-      method: "POST",
-      body: formData,
-    },
-  );
+  return $fetch<
+    import("#shared/types/bulkReviewWorkbookImport").BulkReviewWorkbookImportResult
+  >(`/api/bulk-poster-submissions/${jobId}/metadata-workbook`, {
+    method: "POST",
+    body: formData,
+  });
 }
 
 export async function submitBulkPosterSubmissionJob(jobId: string) {
@@ -221,9 +223,13 @@ function xhrUploadErrorMessage(xhr: XMLHttpRequest): string {
       statusMessage?: string;
       message?: string;
     };
-    return json.statusMessage ?? json.message ?? `Request failed (${xhr.status})`;
+
+    return (
+      json.statusMessage ?? json.message ?? `Request failed (${xhr.status})`
+    );
   } catch {
     const text = xhr.responseText?.trim();
+
     return text ? text.slice(0, 120) : `Request failed (${xhr.status})`;
   }
 }
@@ -257,14 +263,19 @@ export async function uploadBulkPosterSubmissionFile(
     xhr.addEventListener("load", () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
-          resolve(JSON.parse(xhr.responseText) as BulkPosterSubmissionUploadResponse);
+          resolve(
+            JSON.parse(xhr.responseText) as BulkPosterSubmissionUploadResponse,
+          );
         } catch {
           reject(new Error("Upload succeeded but the response was invalid."));
         }
+
         return;
       }
 
-      reject(new Error(xhrUploadErrorMessage(xhr)));
+      const error = new Error(xhrUploadErrorMessage(xhr));
+      Object.assign(error, { statusCode: xhr.status });
+      reject(error);
     });
 
     xhr.addEventListener("error", () => {

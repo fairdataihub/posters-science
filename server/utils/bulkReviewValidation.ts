@@ -20,7 +20,11 @@ function posterResponseFromRecord(poster: {
 }): PosterResponse {
   const meta = poster.posterMetadata;
   if (!meta) {
-    return { id: poster.id, title: poster.title, description: poster.description } as PosterResponse;
+    return {
+      id: poster.id,
+      title: poster.title,
+      description: poster.description,
+    } as PosterResponse;
   }
 
   const rawPosterContent = meta.posterContent as
@@ -89,7 +93,7 @@ export async function bulkJobPosterSummaries(
   const repository = getBulkPosterSubmissionJobRepository();
   const job = await repository.getByIdForUser(jobId, userId);
   if (!job) {
-    throw createError({ statusCode: 404, statusMessage: "Bulk import not found" });
+    throw createError({ statusCode: 404, statusMessage: "Batch not found" });
   }
 
   const ordered = orderedBulkImportPosterEntries(job.submissionSummary);

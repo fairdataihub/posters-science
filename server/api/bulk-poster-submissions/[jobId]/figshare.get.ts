@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -102,7 +102,7 @@ export default defineEventHandler(async (event) => {
                 : null,
           }
         : null,
-      missing: figshareMissingDetails(poster),
+      ...figsharePosterFixes(poster),
     })),
   };
 
@@ -133,7 +133,8 @@ export default defineEventHandler(async (event) => {
     return {
       ...base,
       ...connection,
-      optionsError: FIGSHARE_OPTIONS_ERROR,
+      optionsError:
+        figshareInstitutionError(error, rawAccount) ?? FIGSHARE_OPTIONS_ERROR,
     };
   }
 

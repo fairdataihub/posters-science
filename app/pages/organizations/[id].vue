@@ -182,9 +182,12 @@ async function deleteOrganization() {
   deleting.value = true;
 
   try {
-    await $fetch(`/api/organizations/${encodeURIComponent(organizationId)}`, {
-      method: "DELETE",
-    });
+    await $fetch<unknown>(
+      `/api/organizations/${encodeURIComponent(organizationId)}`,
+      {
+        method: "DELETE",
+      },
+    );
     toast.add({
       title: "Organization deleted",
       color: "success",
@@ -218,6 +221,11 @@ async function deleteOrganization() {
 
     <template v-if="!error && organization" #description>
       <span class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span class="text-muted flex items-center gap-1.5 text-sm"
+          ><UIcon name="i-lucide-building-2" class="size-4" />
+          Organization</span
+        >
+
         <span class="flex items-center gap-1.5">
           <UBadge :color="isOwner ? 'primary' : 'neutral'" variant="subtle">
             {{ isOwner ? "Owner" : "Member" }}

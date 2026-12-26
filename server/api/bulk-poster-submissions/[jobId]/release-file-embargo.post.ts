@@ -1,7 +1,4 @@
-import {
-  buildBulkSubmissionCompletion,
-  tryCompleteBulkBatchIfReady,
-} from "~~/server/utils/bulkImportZenodoBatchCompletion";
+import { tryCompleteBulkBatchIfReady } from "~~/server/utils/bulkImportZenodoBatchCompletion";
 import { orderedBulkImportPosterEntries } from "~~/server/utils/bulkImportOrderedPosters";
 import { isZenodoFileEmbargoActive } from "#shared/utils/zenodoFileEmbargoAccess";
 import { resolvePosterZenodoFilesEmbargoUntil } from "~~/server/utils/posterZenodoFilesEmbargo";
@@ -28,7 +25,7 @@ export default defineEventHandler(async (event) => {
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 

@@ -4,11 +4,13 @@ export type DashboardView = "in-progress" | "published" | "suggested";
 /** Filters for the Published view: one kind of poster at a time. */
 export type PublishedFilter = "all" | "owned" | "claimed" | "bulk" | "versions";
 
-export type InProgressFilter = "all" | "individual" | "bulk";
+export type InProgressFilter = "all" | "individual" | "bulk" | "downloaded";
+export type DashboardDraftType = "first" | "version";
 
 export type InProgressFilterOption = {
   value: InProgressFilter;
   label: string;
+  icon: string;
   count: number;
 };
 

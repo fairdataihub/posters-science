@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
   await assertPosterDataUnlocked(jobId);
@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 400,
       statusMessage: "Workbook file is required",
-      message: 'Upload the metadata spreadsheet as form field "workbook".',
+      message: "Upload the metadata spreadsheet using the workbook form field.",
     });
   }
 
@@ -63,7 +63,9 @@ export default defineEventHandler(async (event) => {
   );
 
   if (!result.updatedPosterIds.length) {
-    const firstError = result.issues.find((issue) => issue.severity === "error");
+    const firstError = result.issues.find(
+      (issue) => issue.severity === "error",
+    );
     throw createError({
       statusCode: 400,
       statusMessage: firstError?.message ?? "Could not import workbook",
