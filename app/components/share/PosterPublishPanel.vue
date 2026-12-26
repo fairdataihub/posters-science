@@ -1050,7 +1050,7 @@ async function handleArchive() {
       :ui="{ content: 'w-[600px] max-w-full' }"
     >
       <template #content>
-        <div class="flex h-full flex-col gap-4 p-6">
+        <div class="flex h-full w-full min-w-0 flex-col gap-4 p-6">
           <div class="flex items-center gap-2">
             <UIcon name="i-vscode-icons-file-type-json" class="size-5" />
 

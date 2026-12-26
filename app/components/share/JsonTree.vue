@@ -8,7 +8,7 @@ function setExpanded(value: boolean) {
 }
 </script>
 <template>
-  <div class="min-h-0 space-y-3">
+  <div class="flex min-h-0 flex-col gap-3">
     <div class="flex flex-wrap gap-2">
       <UButton
         label="Expand all"
@@ -30,7 +30,7 @@ function setExpanded(value: boolean) {
     </div>
 
     <div
-      class="bg-elevated/40 border-default overflow-auto rounded-lg border p-3 font-mono text-xs"
+      class="bg-elevated/40 border-default min-h-0 overflow-auto rounded-lg border p-3 font-mono text-xs"
       aria-label="Poster metadata JSON"
     >
       <ShareJsonTreeNode :key="revision" :value="value" :expanded="expanded" />
