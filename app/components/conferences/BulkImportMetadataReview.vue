@@ -610,9 +610,9 @@ onUnmounted(() => {
       <template #description>
         <p class="text-sm">
           {{ invalidMetadataItems.length }} of
-          {{ reviewableItems.length }} poster(s) still need fixes before you can
-          continue. Use Edit poster on each poster. The same required fields
-          as a single poster upload apply here.
+          {{ reviewableItems.length }}
+          {{ reviewableItems.length === 1 ? "poster" : "posters" }} must be
+          fixed before you can continue. Use Edit poster to fix each one.
         </p>
         <ul class="mt-3 max-h-40 space-y-1 overflow-y-auto text-sm">
           <li
