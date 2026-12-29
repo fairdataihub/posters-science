@@ -2151,9 +2151,19 @@ async function discardFailedAndContinue() {
 const metadataGridStepRef = ref<{
   saveIfDirty: () => Promise<boolean>;
   prepareStepTransition: () => Promise<boolean>;
+  openSpreadsheet: () => void;
   dirty: boolean;
   saving: boolean;
 } | null>(null);
+
+/** From the publish step, to fix posters over Figshare's limits. */
+async function editInSpreadsheet() {
+  if (!(await openStep("review"))) return;
+
+  await nextTick();
+  metadataGridStepRef.value?.openSpreadsheet();
+}
+
 const metadataReviewRef = ref<{
   previewValidationLines: () => string[];
   previewValidationGroups: () => PreviewValidationGroup[];
@@ -3358,6 +3368,7 @@ async function startImport() {
             :items="batchItems"
             :bulk-job-id="jobId"
             :uniform-license="uniformLicense"
+            @edit-spreadsheet="editInSpreadsheet"
           />
         </div>
 

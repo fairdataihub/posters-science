@@ -22,6 +22,7 @@ const gridRef = ref<{
   save: () => Promise<boolean>;
   discard: () => void;
   prepareStepTransition: () => Promise<boolean>;
+  openSpreadsheet: () => void;
   dirty: boolean;
   saving: boolean;
 } | null>(null);
@@ -39,6 +40,7 @@ async function prepareStepTransition(): Promise<boolean> {
 defineExpose({
   saveIfDirty,
   prepareStepTransition,
+  openSpreadsheet: () => gridRef.value?.openSpreadsheet(),
   dirty: computed(() => gridRef.value?.dirty ?? false),
   saving: computed(() => gridRef.value?.saving ?? false),
 });

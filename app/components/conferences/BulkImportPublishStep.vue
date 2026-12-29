@@ -52,6 +52,8 @@ const props = defineProps<{
   uniformLicense: string;
 }>();
 
+const emit = defineEmits<{ editSpreadsheet: [] }>();
+
 const toast = useToast();
 const route = useRoute();
 
@@ -1260,6 +1262,7 @@ watch(
         :checking="rowsHydrating > 0 || batchCompletionSyncing"
         @patch="patchRowFromFigshare"
         @finished="afterFigsharePublishAll"
+        @edit-spreadsheet="emit('editSpreadsheet')"
       />
 
       <div
