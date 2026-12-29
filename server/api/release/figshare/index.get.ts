@@ -71,6 +71,7 @@ export default defineEventHandler(async (event) => {
           url: poster.figshareDeposition.publicUrl,
         }
       : null,
+    ...figsharePosterFixes(poster),
   };
 
   if (!site.configured || site.paused) {
@@ -131,6 +132,5 @@ export default defineEventHandler(async (event) => {
     ...figshareFormChoices(licenses, categories),
     suggestedLicenseId: suggestedLicense?.value ?? null,
     suggestedCategoryIds,
-    ...figsharePosterFixes(poster),
   };
 });
