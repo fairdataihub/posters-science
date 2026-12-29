@@ -168,6 +168,26 @@ Stop the database:
 docker-compose -f ./dev-docker-compose.yaml down
 ```
 
+The image is pinned to `postgres:17`, the same major version as staging and production, so a new Postgres release never changes your local database until this file moves to it.
+
+#### Moving an older local database to Postgres 17
+
+If the container stops after you pull this change, your volume was made by another major version. Your data is still in the volume. Save it with the version that made it (16 here), then load it into a fresh volume:
+
+```bash
+docker-compose -f ./dev-docker-compose.yaml down
+docker run -d --name pg-old -v posters-science_postgres_data:/var/lib/postgresql/data postgres:16
+sleep 5
+docker exec pg-old pg_dump -U admin -d posters_science_local > local-db.sql
+docker rm -f pg-old
+docker volume rm posters-science_postgres_data
+docker-compose -f ./dev-docker-compose.yaml up -d
+sleep 10
+docker-compose -f ./dev-docker-compose.yaml exec -T postgres psql -U admin -d posters_science_local < local-db.sql
+```
+
+For a volume made by Postgres 18, use `postgres:18` and mount it at `/var/lib/postgresql` instead. `docker volume ls` shows the volume's name if yours differs. Keep `local-db.sql` until you have checked your data in the app.
+
 ### Sign-in over https
 
 ORCID and Figshare only send people back to the exact `https` address registered with them. `pnpm dev` serves `http://localhost:3000`, so their sign-in can't come back to it. To test either one:
