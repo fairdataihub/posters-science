@@ -4,7 +4,8 @@ import { isValidRorIdFormat } from "#shared/utils/ror";
 import {
   FIGSHARE_DESCRIPTION_MAX,
   FIGSHARE_TITLE_MAX,
-  figshareOverLimits,
+  figshareLimitIssues,
+  type FigshareLimitIssue,
 } from "#shared/utils/figshareLimits";
 import spdxLicenses from "../../app/assets/data/licenses.json";
 import type {
@@ -538,7 +539,7 @@ export type FigshareArticleDraft = {
   /** What Figshare needs before it publishes, in words for the form. */
   missing: string[];
   /** Lists longer than Figshare accepts, in words for the form. */
-  overLimit: string[];
+  overLimit: FigshareLimitIssue[];
   /** Related identifiers Figshare has no place for; kept in poster.json. */
   dropped: string[];
 };
@@ -607,7 +608,7 @@ export function buildFigshareArticle(
       },
     },
     missing,
-    overLimit: figshareOverLimits({
+    overLimit: figshareLimitIssues({
       creators,
       subjects: meta.subjects,
       fundingReferences: funding,

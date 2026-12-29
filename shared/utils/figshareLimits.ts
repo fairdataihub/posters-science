@@ -36,16 +36,18 @@ export const FIGSHARE_LIST_FIELDS = [
 ] as const;
 export type FigshareListField = (typeof FIGSHARE_LIST_FIELDS)[number];
 
-// Too long to send, but only the author can shorten them.
-export const FIGSHARE_TEXT_FIELDS = ["title", "description"] as const;
-export type FigshareTextField = (typeof FIGSHARE_TEXT_FIELDS)[number];
-export type FigshareLimitField = FigshareTextField | FigshareListField;
-
 /** Entries past a limit, by name. `author` is set for affiliations. */
 export type FigshareExtras = {
-  field: FigshareLimitField;
+  field: FigshareListField;
   author?: string;
   items: string[];
+};
+
+/** One limit a poster is over. `text` is the full sentence, `detail` just the amount. */
+export type FigshareLimitIssue = {
+  field: FigshareListField | "title" | "description";
+  detail: string;
+  text: string;
 };
 
 const clean = (value: unknown) =>
@@ -120,31 +122,29 @@ const splitKeywords = <T>(subjects?: T[] | null) =>
 const splitFunding = <T extends LimitFunding>(funding?: T[] | null) =>
   splitAtLimit(funding, FIGSHARE_FUNDING_MAX, fundingName);
 
-const TEXT_MAX: Record<FigshareTextField, number> = {
-  title: FIGSHARE_TITLE_MAX,
-  description: FIGSHARE_DESCRIPTION_MAX,
-};
-
 /** Title and description lengths past Figshare's limits. */
-function longTexts(lists: FigshareLimitLists) {
-  return FIGSHARE_TEXT_FIELDS.flatMap((field) => {
-    const length = clean(lists[field]).length;
-
-    return length > TEXT_MAX[field]
-      ? [{ field, length, max: TEXT_MAX[field] }]
-      : [];
-  });
+function longTexts({ title, description }: FigshareLimitLists) {
+  return [
+    {
+      field: "title" as const,
+      name: "Title",
+      length: clean(title).length,
+      max: FIGSHARE_TITLE_MAX,
+    },
+    {
+      field: "description" as const,
+      name: "Description",
+      length: clean(description).length,
+      max: FIGSHARE_DESCRIPTION_MAX,
+    },
+  ].filter(({ length, max }) => length > max);
 }
 
 const withCommas = (n: number) => n.toLocaleString("en-US");
 
-/** What trimFigshareLists would delete, and text only the author can shorten. */
+/** What trimFigshareLists would delete. */
 export function figshareExtras(lists: FigshareLimitLists): FigshareExtras[] {
   const extras: FigshareExtras[] = [
-    ...longTexts(lists).map(({ field, length }) => ({
-      field,
-      items: [`${withCommas(length)} characters`],
-    })),
     {
       field: "authors",
       items: splitAuthors(lists.creators).extra.map(authorName),
@@ -200,29 +200,39 @@ export function trimFigshareLists<T extends FigshareLimitLists>(
   return trimmed;
 }
 
-/** What a poster has too much of for Figshare, in words for the forms. */
-export function figshareOverLimits(lists: FigshareLimitLists): string[] {
+/** What a poster has too much of for Figshare. */
+export function figshareLimitIssues(
+  lists: FigshareLimitLists,
+): FigshareLimitIssue[] {
   const crowded = crowdedAuthors(lists.creators);
   const authors = (lists.creators ?? []).filter(authorName).length;
   const keywords = new Set(
     (lists.subjects ?? []).map((subject) => clean(subject).toLowerCase()),
   );
   const funding = (lists.fundingReferences ?? []).filter(fundingName).length;
-  const over: string[] = [];
+  const issues: FigshareLimitIssue[] = [];
 
   keywords.delete("");
 
-  for (const { field, length, max } of longTexts(lists)) {
-    const name = field === "title" ? "Title" : "Description";
+  for (const { field, name, length, max } of longTexts(lists)) {
+    const detail = `${withCommas(length)} characters`;
 
-    over.push(
-      `${name} of ${withCommas(length)} characters (Figshare's limit is ${withCommas(max)})`,
-    );
+    issues.push({
+      field,
+      detail,
+      text: `${name} of ${detail} (Figshare's limit is ${withCommas(max)})`,
+    });
   }
+
+  const addCount = (field: FigshareListField, detail: string, max: number) =>
+    issues.push({
+      field,
+      detail,
+      text: `${detail} (Figshare's limit is ${max})`,
+    });
+
   if (authors > FIGSHARE_AUTHORS_MAX) {
-    over.push(
-      `${authors} authors (Figshare's limit is ${FIGSHARE_AUTHORS_MAX})`,
-    );
+    addCount("authors", `${authors} authors`, FIGSHARE_AUTHORS_MAX);
   }
   if (crowded.length > 0) {
     const names = crowded
@@ -231,20 +241,24 @@ export function figshareOverLimits(lists: FigshareLimitLists): string[] {
 
     if (crowded.length > 5) names.push(`${crowded.length - 5} more`);
 
-    over.push(
-      `Authors with over ${FIGSHARE_AFFILIATIONS_MAX} affiliations (Figshare's limit): ${names.join("; ")}`,
-    );
+    const detail = names.join("; ");
+
+    issues.push({
+      field: "affiliations",
+      detail,
+      text: `Authors with over ${FIGSHARE_AFFILIATIONS_MAX} affiliations (Figshare's limit): ${detail}`,
+    });
   }
   if (keywords.size > FIGSHARE_KEYWORDS_MAX) {
-    over.push(
-      `${keywords.size} keywords (Figshare's limit is ${FIGSHARE_KEYWORDS_MAX})`,
-    );
+    addCount("keywords", `${keywords.size} keywords`, FIGSHARE_KEYWORDS_MAX);
   }
   if (funding > FIGSHARE_FUNDING_MAX) {
-    over.push(
-      `${funding} funding entries (Figshare's limit is ${FIGSHARE_FUNDING_MAX})`,
-    );
+    addCount("funding", `${funding} funding entries`, FIGSHARE_FUNDING_MAX);
   }
 
-  return over;
+  return issues;
 }
+
+/** The same limits as sentences. */
+export const figshareOverLimits = (lists: FigshareLimitLists) =>
+  figshareLimitIssues(lists).map(({ text }) => text);

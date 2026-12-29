@@ -110,7 +110,7 @@ const authorLimitCheck = (count: number) => {
 
   assert.deepEqual(missing, []);
 
-  return overLimit;
+  return overLimit.map(({ text }) => text);
 };
 
 assert.deepEqual(authorLimitCheck(FIGSHARE_AUTHORS_MAX), []);
@@ -148,8 +148,16 @@ const { overLimit: listLimits } = buildFigshareArticle(
 );
 
 assert.deepEqual(listLimits, [
-  "101 keywords (Figshare's limit is 100)",
-  "102 funding entries (Figshare's limit is 100)",
+  {
+    field: "keywords",
+    detail: "101 keywords",
+    text: "101 keywords (Figshare's limit is 100)",
+  },
+  {
+    field: "funding",
+    detail: "102 funding entries",
+    text: "102 funding entries (Figshare's limit is 100)",
+  },
 ]);
 
 // Affiliations go with a person, with the ROR id only when it is valid.
@@ -337,12 +345,10 @@ assert.deepEqual(figshareOverLimits(longText), [
   "Title of 1,001 characters (Figshare's limit is 1,000)",
 ]);
 assert.deepEqual(
-  figshareExtras({ ...longText, description: "d".repeat(20_001) }),
-  [
-    { field: "title", items: ["1,001 characters"] },
-    { field: "description", items: ["20,001 characters"] },
-  ],
+  figshareOverLimits({ description: `${longText.description}d` }),
+  ["Description of 20,001 characters (Figshare's limit is 20,000)"],
 );
+assert.deepEqual(figshareExtras(longText), []);
 assert.deepEqual(
   figshareOverLimits({ title: ` ${"t".repeat(1000)} `, description: "" }),
   [],

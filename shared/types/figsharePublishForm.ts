@@ -1,3 +1,8 @@
+import type {
+  FigshareExtras,
+  FigshareLimitIssue,
+} from "#shared/utils/figshareLimits";
+
 /** Why a Figshare run stops at a private draft. */
 export type FigshareDraftReason = "maintenance" | "site";
 
@@ -55,8 +60,10 @@ export type FigshareFormStatus = {
 export type FigsharePosterFixes = {
   /** What the metadata still lacks. */
   missing: string[];
-  /** Lists longer than Figshare accepts. */
-  overLimit: string[];
+  /** Text and lists longer than Figshare accepts. */
+  overLimit: FigshareLimitIssue[];
+  /** The list entries past the limits, which we can remove for the user. */
+  extras: FigshareExtras[];
 };
 
 /** GET /api/release/figshare: the form for one poster. */

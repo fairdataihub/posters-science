@@ -517,7 +517,7 @@ export async function beginFigsharePublication(options: {
 
   if (draft.overLimit.length > 0) {
     return fail(
-      `This poster is over Figshare's limits: ${draft.overLimit.join("; ")}. Edit the poster's metadata and try again.`,
+      `This poster is over Figshare's limits: ${draft.overLimit.map(({ text }) => text).join("; ")}. Edit the poster's metadata and try again.`,
     );
   }
 

@@ -3,6 +3,7 @@
 // account offers, and what a poster's metadata still lacks for Figshare.
 import type { PosterMetadata } from "#shared/generated/client";
 import type { FigsharePosterFixes } from "#shared/types/figsharePublishForm";
+import { figshareExtras } from "#shared/utils/figshareLimits";
 import type {
   FigshareCategory,
   FigshareLicense,
@@ -94,7 +95,11 @@ export function figsharePosterFixes(poster: {
   posterMetadata: PosterMetadata | null;
 }): FigsharePosterFixes {
   if (!poster.posterMetadata) {
-    return { missing: ["The poster's metadata"], overLimit: [] };
+    return {
+      missing: ["The poster's metadata"],
+      overLimit: [],
+      extras: [],
+    };
   }
 
   const { missing, overLimit } = buildFigshareArticle(
@@ -103,5 +108,20 @@ export function figsharePosterFixes(poster: {
     { categoryIds: [0], licenseId: 1 },
   );
 
-  return { missing, overLimit };
+  return {
+    missing,
+    overLimit,
+    extras: figshareExtras(figshareLists(poster.posterMetadata)),
+  };
+}
+
+/** The metadata lists Figshare limits, as stored. */
+export function figshareLists(meta: PosterMetadata) {
+  const list = (value: unknown) => (Array.isArray(value) ? value : []);
+
+  return {
+    creators: list(meta.creators),
+    subjects: meta.subjects,
+    fundingReferences: list(meta.fundingReferences),
+  };
 }
