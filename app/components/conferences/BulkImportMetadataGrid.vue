@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import BulkImportMetadataGridRow from "~/components/conferences/BulkImportMetadataGridRow.vue";
 import BulkImportPosterNameCell from "~/components/conferences/BulkImportPosterNameCell.vue";
-import { strictIssueMessage } from "~/utils/strictIssueLabel";
 import { onKeyStroke, useElementSize } from "@vueuse/core";
 import type {
   BulkReviewGridColumn,
@@ -15,7 +14,6 @@ import type { WorksheetHoldStatus } from "#shared/types/bulkWorksheetHold";
 import {
   getBulkReviewMetadataGrid,
   saveBulkReviewMetadataGrid,
-  getBulkReviewMetadataValidation,
 } from "~/utils/bulkPosterSubmissionJobClient";
 import {
   bulkReviewGridChoiceLabel,
@@ -23,21 +21,9 @@ import {
 } from "~/utils/bulkReviewGridFieldChoices";
 import {
   BULK_REVIEW_CONTRIBUTOR_AFFILIATION_SLOT_COUNT,
-  BULK_REVIEW_WORKBOOK_SHEET_ABOUT,
   BULK_REVIEW_WORKBOOK_SHEET_FUNDING,
-  contributorAffiliationNameFillKey,
-  contributorAffiliationRorFillKey,
   MORE_AFFILIATIONS_KEY,
-  moreAffiliationsCell,
-  parseMoreAffiliations,
 } from "#shared/bulkReviewWorkbookManifest";
-import {
-  figshareExtras,
-  figshareOverLimits,
-  trimFigshareLists,
-  type FigshareListField,
-} from "#shared/utils/figshareLimits";
-import FigshareLimitsModal from "~/components/share/FigshareLimitsModal.vue";
 import { schemeUriForScheme } from "~/utils/poster_schema";
 import IdentifierOrcidSearch from "~/components/identifier/IdentifierOrcidSearch.vue";
 import IdentifierRorSearch from "~/components/identifier/IdentifierRorSearch.vue";
@@ -101,9 +87,6 @@ type GridValidationIssue = BulkImportValidationIssue & {
 const saveIssues = ref<GridValidationIssue[]>([]);
 const validationModalOpen = ref(false);
 const validationModalIssues = ref<GridValidationIssue[]>([]);
-const validationModalMode = ref<"inform" | "continue">("inform");
-let validationModalResolver: ((choice: "dismiss" | "continue") => void) | null =
-  null;
 
 const grid = ref<BulkReviewMetadataGrid | null>(null);
 const sheetRows = ref<Record<string, EditableRow[]>>({});
@@ -453,124 +436,6 @@ function posterDisplayName(posterId: string): string {
   return poster.fileName || poster.title?.trim() || `Poster ${poster.id}`;
 }
 
-/** Each poster's lists as Figshare counts them, with their grid rows. */
-const figshareLists = computed(() => {
-  const rowsByPoster = (sheetName: string) => {
-    const byPoster = new Map<string, EditableRow[]>();
-
-    for (const row of sheetRows.value[sheetName] ?? []) {
-      const posterId = row.poster_id ?? "";
-      const rows = byPoster.get(posterId);
-
-      if (rows) rows.push(row);
-      else byPoster.set(posterId, [row]);
-    }
-
-    return byPoster;
-  };
-  const about = rowsByPoster(BULK_REVIEW_WORKBOOK_SHEET_ABOUT);
-  const creators = rowsByPoster(CREATORS_SHEET);
-  const funding = rowsByPoster(BULK_REVIEW_WORKBOOK_SHEET_FUNDING);
-
-  return (grid.value?.posters ?? []).map((poster) => {
-    const id = String(poster.id);
-
-    return {
-      id,
-      about: about.get(id)?.[0],
-      lists: {
-        creators: (creators.get(id) ?? []).map((row) => ({
-          givenName: row.given_name,
-          familyName: row.family_name,
-          nameType: row.name_type,
-          affiliation: [
-            ...rowAffiliationNames(row),
-            ...parseMoreAffiliations(row[MORE_AFFILIATIONS_KEY]),
-          ],
-          row,
-        })),
-        subjects: about.get(id)?.[0]?.keywords?.split(";") ?? [],
-        fundingReferences: (funding.get(id) ?? []).map((row) => ({
-          funderName: row.funder_name,
-          awardNumber: row.award_number,
-          awardTitle: row.award_title,
-          row,
-        })),
-        title: about.get(id)?.[0]?.title,
-        description: about.get(id)?.[0]?.description,
-      },
-    };
-  });
-});
-
-/** Posters above Figshare's limits, counting unsaved edits. */
-const postersOverLimit = computed(() =>
-  figshareLists.value.flatMap(({ id, lists }) => {
-    const overLimit = figshareOverLimits(lists);
-
-    return overLimit.length > 0
-      ? [
-          {
-            id,
-            name: posterDisplayName(id),
-            overLimit,
-            extras: figshareExtras(lists),
-          },
-        ]
-      : [];
-  }),
-);
-
-function removeFigshareExtras(fields: FigshareListField[]) {
-  const removedKeys = new Set<string>();
-
-  for (const { about, lists } of figshareLists.value) {
-    const kept = trimFigshareLists(lists, fields);
-    const keptKeys = new Set(
-      [...kept.creators, ...kept.fundingReferences].map(({ row }) => row._key),
-    );
-
-    for (const { row } of [...lists.creators, ...lists.fundingReferences]) {
-      if (!keptKeys.has(row._key)) removedKeys.add(row._key);
-    }
-    if (about && kept.subjects.length < lists.subjects.length) {
-      about.keywords = kept.subjects
-        .map((subject) => subject.trim())
-        .join("; ");
-    }
-    for (const { row, affiliation } of kept.creators) {
-      row[MORE_AFFILIATIONS_KEY] = moreAffiliationsCell(
-        affiliation.filter((entry) => typeof entry !== "string"),
-      );
-
-      let namesLeft = affiliation.filter(
-        (entry) => typeof entry === "string",
-      ).length;
-
-      for (let slot = 1; slot <= MAX_AFFILIATION_SLOTS; slot++) {
-        const nameKey = contributorAffiliationNameFillKey(slot);
-
-        if (!row[nameKey]?.trim()) continue;
-        if (namesLeft > 0) {
-          namesLeft -= 1;
-        } else {
-          row[nameKey] = "";
-          row[contributorAffiliationRorFillKey(slot)] = "";
-        }
-      }
-    }
-  }
-
-  for (const name of [CREATORS_SHEET, BULK_REVIEW_WORKBOOK_SHEET_FUNDING]) {
-    sheetRows.value[name] = (sheetRows.value[name] ?? []).filter(
-      (row) => !removedKeys.has(row._key),
-    );
-  }
-  markDirty();
-}
-
-const figshareLimitsModal = useTemplateRef("figshareLimitsModal");
-
 const tabItems = computed(() =>
   (grid.value?.sheets ?? []).map((sheet) => ({
     label: sheet.name,
@@ -716,36 +581,6 @@ function cellMissingRequired(
   return !(row[column.fillKey] ?? "").trim();
 }
 
-function collectGridRequiredIssues(): GridValidationIssue[] {
-  if (!grid.value) return [];
-  const issues: GridValidationIssue[] = [];
-
-  for (const sheet of grid.value.sheets) {
-    const rows = sheetRows.value[sheet.name] ?? [];
-    const editable = sheet.columns.filter((column) => !column.system);
-
-    rows.forEach((editableRow, rowIndex) => {
-      const row = stripKeys([editableRow])[0]!;
-      const posterName = posterDisplayName(row.poster_id ?? "");
-
-      for (const column of editable) {
-        if (!cellMissingRequired(sheet.name, column, row)) continue;
-        issues.push({
-          code: "required_field",
-          message: `${posterName}: ${column.header} is required.`,
-          severity: "error",
-          sheet: sheet.name,
-          rowNumber: rowIndex + 1,
-          field: column.fillKey,
-          posterId: row.poster_id,
-        });
-      }
-    });
-  }
-
-  return issues;
-}
-
 /**
  * Over-limit submission abstracts. Checked before every save, draft included:
  * the server refuses them, so the save would fail anyway.
@@ -773,114 +608,7 @@ function collectAbstractLengthIssues(): GridValidationIssue[] {
   return issues;
 }
 
-/** Validate every poster in one request (server runs the same strict-form check). */
-async function collectStrictFormIssues(): Promise<GridValidationIssue[]> {
-  if (!props.bulkJobId || (grid.value?.posters.length ?? 0) === 0) return [];
-
-  try {
-    const { posters } = await getBulkReviewMetadataValidation(props.bulkJobId);
-    const issues: GridValidationIssue[] = [];
-    for (const result of posters) {
-      const label = posterDisplayName(String(result.posterId));
-      for (const issue of result.issues) {
-        const detail = strictIssueMessage(issue.path, issue.message);
-        issues.push({
-          code: "strict_form",
-          message: `${label}: ${detail}`,
-          severity: "error",
-          sheet: sheetForSchemaPath(issue.path),
-          field: fillKeyForSchemaPath(issue.path),
-          posterId: String(result.posterId),
-        });
-      }
-    }
-    return issues;
-  } catch {
-    return [
-      {
-        code: "validation_failed",
-        message: "Could not validate poster metadata. Try again.",
-        severity: "error",
-      },
-    ];
-  }
-}
-
-const CONFERENCE_GROUP = "Conference information";
 const OTHER_GROUP = "Other details";
-
-/** Map a strictFormSchema path (e.g. "creators.0.givenName") to its grid tab. */
-function sheetForSchemaPath(path: string | undefined): string {
-  const head = (path ?? "").split(".")[0] ?? "";
-  switch (head) {
-    case "title":
-    case "description":
-    case "subjects":
-      return "About the Poster";
-    case "creators":
-      return CREATORS_SHEET;
-    case "submissionAbstract":
-    case "language":
-    case "domain":
-      return "Additional information";
-    case "identifiers":
-      return "Poster identifiers";
-    case "relatedIdentifiers":
-      return "Related resources";
-    case "fundingReferences":
-      return "Funding";
-    case "posterContent":
-      return (path ?? "").includes("submissionAbstract")
-        ? "Additional information"
-        : "Poster content";
-    case "tableCaptions":
-      return "Table captions";
-    case "imageCaptions":
-      return "Image captions";
-    case "conference":
-    case "dates":
-      return CONFERENCE_GROUP;
-    default:
-      return OTHER_GROUP;
-  }
-}
-
-/** Grid column for the last part of a strictFormSchema path, when there is one. */
-const SCHEMA_FIELD_FILL_KEYS: Record<string, string> = {
-  title: "title",
-  description: "description",
-  subjects: "keywords",
-  givenName: "given_name",
-  familyName: "family_name",
-  identifier: "identifier",
-  identifierType: "identifier_type",
-  funderName: "funder_name",
-  caption: "caption",
-};
-
-function fillKeyForSchemaPath(path: string | undefined): string | undefined {
-  const parts = (path ?? "").split(".").filter((part) => !/^\d+$/.test(part));
-  const leaf = parts[parts.length - 1] ?? "";
-  return SCHEMA_FIELD_FILL_KEYS[leaf];
-}
-
-/**
- * Drop server issues the grid already reports for the same poster, tab and
- * column (the two checks word the same problem differently).
- */
-function withoutGridDuplicates(
-  strictIssues: GridValidationIssue[],
-  gridIssues: GridValidationIssue[],
-): GridValidationIssue[] {
-  const reported = new Set(
-    gridIssues.map((issue) => `${issue.posterId}|${issue.sheet}|${issue.field}`),
-  );
-  return strictIssues.filter(
-    (issue) =>
-      !issue.field ||
-      !reported.has(`${issue.posterId}|${issue.sheet}|${issue.field}`),
-  );
-}
 
 /** Server issues mention the sheet as: Row 3 on "Funding": … */
 function sheetForIssue(issue: GridValidationIssue): string {
@@ -889,7 +617,7 @@ function sheetForIssue(issue: GridValidationIssue): string {
   return match?.[1] ?? OTHER_GROUP;
 }
 
-/** Group issues by tab, in tab order, then conference / other. */
+/** Group issues by tab, in tab order, then other. */
 function groupIssuesBySheet(list: GridValidationIssue[]) {
   const groups = new Map<string, GridValidationIssue[]>();
   for (const issue of list) {
@@ -899,7 +627,7 @@ function groupIssuesBySheet(list: GridValidationIssue[]) {
     groups.set(sheet, list);
   }
   const tabOrder = (grid.value?.sheets ?? []).map((sheet) => sheet.name);
-  const order = [...tabOrder, CONFERENCE_GROUP, OTHER_GROUP];
+  const order = [...tabOrder, OTHER_GROUP];
   const rank = (name: string) => {
     const index = order.indexOf(name);
     return index === -1 ? order.length : index;
@@ -910,12 +638,7 @@ function groupIssuesBySheet(list: GridValidationIssue[]) {
       name,
       issues,
       isTab: tabOrder.includes(name),
-      hint:
-        name === CONFERENCE_GROUP
-          ? "Fix these on the conference information step."
-          : name === OTHER_GROUP
-            ? "Fix these in poster previews."
-            : undefined,
+      hint: name === OTHER_GROUP ? "Fix these in poster previews." : undefined,
     }));
 }
 
@@ -1017,7 +740,7 @@ const unreviewedSheetsLabel = computed(() => {
 function goToIssueSheet(sheetName: string) {
   activeSheet.value = sheetName;
   fullScreen.value = true;
-  if (validationModalOpen.value) closeValidationModal("dismiss");
+  validationModalOpen.value = false;
 }
 
 function dedupeValidationIssues(
@@ -1032,30 +755,7 @@ function dedupeValidationIssues(
   });
 }
 
-function openValidationModal(
-  issues: GridValidationIssue[],
-  mode: "inform" | "continue",
-): Promise<"dismiss" | "continue"> {
-  validationModalIssues.value = issues;
-  validationModalMode.value = mode;
-  validationModalOpen.value = true;
-
-  return new Promise((resolve) => {
-    validationModalResolver = resolve;
-  });
-}
-
-function closeValidationModal(choice: "dismiss" | "continue") {
-  validationModalOpen.value = false;
-  validationModalResolver?.(choice);
-  validationModalResolver = null;
-}
-
-async function collectAllValidationIssues(options: {
-  attemptSave: boolean;
-  /** Also check required fields (off for Save draft: only continuing needs them). */
-  validate?: boolean;
-}): Promise<{
+async function saveGrid(attemptSave: boolean): Promise<{
   issues: GridValidationIssue[];
   savedPosterIds: number[];
   saveAttempted: boolean;
@@ -1072,8 +772,8 @@ async function collectAllValidationIssues(options: {
   issues.push(...abstractIssues);
 
   // Everything else saves as entered, even when it leaves a required field
-  // empty (e.g. a deleted title); the issues below then say what needs fixing.
-  if (options.attemptSave && dirty.value && abstractIssues.length === 0) {
+  // empty (e.g. a deleted title); poster previews checks those before submit.
+  if (attemptSave && dirty.value && abstractIssues.length === 0) {
     saveAttempted = true;
     // Only posters whose rows changed; every tab is still sent (possibly
     // empty) so a poster's deleted rows clear on the server.
@@ -1116,14 +816,6 @@ async function collectAllValidationIssues(options: {
     }
   }
 
-  if (options.validate !== false) {
-    const gridIssues = collectGridRequiredIssues();
-    issues.push(...gridIssues);
-
-    const strictIssues = await collectStrictFormIssues();
-    issues.push(...withoutGridDuplicates(strictIssues, gridIssues));
-  }
-
   return {
     issues: dedupeValidationIssues(issues.filter((issue) => issue.severity === "error")),
     savedPosterIds,
@@ -1132,34 +824,33 @@ async function collectAllValidationIssues(options: {
   };
 }
 
-async function showValidationOutcome(
+function showSaveOutcome(
   issues: GridValidationIssue[],
-  mode: "inform" | "continue",
   savedPosterIds: number[],
   saveAttempted: boolean,
-): Promise<"dismiss" | "continue"> {
+) {
   saveIssues.value = issues;
 
-  if (issues.length === 0) {
-    if (saveAttempted) {
-      toast.add({
-        title: "Poster data saved",
-        description:
-          savedPosterIds.length === 1
-            ? "Updated 1 poster."
-            : `Updated ${savedPosterIds.length} poster(s).`,
-        color: "success",
-      });
-      emit("saved", savedPosterIds);
-    }
-    return "continue";
-  }
-
-  if (saveAttempted && savedPosterIds.length > 0) {
+  if (issues.length === 0 && saveAttempted) {
+    toast.add({
+      title: "Poster data saved",
+      description:
+        savedPosterIds.length === 1
+          ? "Updated 1 poster."
+          : `Updated ${savedPosterIds.length} poster(s).`,
+      color: "success",
+    });
     emit("saved", savedPosterIds);
+
+    return;
   }
 
-  return openValidationModal(issues, mode);
+  if (issues.length === 0) return;
+
+  if (saveAttempted && savedPosterIds.length > 0) emit("saved", savedPosterIds);
+
+  validationModalIssues.value = issues;
+  validationModalOpen.value = true;
 }
 
 function blankRow(sheet: BulkReviewGridSheet, posterId: string): EditableRow {
@@ -1844,14 +1535,11 @@ async function save(): Promise<boolean> {
 
   try {
     const { issues, savedPosterIds, saveAttempted, editedWhileSaving } =
-      await collectAllValidationIssues({
-        attemptSave: hasUnsavedChanges(),
-        validate: false,
-      });
+      await saveGrid(hasUnsavedChanges());
     if (saveAttempted) {
       await onGridSaved(savedPosterIds);
     }
-    await showValidationOutcome(issues, "inform", savedPosterIds, saveAttempted);
+    showSaveOutcome(issues, savedPosterIds, saveAttempted);
     noteEditsWhileSaving(editedWhileSaving);
 
     return issues.length === 0;
@@ -1943,37 +1631,7 @@ function closeCheckIn(choice: "continue" | "contact" | "dismiss") {
   checkInResolver = null;
 }
 
-/** Save pending edits, validate, and optionally let the user continue to poster previews anyway. */
-/** The Figshare limits popups, after the required fields; saves what they delete. */
-async function askAboutFigshare(): Promise<boolean> {
-  if (postersOverLimit.value.length === 0) return true;
-
-  const removed = await figshareLimitsModal.value?.ask();
-
-  if (!removed) {
-    fullScreen.value = true;
-
-    return false;
-  }
-  if (removed.length === 0) return true;
-
-  const { issues, savedPosterIds, saveAttempted, editedWhileSaving } =
-    await collectAllValidationIssues({ attemptSave: true, validate: false });
-
-  if (saveAttempted) {
-    await onGridSaved(savedPosterIds);
-    if (savedPosterIds.length > 0) emit("saved", savedPosterIds);
-  }
-  if (issues.length > 0 || noteEditsWhileSaving(editedWhileSaving)) {
-    saveIssues.value = issues;
-    fullScreen.value = true;
-
-    return false;
-  }
-
-  return true;
-}
-
+/** Save pending edits before moving on; only a refused save stops the step. */
 async function prepareStepTransition(): Promise<boolean> {
   if (reviewHeldAt.value) {
     toast.add({
@@ -2000,14 +1658,14 @@ async function prepareStepTransition(): Promise<boolean> {
     markSheetsOpened(unopened);
   }
 
+  if (!hasUnsavedChanges()) return await askBeforeContinuing();
+
   saving.value = true;
   saveIssues.value = [];
 
   try {
     const { issues, savedPosterIds, saveAttempted, editedWhileSaving } =
-      await collectAllValidationIssues({
-        attemptSave: hasUnsavedChanges(),
-      });
+      await saveGrid(true);
     if (saveAttempted) {
       await onGridSaved(savedPosterIds);
     }
@@ -2018,32 +1676,9 @@ async function prepareStepTransition(): Promise<boolean> {
       return false;
     }
 
-    if (issues.length === 0) {
-      if (saveAttempted) {
-        toast.add({
-          title: "Poster data saved",
-          description:
-            savedPosterIds.length === 1
-              ? "Updated 1 poster."
-              : `Updated ${savedPosterIds.length} poster(s).`,
-          color: "success",
-        });
-        emit("saved", savedPosterIds);
-      }
-      return (await askAboutFigshare()) && (await askBeforeContinuing());
-    }
+    showSaveOutcome(issues, savedPosterIds, saveAttempted);
 
-    if (saveAttempted && savedPosterIds.length > 0) {
-      emit("saved", savedPosterIds);
-    }
-
-    saveIssues.value = issues;
-    const choice = await openValidationModal(issues, "continue");
-    return (
-      choice === "continue" &&
-      (await askAboutFigshare()) &&
-      (await askBeforeContinuing())
-    );
+    return issues.length === 0 && (await askBeforeContinuing());
   } finally {
     saving.value = false;
   }
@@ -2054,6 +1689,7 @@ defineExpose({
   save,
   discard: resetChanges,
   prepareStepTransition,
+  openSpreadsheet: () => (fullScreen.value = true),
   dirty,
   saving,
 });
@@ -2557,23 +2193,11 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
     <UModal
       v-model:open="validationModalOpen"
       class="max-w-xl"
-      :title="
-        validationModalMode === 'continue'
-          ? 'Fix metadata before publishing'
-          : 'Metadata needs attention'
-      "
-      @update:open="(open) => !open && closeValidationModal('dismiss')"
+      title="Some changes couldn't be saved"
     >
       <template #body>
         <p class="text-muted text-sm">
-          <template v-if="validationModalMode === 'continue'">
-            You can open poster previews to edit each poster, but you must fix
-            these issues before submitting the batch.
-          </template>
-          <template v-else>
-            Correct the issues below in the grid or use poster previews after
-            you continue.
-          </template>
+          Fix the issues below in the spreadsheet, then save again.
         </p>
         <p class="text-muted mt-3 mb-2 text-xs">
           {{ validationModalIssues.length }} issue{{
@@ -2629,14 +2253,8 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
           <UButton
             color="neutral"
             variant="outline"
-            :label="validationModalMode === 'continue' ? 'Stay on this step' : 'Close'"
-            @click="closeValidationModal('dismiss')"
-          />
-          <UButton
-            v-if="validationModalMode === 'continue'"
-            color="primary"
-            label="Continue to poster previews"
-            @click="closeValidationModal('continue')"
+            label="Close"
+            @click="validationModalOpen = false"
           />
         </div>
       </template>
@@ -2738,13 +2356,6 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
         </div>
       </template>
     </UModal>
-
-    <FigshareLimitsModal
-      ref="figshareLimitsModal"
-      edit-place="worksheet"
-      :posters="postersOverLimit"
-      @remove="removeFigshareExtras"
-    />
 
     <UModal
       :open="checkInOpen"
