@@ -4,6 +4,7 @@ import { FIGSHARE_LOCAL_LIVE_NOTICE } from "#shared/utils/maintenance";
 import type { FigsharePosterFormStatus } from "#shared/types/figsharePublishForm";
 import FigshareAccountConnect from "~/components/share/FigshareAccountConnect.vue";
 import FigshareItemChoices from "~/components/share/FigshareItemChoices.vue";
+import FigshareLimitsSection from "~/components/share/FigshareLimitsSection.vue";
 import { parseApiError } from "~/utils/apiError";
 import {
   publishPosterViaFigshareStream,
@@ -53,6 +54,17 @@ watch(
 
 const missing = computed(() => status.value?.missing ?? []);
 const overLimit = computed(() => status.value?.overLimit ?? []);
+const limitedPosters = computed(() =>
+  overLimit.value.length > 0
+    ? [
+        {
+          id: Number(props.posterId),
+          overLimit: overLimit.value,
+          extras: status.value?.extras ?? [],
+        },
+      ]
+    : [],
+);
 
 const underReview = computed(() => status.value?.linked?.status === "review");
 const isFigshareVersion = computed(
@@ -67,6 +79,18 @@ const readyToPublish = computed(
     overLimit.value.length === 0 &&
     !!selectedLicenseId.value &&
     selectedCategoryIds.value.length > 0,
+);
+
+const hasIssues = computed(
+  () => missing.value.length > 0 || overLimit.value.length > 0,
+);
+
+const showFixes = computed(
+  () =>
+    !!status.value?.configured &&
+    !status.value.paused &&
+    status.value.familyRepository !== "zenodo" &&
+    !publishing.value,
 );
 
 // Publication progress
@@ -197,6 +221,43 @@ async function publish() {
       <h3 class="text-lg font-semibold">Publish to Figshare</h3>
     </div>
 
+    <!-- Shown before connecting, so fixes come first. -->
+    <template v-if="showFixes">
+      <UAlert
+        v-if="missing.length > 0"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-triangle-alert"
+        :ui="{ icon: 'text-warning' }"
+        class="mb-4"
+        title="Figshare needs a few more details"
+      >
+        <template #description>
+          <ul class="list-inside list-disc">
+            <li v-for="item in missing" :key="item">{{ item }}</li>
+          </ul>
+        </template>
+
+        <template #actions>
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="outline"
+            :to="`/share/${posterId}`"
+          >
+            Edit metadata
+          </UButton>
+        </template>
+      </UAlert>
+
+      <FigshareLimitsSection
+        title="This poster is above Figshare's limits"
+        :posters="limitedPosters"
+        :edit-path="(id) => `/share/${id}`"
+        :refresh="refreshStatus"
+      />
+    </template>
+
     <p class="mb-5 text-sm">
       <ULink
         to="https://figshare.com"
@@ -245,6 +306,7 @@ async function publish() {
 
     <template v-else-if="status">
       <FigshareAccountConnect
+        v-if="status.connected || !hasIssues"
         :status="status"
         :authorize-query="{ posterId }"
         :tracking-data="{ posterId }"
@@ -458,50 +520,6 @@ async function publish() {
           title="Waiting for your institution's review"
           description="This poster was submitted to your institution's Figshare and is waiting for its review. Publish again to check whether it is public yet; nothing is sent to Figshare twice."
         />
-
-        <UAlert
-          v-if="missing.length > 0"
-          color="warning"
-          variant="subtle"
-          icon="i-lucide-triangle-alert"
-          class="mb-4"
-          title="Figshare needs a few more details"
-        >
-          <template #description>
-            <ul class="list-inside list-disc">
-              <li v-for="item in missing" :key="item">{{ item }}</li>
-            </ul>
-          </template>
-
-          <template #actions>
-            <UButton size="xs" variant="outline" :to="`/share/${posterId}`">
-              Edit metadata
-            </UButton>
-          </template>
-        </UAlert>
-
-        <UAlert
-          v-if="overLimit.length > 0"
-          color="warning"
-          variant="subtle"
-          icon="i-lucide-triangle-alert"
-          class="mb-4"
-          title="Above Figshare's limits"
-        >
-          <template #description>
-            <p>Shorten or remove these before publishing to Figshare.</p>
-
-            <ul class="list-inside list-disc">
-              <li v-for="item in overLimit" :key="item">{{ item }}</li>
-            </ul>
-          </template>
-
-          <template #actions>
-            <UButton size="xs" variant="outline" :to="`/share/${posterId}`">
-              Edit metadata
-            </UButton>
-          </template>
-        </UAlert>
 
         <p v-if="isFigshareVersion" class="text-muted mb-4 text-sm">
           This will be published as a new version of your poster's existing

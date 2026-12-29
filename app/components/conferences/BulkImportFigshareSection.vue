@@ -8,7 +8,7 @@ import type {
 } from "#shared/types/figsharePublishForm";
 import FigshareAccountConnect from "~/components/share/FigshareAccountConnect.vue";
 import FigshareItemChoices from "~/components/share/FigshareItemChoices.vue";
-import FigshareLimitsList from "~/components/share/FigshareLimitsList.vue";
+import FigshareLimitsSection from "~/components/share/FigshareLimitsSection.vue";
 import CompletionEmailNotice from "~/components/share/CompletionEmailNotice.vue";
 import { parseApiError } from "~/utils/apiError";
 import { publishPosterViaFigshareStream } from "~/utils/figsharePublishStream";
@@ -30,6 +30,8 @@ const emit = defineEmits<{
   patch: [itemId: string, patch: FigshareBulkRowPatch];
   /** A Publish all run ended, so the batch may be complete. */
   finished: [];
+  /** Fix posters over the limits in the batch spreadsheet. */
+  editSpreadsheet: [];
 }>();
 
 const toast = useToast();
@@ -99,20 +101,11 @@ const postersMissingDetails = computed(() =>
 
 const postersOverLimit = computed(() =>
   unpublishedRows.value.flatMap((row) => {
-    const overLimit = postersById.value.get(row.posterId)?.overLimit ?? [];
+    const { overLimit = [], extras = [] } =
+      postersById.value.get(row.posterId) ?? {};
 
     return overLimit.length > 0
-      ? [
-          {
-            id: row.posterId,
-            name: row.title,
-            overLimit,
-            editTo: sharePosterEditPath(row.posterId, {
-              bulkImportJobId: props.jobId,
-              bulkWizardStep: "publish",
-            }),
-          },
-        ]
+      ? [{ id: row.posterId, name: row.title, overLimit, extras }]
       : [];
   }),
 );
@@ -125,6 +118,18 @@ const anyUnderReview = computed(() =>
 
 const showPublishControls = computed(
   () => !props.checking && !props.allPublished,
+);
+
+const hasIssues = computed(
+  () =>
+    postersMissingDetails.value.length > 0 || postersOverLimit.value.length > 0,
+);
+
+const showFixes = computed(
+  () =>
+    showPublishControls.value &&
+    !!status.value?.configured &&
+    !status.value.paused,
 );
 
 const publishing = ref(false);
@@ -274,6 +279,63 @@ async function publishAll() {
       <h3 class="text-lg font-semibold">Archive to Figshare</h3>
     </div>
 
+    <!-- Shown before connecting, so fixes come first. -->
+    <template v-if="showFixes">
+      <UAlert
+        v-if="postersMissingDetails.length > 0"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-triangle-alert"
+        :ui="{ icon: 'text-warning' }"
+        class="mb-4"
+        title="Figshare needs a few more details"
+      >
+        <template #description>
+          <ul class="mt-1 space-y-2">
+            <li v-for="entry in postersMissingDetails" :key="entry.row.itemId">
+              <span class="font-medium">{{ entry.row.title }}</span>
+
+              <ULink
+                :to="
+                  sharePosterEditPath(entry.row.posterId, {
+                    bulkImportJobId: jobId,
+                    bulkWizardStep: 'publish',
+                  })
+                "
+                class="text-highlighted ml-2 underline"
+              >
+                Edit metadata
+              </ULink>
+
+              <ul class="list-inside list-disc">
+                <li v-for="item in entry.missing" :key="item">{{ item }}</li>
+              </ul>
+            </li>
+          </ul>
+        </template>
+      </UAlert>
+
+      <FigshareLimitsSection
+        batch
+        :title="
+          postersOverLimit.length === 1
+            ? `1 poster is above Figshare's limits`
+            : `${postersOverLimit.length} posters are above Figshare's limits`
+        "
+        :posters="postersOverLimit"
+        :edit-path="
+          (id) =>
+            sharePosterEditPath(id, {
+              bulkImportJobId: jobId,
+              bulkWizardStep: 'publish',
+            })
+        "
+        :disabled="publishing"
+        :refresh="refreshStatus"
+        @edit-all="emit('editSpreadsheet')"
+      />
+    </template>
+
     <p v-if="showPublishControls" class="mb-5 text-sm">
       <ULink
         to="https://figshare.com"
@@ -315,7 +377,7 @@ async function publishAll() {
 
     <template v-else-if="status">
       <FigshareAccountConnect
-        v-if="showPublishControls || !status.connected"
+        v-if="status.connected ? showPublishControls : !hasIssues"
         :status="status"
         :authorize-query="{ bulkJobId: jobId }"
         :tracking-data="trackingData"
@@ -387,60 +449,6 @@ async function publishAll() {
           "
           description="Every poster in a batch keeps the same license. Choose a license Figshare offers, such as CC BY 4.0, in the License step, then come back here. You can also publish this batch to Zenodo instead."
         />
-
-        <UAlert
-          v-if="postersMissingDetails.length > 0"
-          color="warning"
-          variant="subtle"
-          icon="i-lucide-triangle-alert"
-          class="mb-4"
-          title="Figshare needs a few more details"
-        >
-          <template #description>
-            <ul class="mt-1 space-y-2">
-              <li
-                v-for="entry in postersMissingDetails"
-                :key="entry.row.itemId"
-              >
-                <span class="font-medium">{{ entry.row.title }}</span>
-
-                <ULink
-                  :to="
-                    sharePosterEditPath(entry.row.posterId, {
-                      bulkImportJobId: jobId,
-                      bulkWizardStep: 'publish',
-                    })
-                  "
-                  class="text-primary ml-2 underline"
-                >
-                  Edit metadata
-                </ULink>
-
-                <ul class="list-inside list-disc">
-                  <li v-for="item in entry.missing" :key="item">{{ item }}</li>
-                </ul>
-              </li>
-            </ul>
-          </template>
-        </UAlert>
-
-        <UAlert
-          v-if="postersOverLimit.length > 0"
-          color="warning"
-          variant="subtle"
-          icon="i-lucide-triangle-alert"
-          class="mb-4"
-          title="Some posters are above Figshare's limits"
-        >
-          <template #description>
-            <p>Shorten or remove these before publishing to Figshare.</p>
-
-            <FigshareLimitsList
-              class="mt-2 max-h-[30vh]"
-              :posters="postersOverLimit"
-            />
-          </template>
-        </UAlert>
 
         <FigshareItemChoices
           v-model:category-ids="selectedCategoryIds"
