@@ -20,7 +20,7 @@ function formatDateRange(start: Date, end: Date) {
 function buildConference(
   overrides: Partial<ManagedConference> & Pick<ManagedConference, "id" | "status">,
 ): ManagedConference {
-  const start = faker.date.future({ years: 0.4 });
+  const start = faker.date.soon({ days: 146 });
   const end = faker.date.soon({ days: faker.number.int({ min: 2, max: 5 }), refDate: start });
 
   return {
