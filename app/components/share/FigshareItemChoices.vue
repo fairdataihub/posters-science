@@ -55,7 +55,7 @@ const categoryItems = computed(() => {
       required
       :help="
         categoryHelp ??
-        'Pick the closest fields. Figshare requires at least one.'
+        'A new item starts from your poster\'s research domain, and a new version from the categories it already has. Change them or add more if you like. Figshare requires at least one.'
       "
     >
       <USelectMenu
