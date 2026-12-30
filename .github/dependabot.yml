@@ -2,7 +2,7 @@ version: 2
 updates:
   # Propose Node base image bumps (security releases) for the Dockerfile.
   # When Dependabot opens a PR, dependabot-sync-node.yml automatically updates
-  # node-version in workflows and mise.toml to match.
+  # mise.toml to match. The CI workflows read their Node version from it.
   - package-ecosystem: docker
     directory: /
     target-branch: staging

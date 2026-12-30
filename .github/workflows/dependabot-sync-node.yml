@@ -40,19 +40,11 @@ jobs:
             exit 0
           fi
 
-          # Update mise.toml if present
+          # Update mise.toml, which the CI workflows read through node-version-file
           if [ -f "mise.toml" ] && grep -q 'node =' mise.toml; then
             sed -i -E "s/node = \"[0-9]+\.[0-9]+\.[0-9]+\"/node = \"$NODE_VERSION\"/" mise.toml
             echo "Updated mise.toml to $NODE_VERSION"
           fi
-
-          # Update all GitHub Actions workflow files with node-version
-          for wf in .github/workflows/*.yml; do
-            if [ -f "$wf" ] && grep -q 'node-version:' "$wf"; then
-              sed -i -E "s/node-version: [0-9]+\.[0-9]+\.[0-9]+/node-version: $NODE_VERSION/g" "$wf"
-              echo "Updated $wf to $NODE_VERSION"
-            fi
-          done
 
           # Update .node-version or .nvmrc if present
           if [ -f ".node-version" ]; then
@@ -68,7 +60,7 @@ jobs:
             COMMIT_EMAIL="${GIT_USER_EMAIL:-github-actions[bot]@users.noreply.github.com}"
             git config user.name "$COMMIT_USER"
             git config user.email "$COMMIT_EMAIL"
-            git commit -am "fix: :bug: Run deploy/metrics workflows and mise on Node $NODE_VERSION"
+            git commit -am "fix: :bug: Run CI workflows and mise on Node $NODE_VERSION"
             git push
             echo "Committed and pushed synchronized Node version updates."
           else
