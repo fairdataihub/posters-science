@@ -24,7 +24,7 @@ export default defineEventHandler(
     if (!job) {
       throw createError({
         statusCode: 404,
-        statusMessage: "Bulk upload not found",
+        statusMessage: "Batch not found",
       });
     }
 

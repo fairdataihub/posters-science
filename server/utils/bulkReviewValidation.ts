@@ -89,7 +89,7 @@ export async function bulkJobPosterSummaries(
   const repository = getBulkPosterSubmissionJobRepository();
   const job = await repository.getByIdForUser(jobId, userId);
   if (!job) {
-    throw createError({ statusCode: 404, statusMessage: "Bulk import not found" });
+    throw createError({ statusCode: 404, statusMessage: "Batch not found" });
   }
 
   const ordered = orderedBulkImportPosterEntries(job.submissionSummary);

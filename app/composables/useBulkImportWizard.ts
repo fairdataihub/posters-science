@@ -194,7 +194,7 @@ export function useBulkImportWizard(options: {
   }
 
   const headerTitle = computed(() =>
-    setupSaved.value ? importNameTrimmed.value : "Bulk Import",
+    setupSaved.value ? importNameTrimmed.value : "New batch",
   );
 
   return {

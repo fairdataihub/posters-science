@@ -522,6 +522,17 @@ const canProceedFromReview = computed(() => {
   return submissionRows.value.every((row) => row.status === "ready");
 });
 
+const reviewBlockedMessage = computed(() => {
+  const statuses = new Set(submissionRows.value.map((row) => row.status));
+  if (statuses.has("missing_license") || statuses.has("invalid_license")) {
+    return "Choose a license on the License step first.";
+  }
+  if (statuses.has("missing_file") || submissionRows.value.length === 0) {
+    return "Add poster files on the Upload step first.";
+  }
+  return "Go back to the License step and save it first.";
+});
+
 const conferenceIdentifierTypeOptions = identifierTypes.map((entry) => ({
   label: entry.label,
   value: entry.value,
@@ -578,8 +589,8 @@ const conferenceFormSchema = StrictConferenceSchema.extend({
     !bulkImportConferenceYearMismatch(form as BulkImportConferenceFormState),
   {
     path: ["conferenceStartDate"],
-    error:
-      "The conference date range (specifically the start date) must match the selected conference year",
+    error: (issue) =>
+      `The start date must be in ${(issue.input as BulkImportConferenceFormState).conferenceYear}.`,
   },
 );
 
@@ -1066,10 +1077,10 @@ async function ensureJobForUploads(): Promise<boolean> {
     savedJobId = await persistSetupJob();
   } catch (error) {
     toast.add({
-      title: "Could not start import",
+      title: "Could not save batch",
       description:
         fetchErrorDescription(error) ??
-        "We could not save this bulk import. Please try again.",
+        "We could not save this batch. Please try again.",
       color: "error",
     });
 
@@ -1250,7 +1261,7 @@ async function removeAllStagedPosters() {
     applyBatchStateFromJob(job);
     toast.add({
       title: "All posters removed",
-      description: "Every staged poster file was deleted from this import.",
+      description: "Every poster file was deleted from this batch.",
       color: "success",
     });
   } catch (error) {
@@ -1341,7 +1352,7 @@ const overallProgress = computed(() => {
 const overallProgressLabel = computed(() => {
   const lookup = orcidLookup.value;
   if (lookup) {
-    return `Looking up ORCID iDs for your worksheet authors (${lookup.done} of ${lookup.total})`;
+    return `Looking up ORCID iDs for the authors in the spreadsheet you uploaded (${lookup.done} of ${lookup.total})`;
   }
 
   return orcidLookupDone.value
@@ -1427,8 +1438,7 @@ async function retryBatchExtraction(item: BulkImportBatchItem) {
     toast.add({
       title: "Could not retry extraction",
       description:
-        fetchErrorDescription(error) ??
-        "The extraction job could not be restarted.",
+        fetchErrorDescription(error) ?? "Extraction could not be restarted.",
       color: "error",
     });
   } finally {
@@ -1657,36 +1667,36 @@ const batchFailedColumns: ColumnDef<BulkImportBatchItem>[] = [
 
 const submitStepIntro = computed(() => {
   if (batchImportRunning.value) {
-    return "Starting metadata extraction for your posters…";
+    return "Starting extraction…";
   }
   if (!batchImportFinished.value) {
     if (!canProceedFromReview.value) {
-      return "Resolve license or file issues on earlier steps, then go back to the license step before continuing.";
+      return reviewBlockedMessage.value;
     }
     if (submissionLoading.value) {
-      return "Preparing your batch for AI poster extraction…";
+      return "Preparing your batch…";
     }
-    return "AI extraction fills in each poster's details. Once it finishes, you'll review and correct them on the next step, before anything is published.";
+    return "AI fills in each poster's details. You'll check them before anything is published.";
   }
   if (hasUnsubmittedStagedPosters.value) {
-    return "AI extraction fills in the details for the new poster files. Once it finishes, you'll review and correct them on the next step, before anything is published.";
+    return "AI fills in the details for the new poster files. You'll check them before anything is published.";
   }
   if (batchStoppedCount.value > 0) {
     return "Extraction is paused. Choose Resume extraction to continue.";
   }
   if (batchExtractionsInProgress.value) {
-    return "Wait until all posters have had their metadata extracted. You can leave this page and come back later if you are submitting a large batch.";
+    return "Extracting details. You can leave and come back later.";
   }
   if (batchFailedCount.value > 0) {
-    return "Some posters could not be extracted. Retry failed items below, or choose Save and Continue when the rest are ready. You will be asked to remove any posters that could not be extracted from the pipeline.";
+    return "Retry the failed posters, or continue without them. Posters that still fail will be removed from the batch.";
   }
   if (orcidLookup.value) {
-    return "Looking up ORCID iDs for your worksheet authors. This is the last part of extraction.";
+    return "Looking up ORCID iDs for the authors in the spreadsheet you uploaded…";
   }
   return "Extraction is complete. You can continue to the next step.";
 });
 
-const submitStepContinueLabel = computed(() => "Save and Continue");
+const submitStepContinueLabel = computed(() => "Save and continue");
 
 /** Staged posters are waiting for the user to confirm and start extraction. */
 const submitStepAwaitingStart = computed(
@@ -1934,7 +1944,7 @@ async function saveUploadStep(): Promise<boolean> {
   const worksheetProblem = posterSheetRef.value?.validate() ?? null;
   if (worksheetProblem) {
     toast.add({
-      title: "Poster worksheets",
+      title: "Conference spreadsheets",
       description: worksheetProblem,
       color: "warning",
     });
@@ -1967,8 +1977,7 @@ async function saveConferenceStep(): Promise<boolean> {
     if (bulkImportConferenceYearMismatch(conferenceForm)) {
       toast.add({
         title: "Conference dates don't match the year",
-        description:
-          "The conference date range (specifically the start date) must match the selected conference year.",
+        description: `The start date must be in ${conferenceForm.conferenceYear}.`,
         color: "warning",
       });
     }
@@ -2072,14 +2081,14 @@ async function runWorksheetOrcidLookup() {
   if (found) {
     toast.add({
       title: "ORCID iDs found",
-      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for worksheet authors.`,
+      description: `Filled ${found} ORCID iD${found === 1 ? "" : "s"} for the authors in the spreadsheet you uploaded.`,
       color: "info",
     });
   }
   if (failed) {
     toast.add({
       title: "Some ORCID iD lookups didn't finish",
-      description: `We couldn't look up ${failed} worksheet author${failed === 1 ? "" : "s"}. Use Find ORCID on a cell, or open AI Poster Extraction again to retry.`,
+      description: `We couldn't look up ${failed} author${failed === 1 ? "" : "s"} from the spreadsheet you uploaded. Use Find ORCID on a cell, or open Extract details again to retry.`,
       color: "warning",
     });
   }
@@ -2144,7 +2153,7 @@ async function discardFailedAndContinue() {
         description:
           result.removedCount === 1
             ? `${result.removedFileNames[0] ?? "One poster"} was removed from this batch.`
-            : `${result.removedCount} poster(s) that failed extraction were removed from this batch.`,
+            : `${result.removedCount} posters that failed extraction were removed from this batch.`,
         color: "neutral",
       });
     }
@@ -2189,7 +2198,7 @@ function requireCompletedExtractions(): boolean {
   toast.add({
     title: "No extracted posters",
     description:
-      "No posters in this batch have finished extraction. Go back to the AI poster extraction step.",
+      "No posters in this batch have finished extraction. Go back to the Extract details step.",
     color: "warning",
   });
 
@@ -2248,7 +2257,7 @@ function requireWorksheetOrcidLookup(): BulkImportStepBlock | null {
   return {
     title: "ORCID iDs still to look up",
     description:
-      "Some worksheet authors have not been looked up yet. This finishes on the AI Poster Extraction step.",
+      "Some authors from the spreadsheet you uploaded have not been looked up yet. This finishes on the Extract details step.",
     openInstead: "submit",
   };
 }
@@ -2259,7 +2268,7 @@ function requireExtractedPosters(): BulkImportStepBlock | null {
   return {
     title: "Extract new posters first",
     description:
-      "You added poster files after the last extraction run. Open the AI poster extraction step to process them.",
+      "You added poster files after the last extraction run. Open the Extract details step to process them.",
     openInstead: "submit",
   };
 }
@@ -2299,12 +2308,12 @@ defineStepHandlers({
           ? {
               title: "Extraction is paused",
               description:
-                "Resume extraction on the AI Poster Extraction step before opening Review Posters.",
+                "Resume extraction on the Extract details step first.",
             }
           : {
               title: "Extraction still in progress",
               description:
-                "Wait until every poster has finished or failed before opening Review Posters.",
+                "Wait until every poster has finished or failed extracting.",
             }
         : null),
     open: syncSubmitStepBatchProgress,
@@ -2326,9 +2335,9 @@ defineStepHandlers({
       (canContinueFromPreviewStep.value
         ? null
         : {
-            title: "Complete poster previews first",
+            title: "Some posters need fixes",
             description:
-              "Open the poster previews step and fix required metadata on every poster.",
+              "Fix the required fields on the Final check step first.",
           }),
     open: syncSubmitStepBatchProgress,
   },
@@ -2340,8 +2349,8 @@ async function startImport() {
 
   if (!hasUnsubmittedStagedPosters.value && stagedPosters.value.length === 0) {
     toast.add({
-      title: "Nothing to import",
-      description: "Add at least one poster file before submitting.",
+      title: "No posters yet",
+      description: "Add at least one poster file first.",
       color: "warning",
     });
     return;
@@ -2349,8 +2358,8 @@ async function startImport() {
 
   if (!hasUnsubmittedStagedPosters.value) {
     toast.add({
-      title: "Nothing new to submit",
-      description: "Every staged file already has an extraction job.",
+      title: "Nothing new to extract",
+      description: "All posters are already extracted.",
       color: "info",
     });
     return;
@@ -2358,8 +2367,8 @@ async function startImport() {
 
   if (!canProceedFromReview.value) {
     toast.add({
-      title: "Fix submission issues",
-      description: "Resolve license or file issues before submitting.",
+      title: "Can't start extraction",
+      description: reviewBlockedMessage.value,
       color: "warning",
     });
     return;
@@ -2367,8 +2376,8 @@ async function startImport() {
 
   if (batchItems.value.length === 0 && stagedPosters.value.length === 0) {
     toast.add({
-      title: "Nothing to import",
-      description: "Fix submission issues before submitting.",
+      title: "No posters yet",
+      description: "Add at least one poster file first.",
       color: "warning",
     });
     return;
@@ -2377,8 +2386,7 @@ async function startImport() {
   if (!jobId.value) {
     toast.add({
       title: "Save your batch first",
-      description:
-        "Complete the name step so this import is saved before submitting.",
+      description: "Name the batch on the Upload step first.",
       color: "warning",
     });
     return;
@@ -2396,8 +2404,8 @@ async function startImport() {
 
     if (!hasUnsubmittedStagedPosters.value) {
       toast.add({
-        title: "Nothing new to submit",
-        description: "Every staged file already has an extraction job.",
+        title: "Nothing new to extract",
+        description: "All posters are already extracted.",
         color: "info",
       });
       return;
@@ -2412,17 +2420,17 @@ async function startImport() {
     await loadBatchExtractionStatusesFromItems();
     const addedCount = result.posters.length;
     toast.add({
-      title: addedCount > 0 ? "Posters submitted" : "Nothing new to submit",
+      title: addedCount > 0 ? "Extraction started" : "Nothing new to extract",
       description:
         addedCount > 0
-          ? `Created extraction jobs for ${addedCount} poster(s).`
-          : "Every staged file already has an extraction job.",
+          ? `Extracting ${addedCount} ${addedCount === 1 ? "poster" : "posters"}.`
+          : "All posters are already extracted.",
       color: addedCount > 0 ? "success" : "info",
     });
   } catch (error) {
     batchItems.value = [];
     toast.add({
-      title: "Could not submit batch",
+      title: "Could not start extraction",
       description:
         fetchErrorDescription(error) ??
         "Try again. If the problem persists, contact support.",
@@ -2455,7 +2463,7 @@ async function startImport() {
         </div>
 
         <nav
-          aria-label="Bulk import progress"
+          aria-label="Batch progress"
           class="relative min-w-0 overflow-visible"
         >
           <ol
@@ -2546,7 +2554,7 @@ async function startImport() {
 
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Posters
+              Step {{ currentStepNumber }}: Upload
             </h3>
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
@@ -2562,7 +2570,7 @@ async function startImport() {
             <UFormField
               label="Batch name"
               name="importName"
-              description="Give your bulk posters upload a name that you will recognize on your dashboard."
+              description="Shown on your dashboard so you can come back later."
               required
               :hint="`${BULK_IMPORT_NAME_MIN_LENGTH}–${BULK_IMPORT_NAME_MAX_LENGTH} characters`"
             >
@@ -2792,12 +2800,12 @@ async function startImport() {
 
                       <UButton
                         v-if="row.filePath && row.status !== 'uploading'"
-                        color="neutral"
+                        color="error"
                         variant="ghost"
                         size="xs"
                         icon="i-lucide-x"
                         :aria-label="`Remove ${row.fileName}`"
-                        class="shrink-0 opacity-100 transition-opacity focus-visible:opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100"
+                        class="text-error/60 hover:text-error shrink-0 opacity-100 transition focus-visible:opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100"
                         :disabled="
                           !jobId ||
                           posterUploadRunning ||
@@ -2835,7 +2843,7 @@ async function startImport() {
             color="primary"
             icon="i-lucide-arrow-right"
             trailing
-            label="Save and Continue"
+            label="Save and continue"
             :loading="
               posterUploadRunning || batchNameSaving || stepTransitionPending
             "
@@ -2848,7 +2856,7 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Conference Information
+              Step {{ currentStepNumber }}: Conference
             </h3>
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
@@ -3004,7 +3012,7 @@ async function startImport() {
             color="primary"
             icon="i-lucide-arrow-right"
             trailing
-            label="Save and Continue"
+            label="Save and continue"
             :loading="stepTransitionPending"
             @click="continueStep()"
           />
@@ -3015,10 +3023,14 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: License Information
+              Step {{ currentStepNumber }}: License
             </h3>
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
+            </p>
+            <p class="mt-2 text-sm font-medium">
+              You need permission from each poster's authors to share it under
+              this license.
             </p>
             <p class="text-muted mt-2 text-sm">
               Not sure which license to pick? Compare common licenses at
@@ -3093,7 +3105,7 @@ async function startImport() {
             color="primary"
             icon="i-lucide-arrow-right"
             trailing
-            label="Save and Continue"
+            label="Save and continue"
             :loading="stepTransitionPending"
             @click="continueStep()"
           />
@@ -3104,7 +3116,7 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: AI Poster Extraction
+              Step {{ currentStepNumber }}: Extract details
             </h3>
             <p class="text-muted mt-1 text-sm">
               {{ submitStepIntro }}
@@ -3122,7 +3134,7 @@ async function startImport() {
             variant="soft"
             icon="i-lucide-shield-check"
             title="Your posters stay private"
-            description="Extraction uses an open model that runs on our own server. Your poster files and extracted data are not remembered by the model and are never used to train or improve it."
+            description="Extraction runs on our own server. Your posters are never used to train AI."
           />
 
           <div
@@ -3143,14 +3155,14 @@ async function startImport() {
               class="text-primary size-10 animate-spin"
             />
             <p v-if="batchImportRunning" class="text-muted text-sm">
-              Starting metadata extraction for your posters…
+              Starting extraction…
             </p>
           </div>
 
           <div v-else-if="submitStepAwaitingStart" class="space-y-4">
             <UCheckbox
               v-model="extractionAccuracyConfirmed"
-              label="I understand that due to the nature and unstructured variability of conference posters, there may be minor defects in the extraction of my posters, and it is my responsibility to review them after extraction."
+              label="AI can make mistakes. I'll review the extracted details before publishing."
             />
 
             <div class="flex flex-wrap items-center gap-3">
@@ -3389,7 +3401,7 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 id="bulk-workbook-heading" class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Review Posters
+              Step {{ currentStepNumber }}: Review posters
             </h3>
           </div>
 
@@ -3420,7 +3432,7 @@ async function startImport() {
             color="primary"
             icon="i-lucide-arrow-right"
             trailing
-            label="Save and Continue"
+            label="Save and continue"
             :loading="stepTransitionPending"
             @click="continueStep()"
           />
@@ -3434,7 +3446,7 @@ async function startImport() {
               id="bulk-poster-previews-heading"
               class="text-base font-semibold"
             >
-              Step {{ currentStepNumber }}: Poster Previews
+              Step {{ currentStepNumber }}: Final check
             </h3>
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
@@ -3468,7 +3480,7 @@ async function startImport() {
             color="primary"
             icon="i-lucide-arrow-right"
             trailing
-            label="Save and Continue"
+            label="Save and continue"
             @click="continueStep()"
           />
         </div>
@@ -3478,7 +3490,7 @@ async function startImport() {
         <div class="space-y-4">
           <div>
             <h3 class="text-base font-semibold">
-              Step {{ currentStepNumber }}: Submit
+              Step {{ currentStepNumber }}: Publish
             </h3>
             <p class="text-muted mt-1 text-sm">
               {{ currentStepTask }}
@@ -3564,8 +3576,8 @@ async function startImport() {
 
   <UModal
     v-model:open="deleteAllPostersModalOpen"
-    title="Delete all staged posters?"
-    description="This removes every poster file from storage for this bulk import."
+    title="Delete all posters?"
+    description="This removes every poster file from this batch."
     class="max-w-md"
   >
     <template #footer>
@@ -3588,15 +3600,15 @@ async function startImport() {
   <UModal
     v-model:open="duplicateReplaceModalOpen"
     :dismissible="false"
-    title="File names already in this import"
+    title="File names already in this batch"
     class="max-w-lg"
   >
     <template #body>
       <p class="text-muted text-sm">
         {{
           duplicateReplaceNames.length === 1
-            ? "1 poster file matches a name already saved for this import."
-            : `${duplicateReplaceNames.length} poster files match names already saved for this import.`
+            ? "1 poster file matches a name already in this batch."
+            : `${duplicateReplaceNames.length} poster files match names already in this batch.`
         }}
         Choose once for all of them. Other files in your selection will still
         upload.
@@ -3646,13 +3658,12 @@ async function startImport() {
 
   <UModal
     v-model:open="previewValidationModalOpen"
-    title="Fix metadata before publishing"
+    title="Some posters need fixes"
     class="max-w-xl"
   >
     <template #body>
       <p class="text-muted text-sm">
-        Every poster must have its required metadata before you can continue to
-        submit. Open a poster below to fix its issues.
+        Fill in the required fields for each poster below before publishing.
       </p>
       <p class="text-muted mt-3 mb-2 text-xs">
         {{
@@ -3670,7 +3681,7 @@ async function startImport() {
         class="border-default max-h-[min(24rem,55vh)] overflow-y-auto overscroll-y-contain rounded-md border p-3"
         tabindex="0"
         role="region"
-        aria-label="Posters with incomplete metadata"
+        aria-label="Posters with missing fields"
       >
         <section
           v-for="group in previewValidationGroups"

@@ -11,7 +11,7 @@ import prisma from "~~/server/utils/prisma";
  * - worksheet holds: the organizer sent a refused worksheet or an unsupported
  *   platform's to the team. The batch stays on the first step.
  * - data_review: the organizer asked the team about their poster data from
- *   the Review Posters spreadsheet. The batch stays on that step and its
+ *   the Review posters spreadsheet. The batch stays on that step and its
  *   poster data can't be edited while the team reviews it.
  * Skipped with the in-memory job repository (tests), which has no database to
  * hold the flag.
@@ -26,9 +26,9 @@ const HELD_ON_STEP: Record<WorksheetHoldReason, string> = {
 
 const HELD_MESSAGE: Record<WorksheetHoldReason, string> = {
   unsupported_platform:
-    "We're setting up your worksheet. You can continue once it's ready.",
+    "We're setting up your spreadsheet. You can continue once it's ready.",
   worksheet_error:
-    "We're setting up your worksheet. You can continue once it's ready.",
+    "We're setting up your spreadsheet. You can continue once it's ready.",
   data_review:
     "We're reviewing your poster data. You can continue once we've emailed you.",
 };

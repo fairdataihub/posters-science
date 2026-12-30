@@ -154,19 +154,13 @@ const expiresAtLabel = computed(() =>
     />
 
     <p class="mb-5 text-sm">
-      If you don't have a Figshare account yet, create one at
+      Connect your Figshare account to publish. No account yet? Create one at
       <ULink
         to="https://figshare.com"
         target="_blank"
         class="text-primary underline"
         >figshare.com</ULink
-      >
-      first. Then connect it with Posters.science
-      {{
-        status.oauthAvailable && status.tokenSignIn
-          ? "using one of the two options below:"
-          : "using the option below:"
-      }}
+      >.
     </p>
 
     <UTabs
@@ -179,8 +173,8 @@ const expiresAtLabel = computed(() =>
 
     <template v-if="signInMethod === 'oauth'">
       <p class="mb-4 text-sm">
-        You will be sent to Figshare to sign in and allow Posters.science to
-        publish on your behalf, then brought back here.
+        Figshare will ask you to let Posters.science publish for you, then bring
+        you back here.
       </p>
 
       <UButton color="primary" size="lg" @click="signInWithFigshare">
@@ -189,27 +183,23 @@ const expiresAtLabel = computed(() =>
     </template>
 
     <div v-else-if="signInMethod === 'token'">
-      <h4 class="mb-4 text-sm font-semibold">
-        Connect your Figshare account with a personal token
-      </h4>
+      <h4 class="mb-4 text-sm font-semibold">Connect with a personal token</h4>
 
       <ol class="mb-5 list-inside list-decimal space-y-2 text-sm">
-        <li>Sign in to your Figshare account.</li>
-
         <li>
-          Open the
+          Sign in to Figshare and open the
           <ULink
             :to="status.applicationsUrl"
             target="_blank"
             class="text-primary underline"
             >Integrations page</ULink
           >
-          (your user icon in the top right, then Integrations).
+          (under your user icon, top right).
         </li>
 
         <li>
-          Scroll to Personal tokens and click Create Personal Token. Describe it
-          as Posters.science and save it.
+          Under Personal tokens, click Create Personal Token. Describe it as
+          <strong>Posters.science</strong> and save it.
         </li>
 
         <li>Copy the token and paste it below. Figshare only shows it once.</li>
@@ -253,12 +243,9 @@ const expiresAtLabel = computed(() =>
         title="We keep your token for one hour at most"
       >
         <template #description>
-          Figshare personal tokens give full access to your Figshare account,
-          because Figshare has no narrower permission. We check the token with
-          Figshare, store it encrypted and only use it to publish the posters
-          you choose. We delete it from Posters.science one hour after you
-          connect, or sooner if you disconnect. The token stays active on
-          Figshare until you delete it on the
+          It's stored encrypted and only used to publish your posters. It gives
+          full access to your Figshare account and stays active until you delete
+          it on the
           <ULink
             :to="status.applicationsUrl"
             target="_blank"
@@ -310,9 +297,8 @@ const expiresAtLabel = computed(() =>
     </div>
 
     <p v-if="expiresAtLabel" class="text-muted mb-4 text-xs">
-      Connected with a personal token. We will delete it from Posters.science at
-      {{ expiresAtLabel }}. You can also delete it on Figshare under
-      Integrations.
+      Connected with a personal token until {{ expiresAtLabel }}. You can also
+      delete it on Figshare under Integrations.
     </p>
   </div>
 </template>

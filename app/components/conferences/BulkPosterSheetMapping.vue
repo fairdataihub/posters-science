@@ -137,38 +137,28 @@ const PLATFORM_OPTIONS: { label: string; value: SheetPlatform }[] = [
 type SheetChoice = SheetPlatform | "other" | "skip";
 const choice = ref<SheetChoice | undefined>(undefined);
 type ChoiceCard = { label: string; description: string; value: SheetChoice };
-/** Radio list groups: supported platforms first, then the fallbacks. */
-const CHOICE_GROUPS: { label: string; options: ChoiceCard[] }[] = [
+/** One radio list: supported platforms first, then the fallbacks. */
+const CHOICE_OPTIONS: ChoiceCard[] = [
   {
-    label: "Supported platforms",
-    options: [
-      {
-        label: "EasyChair",
-        description: "Conference data workbook (.xlsx) or CSV files",
-        value: "easychair",
-      },
-      {
-        label: "Curious",
-        description: "Poster information worksheet (.xlsx)",
-        value: "curious",
-      },
-    ],
+    label: "EasyChair",
+    description: "Conference data workbook (.xlsx) or CSV files",
+    value: "easychair",
   },
   {
-    label: "Other options",
-    options: [
-      {
-        label: "Other platform",
-        description:
-          "Send us your worksheets and we'll look into an integration for your platform",
-        value: "other",
-      },
-      {
-        label: "Skip this step",
-        description: "We'll read the details from your posters",
-        value: "skip",
-      },
-    ],
+    label: "Curious",
+    description: "Poster information spreadsheet (.xlsx)",
+    value: "curious",
+  },
+  {
+    label: "Other platform",
+    description:
+      "Send us your spreadsheets and we'll look into an integration for your platform",
+    value: "other",
+  },
+  {
+    label: "Skip this step",
+    description: "We'll read the details from your posters",
+    value: "skip",
   },
 ];
 const platform = computed<SheetPlatform>(() =>
@@ -183,11 +173,11 @@ const platform = computed<SheetPlatform>(() =>
 function sheetCheck(): string | null {
   if (confirmedName.value) return null;
   const name = PLATFORM_OPTIONS.find((o) => o.value === choice.value)?.label;
-  if (loading.value) return "Wait for your worksheet to finish reading.";
+  if (loading.value) return "Wait for your spreadsheet to finish reading.";
   if (csvMode.value && !hasMainCsv.value)
     return "Add submission.csv to continue, or choose Skip this step.";
 
-  return `Add your ${name} worksheet, or choose Skip this step.`;
+  return `Add your ${name} spreadsheet, or choose Skip this step.`;
 }
 
 const CHOICE_CHECKS: Record<SheetChoice, () => string | null> = {
@@ -195,8 +185,8 @@ const CHOICE_CHECKS: Record<SheetChoice, () => string | null> = {
   curious: sheetCheck,
   other: () =>
     otherFiles.value.length
-      ? "Choose Send it to us to send your worksheets, or choose Skip this step."
-      : "Add your worksheets and send them to us, or choose Skip this step.",
+      ? "Choose Send it to us to send your spreadsheets, or choose Skip this step."
+      : "Add your spreadsheets and send them to us, or choose Skip this step.",
   skip: () => null,
 };
 /** Why Save and continue was refused, shown under the cards. */
@@ -208,8 +198,8 @@ function validate(): string | null {
   if (heldAt.value) {
     stepProblem.value =
       heldReason.value === "unsupported_platform"
-        ? "We have your worksheets and will email you within 7 days. You can continue once we've emailed you."
-        : "We're looking into issues with your worksheet. You can continue once we've emailed you.";
+        ? "We have your spreadsheets and will email you within 7 days. You can continue once we've emailed you."
+        : "We're looking into issues with your spreadsheet. You can continue once we've emailed you.";
 
     return stepProblem.value;
   }
@@ -391,7 +381,7 @@ async function sendWorksheets(request: {
         data?.statusCode === 502) &&
       data.statusMessage
         ? data.statusMessage
-        : "We couldn't send your worksheet. Try again later.";
+        : "We couldn't send your spreadsheet. Try again later.";
   } finally {
     sendingToTeam.value = false;
   }
@@ -405,12 +395,6 @@ const platformLabel = computed(
   () =>
     PLATFORM_OPTIONS.find((option) => option.value === platform.value)!.label,
 );
-const dropDescription = computed(() =>
-  platform.value === "easychair"
-    ? "Drop the workbook or CSV files here, or click to browse."
-    : "Drop the Curious .xlsx file here, or click to browse.",
-);
-
 /**
  * What each platform's sheet should look like, shown above the drop zone.
  * Kept in line with the extraction API's templates (sheet_mapper.TEMPLATES).
@@ -436,8 +420,6 @@ const PLATFORM_EXPECTATIONS: Record<
   {
     /** Ways to send the sheet; more than one means pick one of them. */
     fileOptions: FileOption[];
-    /** A short rule said under the options, if any. */
-    fileRule?: string;
   }
 > = {
   easychair: {
@@ -504,7 +486,6 @@ const PLATFORM_EXPECTATIONS: Record<
         ],
       },
     ],
-    fileRule: "One file only. CSV files are not accepted.",
   },
 };
 const expectations = computed(() => PLATFORM_EXPECTATIONS[platform.value]);
@@ -692,7 +673,8 @@ async function mapSheet(
     const problems = data.warnings.filter((w) => w.severity === "error");
     if (!data.ok || problems.length) {
       if (recheck) return;
-      const message = problems[0]?.message ?? "We couldn't use this worksheet.";
+      const message =
+        problems[0]?.message ?? "We couldn't use this spreadsheet.";
       rejectSheet(
         message,
         problems.map((w) => ({
@@ -738,8 +720,8 @@ async function mapSheet(
     const switchTo =
       data?.data?.code === "format_mismatch" && detected ? detected : null;
     const message = switchTo
-      ? `This isn't ${platformArticle.value} ${platformLabel.value} worksheet.`
-      : (data?.statusMessage ?? "We couldn't read this worksheet.");
+      ? `This isn't ${platformArticle.value} ${platformLabel.value} spreadsheet.`
+      : (data?.statusMessage ?? "We couldn't read this spreadsheet.");
     // The other platform's missing columns aren't worth reading when the
     // dialog offers to switch: one line says what's wrong.
     const issues = switchTo ? [] : (data?.data?.issues ?? []);
@@ -1101,21 +1083,21 @@ const posterCountNote = computed(() => {
     if (!missing.length) return null;
     const one = missing.length === 1;
 
-    return `We couldn't find ${posters(missing.length)} in your worksheet. ${one ? "Its" : "Their"} details will be extracted from the ${one ? "poster" : "posters"}.`;
+    return `We couldn't find ${posters(missing.length)} in your spreadsheet. ${one ? "Its" : "Their"} details will be extracted from the ${one ? "poster" : "posters"}.`;
   }
 
   const leftover = rowsWithoutPoster.value;
   if (leftover?.length) {
     const one = leftover.length === 1;
 
-    return `We couldn't find a poster for ${one ? "1 row" : `${leftover.length} rows`} in your worksheet, so ${one ? "it" : "they"} won't be used. If you meant to include ${one ? "that poster" : "those posters"}, add ${one ? "it" : "them"} above.`;
+    return `We couldn't find a poster for ${one ? "1 row" : `${leftover.length} rows`} in your spreadsheet, so ${one ? "it" : "they"} won't be used. If you meant to include ${one ? "that poster" : "those posters"}, add ${one ? "it" : "them"} above.`;
   }
 
   const uploaded = props.posterFileNames.length;
   const inSheet = sheetRowCount.value;
   if (!uploaded || !inSheet || uploaded === inSheet) return null;
 
-  return `Your worksheet has ${inSheet} ${inSheet === 1 ? "row" : "rows"} for ${posters(uploaded)}. Once the posters are read, we'll match rows to posters by title. Posters without a row use details extracted from the poster, and rows without a poster won't be used.`;
+  return `Your spreadsheet has ${inSheet} ${inSheet === 1 ? "row" : "rows"} for ${posters(uploaded)}. Once the posters are read, we'll match rows to posters by title. Posters without a row use details extracted from the poster, and rows without a poster won't be used.`;
 });
 
 /** How an organizer gets a skipped but wanted row in. */
@@ -1381,8 +1363,6 @@ onBeforeUnmount(cancelRecheck);
   <div
     class="space-y-4 rounded-lg border border-gray-200 p-4 dark:border-gray-800"
   >
-    <h4 class="text-sm font-semibold">Poster worksheets</h4>
-
     <!-- Held: the team has the worksheet; the batch waits on this step -->
     <div
       v-if="heldAt"
@@ -1395,7 +1375,7 @@ onBeforeUnmount(cancelRecheck);
             name="i-lucide-clock"
             class="mt-0.5 size-4 shrink-0 text-amber-600"
           />
-          We have your {{ heldPlatform || "platform's" }} worksheets
+          We have your {{ heldPlatform || "platform's" }} spreadsheets
         </p>
 
         <p>
@@ -1410,17 +1390,17 @@ onBeforeUnmount(cancelRecheck);
             name="i-lucide-clock"
             class="mt-0.5 size-4 shrink-0 text-amber-600"
           />
-          We're looking into issues with your worksheet
+          We're looking into issues with your spreadsheet
         </p>
 
         <p>
           Thanks for sending it. This batch is on hold while we look into why we
-          couldn't read your worksheet. We'll email you by
+          couldn't read your spreadsheet. We'll email you by
           {{ heldUntil }}, and the batch stays on this step until then.
         </p>
 
         <p class="text-muted">
-          Once we've emailed you, come back here and add your worksheet again
+          Once we've emailed you, come back here and add your spreadsheet again
           (the fixed file from our email, if we send one).
         </p>
       </template>
@@ -1435,12 +1415,12 @@ onBeforeUnmount(cancelRecheck);
         :title="
           releasedReason === 'unsupported_platform'
             ? 'You can continue'
-            : 'Your worksheet is ready to add'
+            : 'Your spreadsheet is ready to add'
         "
         :description="
           releasedReason === 'unsupported_platform'
-            ? `If our email says we now support your platform, add your worksheet below under that option. Otherwise choose Skip this step, and we'll read the details from your posters.`
-            : 'Add your worksheet again below, using the option from our email.'
+            ? `If our email says we now support your platform, add your spreadsheet below under that option. Otherwise choose Skip this step, and we'll read the details from your posters.`
+            : 'Add your spreadsheet again below, using the option from our email.'
         "
         close
         @update:open="holdReleased = false"
@@ -1453,71 +1433,61 @@ onBeforeUnmount(cancelRecheck);
       >
         <legend class="mb-3 text-sm">
           <span class="font-medium">
-            Do you have poster worksheets from a conference platform?
+            Do you have a spreadsheet of your posters exported from a conference
+            platform?
           </span>
 
           <span class="text-muted mt-1 block">
-            If you have a worksheet from a conference platform, choose the
-            platform to fill in your poster details from it. If yours isn't
-            listed, choose Other platform and we'll help. No worksheet? Skip
-            this step.
+            We'll use it alongside your poster files. Pick your platform below,
+            or Other platform if it isn't listed. No spreadsheet? Skip this
+            step.
           </span>
         </legend>
 
         <div
-          v-for="group in CHOICE_GROUPS"
-          :key="group.label"
-          class="space-y-1"
+          class="border-default divide-default divide-y overflow-hidden rounded-lg border"
         >
-          <p class="text-dimmed text-xs font-medium">{{ group.label }}</p>
-
-          <div
-            class="border-default divide-default divide-y overflow-hidden rounded-lg border"
+          <label
+            v-for="option in CHOICE_OPTIONS"
+            :key="option.value"
+            class="relative flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2.5 text-sm transition first:rounded-t-[7px] last:rounded-b-[7px] has-[input:disabled]:cursor-not-allowed has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-(--ui-primary) has-[input:focus-visible]:ring-inset"
+            :class="
+              choice === option.value
+                ? 'bg-primary/5 ring-primary ring-1 ring-inset'
+                : 'hover:bg-elevated/50'
+            "
           >
-            <label
-              v-for="option in group.options"
-              :key="option.value"
-              class="relative flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2.5 text-sm transition first:rounded-t-[7px] last:rounded-b-[7px] has-[input:disabled]:cursor-not-allowed has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-(--ui-primary) has-[input:focus-visible]:ring-inset"
-              :class="
+            <input
+              v-model="choice"
+              type="radio"
+              name="poster-worksheet-platform"
+              :value="option.value"
+              class="sr-only"
+            />
+
+            <UIcon
+              :name="
                 choice === option.value
-                  ? 'bg-primary/5 ring-primary ring-1 ring-inset'
-                  : 'hover:bg-elevated/50'
+                  ? 'i-lucide-circle-check'
+                  : 'i-lucide-circle'
               "
+              class="size-4 shrink-0"
+              :class="choice === option.value ? 'text-primary' : 'text-dimmed'"
+            />
+
+            <span class="font-medium">{{ option.label }}</span>
+
+            <span
+              class="text-muted w-full pl-7 text-xs sm:ml-auto sm:w-auto sm:pl-0 sm:text-right"
             >
-              <input
-                v-model="choice"
-                type="radio"
-                name="poster-worksheet-platform"
-                :value="option.value"
-                class="sr-only"
-              />
-
-              <UIcon
-                :name="
-                  choice === option.value
-                    ? 'i-lucide-circle-check'
-                    : 'i-lucide-circle'
-                "
-                class="size-4 shrink-0"
-                :class="
-                  choice === option.value ? 'text-primary' : 'text-dimmed'
-                "
-              />
-
-              <span class="font-medium">{{ option.label }}</span>
-
-              <span
-                class="text-muted w-full pl-7 text-xs sm:ml-auto sm:w-auto sm:pl-0 sm:text-right"
-              >
-                {{ option.description }}
-              </span>
-            </label>
-          </div>
+              {{ option.description }}
+            </span>
+          </label>
         </div>
       </fieldset>
 
       <p v-if="!confirmedName && sheetFiles.length" class="text-muted text-xs">
-        Remove your worksheet files to choose a different option.
+        Remove your spreadsheet files to choose a different option.
       </p>
 
       <p
@@ -1546,7 +1516,7 @@ onBeforeUnmount(cancelRecheck);
           </UFormField>
 
           <UFormField
-            label="Worksheet files"
+            label="Spreadsheet files"
             required
             :error="
               tooManyOtherFiles
@@ -1556,16 +1526,15 @@ onBeforeUnmount(cancelRecheck);
           >
             <UiFileUpload
               ref="otherUploadRef"
+              variant="compact"
               multiple
-              title="Add your worksheet files"
-              :description="`Drag and drop up to ${MAX_CONFERENCE_WORKSHEET_FILES} files here, or click to browse.`"
-              hint="Spreadsheet, CSV, TSV, JSON or XML, up to 10 MB each."
+              title="Drag and drop your spreadsheets here"
+              :hint="`Up to ${MAX_CONFERENCE_WORKSHEET_FILES} files. Spreadsheet, CSV, TSV, JSON or XML, up to 10 MB each.`"
               :accept="CONFERENCE_WORKSHEET_ACCEPT"
               :validate-file="conferenceWorksheetRejection"
+              class="min-h-56"
               @on-change="otherFiles = $event"
-            >
-              <UiFileUploadGrid />
-            </UiFileUpload>
+            />
           </UFormField>
 
           <WorksheetContactEmail
@@ -1576,7 +1545,7 @@ onBeforeUnmount(cancelRecheck);
 
           <SubmissionHoldNotice
             v-model:acknowledged="holdAcknowledged"
-            description="Sending your worksheets locks this batch on this step until we've looked into your platform and emailed you, within 7 days."
+            description="Sending your spreadsheets locks this batch on this step until we've looked into your platform and emailed you, within 7 days."
           />
 
           <UButton
@@ -1674,7 +1643,7 @@ onBeforeUnmount(cancelRecheck);
         <ul
           v-if="postersWithoutRow?.length"
           class="mt-2 max-h-32 divide-y divide-amber-100 overflow-y-auto rounded-md border border-amber-200/70 bg-white/70 text-xs dark:divide-amber-900/40 dark:border-amber-900/60 dark:bg-neutral-900/40"
-          aria-label="Posters not in your worksheet"
+          aria-label="Posters not in your spreadsheet"
         >
           <li
             v-for="name in postersWithoutRow"
@@ -1689,7 +1658,7 @@ onBeforeUnmount(cancelRecheck);
         <ul
           v-if="rowsWithoutPoster?.length"
           class="mt-2 max-h-32 divide-y divide-amber-100 overflow-y-auto rounded-md border border-amber-200/70 bg-white/70 text-xs dark:divide-amber-900/40 dark:border-amber-900/60 dark:bg-neutral-900/40"
-          aria-label="Worksheet rows without a poster"
+          aria-label="Spreadsheet rows without a poster"
         >
           <li
             v-for="row in rowsWithoutPoster"
@@ -1876,38 +1845,26 @@ onBeforeUnmount(cancelRecheck);
                 </div>
               </template>
             </div>
-
-            <p
-              v-if="expectations.fileRule && !sheetFiles.length"
-              class="text-muted mt-1.5 text-xs"
-            >
-              {{ expectations.fileRule }}
-            </p>
           </div>
         </section>
 
         <UiFileUpload
           v-if="showDropZone"
           ref="uploadRef"
+          variant="compact"
           multiple
           hide-file-list
           :title="
             !sheetFiles.length
-              ? `Add your ${platformLabel} worksheet`
+              ? `Drag and drop your ${platformLabel} spreadsheet here`
               : hasMainCsv
-                ? 'Add more CSV files'
-                : 'Add submission.csv'
-          "
-          :description="
-            sheetFiles.length
-              ? 'Drop one or more CSV files here, or click to browse.'
-              : dropDescription
+                ? 'Drag and drop more CSV files here'
+                : 'Drag and drop submission.csv here'
           "
           :accept="SHEET_ACCEPT"
+          class="min-h-56"
           @on-change="onSheetSelected"
-        >
-          <UiFileUploadGrid />
-        </UiFileUpload>
+        />
       </template>
 
       <div
@@ -2036,10 +1993,10 @@ onBeforeUnmount(cancelRecheck);
           />
 
           <p class="text-muted mt-3 text-sm">
-            If you exported this worksheet from {{ platformLabel }} and it still
-            won't import, send it to the Posters.science team and we'll look
-            into it. Your batch will be on hold on this step while we do (up to
-            7 days), and we'll email you when you can continue.
+            If you exported this spreadsheet from {{ platformLabel }} and it
+            still won't import, send it to the Posters.science team and we'll
+            look into it. Your batch will be on hold on this step while we do
+            (up to 7 days), and we'll email you when you can continue.
           </p>
 
           <WorksheetContactEmail
@@ -2053,7 +2010,7 @@ onBeforeUnmount(cancelRecheck);
           <SubmissionHoldNotice
             v-if="sendPanelOpen"
             v-model:acknowledged="holdAcknowledged"
-            description="Sending your worksheet locks this batch on this step until we've looked into it and emailed you, within 7 days."
+            description="Sending your spreadsheet locks this batch on this step until we've looked into it and emailed you, within 7 days."
             class="mt-3"
           />
         </template>
@@ -2068,7 +2025,7 @@ onBeforeUnmount(cancelRecheck);
           <UButton
             color="neutral"
             variant="ghost"
-            label="Continue without a worksheet"
+            label="Continue without a spreadsheet"
             @click="continueWithoutSheet"
           />
 

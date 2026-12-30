@@ -60,36 +60,21 @@ const zenodoSiteHost = computed(() => zenodoSiteName(zenodoSiteUrl.value));
   />
 
   <template v-else-if="!zenodoTokenExists">
-    <template v-if="zenodoSignInMethod">
-      <p class="mb-4 text-sm">
-        <template v-if="zenodoSiteUrl">
-          If you don't have a Zenodo account already, please create one first at
-          <ULink
-            :to="zenodoSiteUrl"
-            target="_blank"
-            class="text-primary underline"
-          >
-            {{ zenodoSiteHost }}</ULink
-          >
-          before continuing.
-        </template>
+    <p v-if="zenodoSignInMethod" class="mb-5 text-sm">
+      Connect your Zenodo account to publish. No account yet?
+      <template v-if="zenodoSiteUrl">
+        Create one at
+        <ULink
+          :to="zenodoSiteUrl"
+          target="_blank"
+          class="text-primary underline"
+        >
+          {{ zenodoSiteHost }}</ULink
+        >.
+      </template>
 
-        <template v-else>
-          If you don't have a Zenodo account already, please create one first
-          before continuing.
-        </template>
-      </p>
-
-      <p class="mb-5 text-sm">
-        To archive your poster on Zenodo, you will first need to connect your
-        Zenodo account with Posters.science
-        {{
-          zenodoLoginUrl && zenodoTokenSignIn
-            ? "using one of the two options below:"
-            : "using the option below:"
-        }}
-      </p>
-    </template>
+      <template v-else>Create one on Zenodo first.</template>
+    </p>
 
     <UTabs
       v-if="zenodoLoginUrl && zenodoTokenSignIn"
@@ -101,7 +86,7 @@ const zenodoSiteHost = computed(() => zenodoSiteName(zenodoSiteUrl.value));
 
     <template v-if="zenodoSignInMethod === 'oauth'">
       <h4 class="mb-4 text-sm font-semibold">
-        Connect your Zenodo account with your email and password
+        Connect with your email and password
       </h4>
 
       <UAlert
@@ -109,12 +94,10 @@ const zenodoSiteHost = computed(() => zenodoSiteName(zenodoSiteUrl.value));
         variant="subtle"
         icon="i-lucide-triangle-alert"
         class="mb-5"
-        title="Zenodo sign-in with email and password may require more than one attempt and may fail completely"
+        title="This sign-in may fail or need more than one try"
       >
         <template #description>
-          There is a known issue where Zenodo authentication with your email and
-          password (OAuth) can fail. We have reported this to the Zenodo team
-          through this
+          It's a known Zenodo issue, reported in this
           <ULink
             to="https://github.com/zenodo/zenodo-rdm/issues/1484"
             target="_blank"
@@ -122,7 +105,7 @@ const zenodoSiteHost = computed(() => zenodoSiteName(zenodoSiteUrl.value));
             >GitHub issue</ULink
           >.{{
             zenodoTokenSignIn
-              ? " In the meantime, we highly recommend using the option to sign in with a personal access token."
+              ? " A personal access token is more reliable."
               : ""
           }}
         </template>
@@ -135,7 +118,7 @@ const zenodoSiteHost = computed(() => zenodoSiteName(zenodoSiteUrl.value));
 
     <div v-else-if="zenodoSignInMethod === 'token'">
       <h4 class="mb-4 text-sm font-semibold">
-        Connect your Zenodo account with a personal access token
+        Connect with a personal access token
       </h4>
 
       <UAlert
@@ -145,7 +128,7 @@ const zenodoSiteHost = computed(() => zenodoSiteName(zenodoSiteUrl.value));
         icon="i-lucide-clock"
         class="mb-4"
         title="Your personal access token was deleted"
-        description="We delete personal access tokens from Posters.science one hour after they are connected. Create a new token on Zenodo and connect again to continue."
+        description="We delete tokens one hour after you connect. Create a new one on Zenodo to continue."
       />
 
       <p v-if="zenodoOAuthPausedMessage" class="mb-4 text-sm">
@@ -153,31 +136,26 @@ const zenodoSiteHost = computed(() => zenodoSiteName(zenodoSiteUrl.value));
       </p>
 
       <ol class="mb-5 list-inside list-decimal space-y-2 text-sm">
-        <li>Sign in to your Zenodo account.</li>
-
         <li>
-          Open the
+          Open Zenodo's
           <ULink
             :to="zenodoNewTokenUrl"
             target="_blank"
             class="text-primary underline"
-            >new personal access token page</ULink
+            >new token page</ULink
           >
-          (Account settings, then Applications, then New token).
+          and sign in if asked.
         </li>
 
         <li>
-          Give it a name like <strong>Posters.science</strong>
-          and tick both
+          Name it <strong>Posters.science</strong>
+          and tick
           <strong>deposit:write</strong>
-          and
-          <strong>deposit:actions</strong>. You can leave user:email unticked.
+
+          and <strong>deposit:actions</strong>.
         </li>
 
-        <li>
-          Click <strong>Create</strong>, then copy the token and paste it below.
-          Zenodo only shows it once.
-        </li>
+        <li>Click <strong>Create</strong> and paste the token below.</li>
       </ol>
 
       <form class="mb-5" @submit.prevent="handleZenodoTokenConnect">
@@ -218,16 +196,14 @@ const zenodoSiteHost = computed(() => zenodoSiteName(zenodoSiteUrl.value));
         title="We keep your token for one hour at most"
       >
         <template #description>
-          We check the token with Zenodo, store it encrypted and only use it to
-          publish the posters you choose. We delete it from Posters.science one
-          hour after you connect or sooner if you disconnect. The token stays
-          active on Zenodo until you delete it there. To delete it, open
+          It's stored encrypted and only used to publish your posters. It stays
+          active on Zenodo until you delete it in
           <ULink
             :to="zenodoTokensUrl"
             target="_blank"
             class="text-primary underline"
-            >Applications in your Zenodo account settings</ULink
-          >, select the token under Personal access tokens and click Delete.
+            >your Zenodo applications</ULink
+          >.
         </template>
       </UAlert>
     </div>
@@ -255,9 +231,8 @@ const zenodoSiteHost = computed(() => zenodoSiteName(zenodoSiteUrl.value));
     />
 
     <p v-if="zenodoPersonalTokenExpiresAtLabel" class="text-muted mb-4 text-xs">
-      Connected with a personal access token. We will delete it from
-      Posters.science at {{ zenodoPersonalTokenExpiresAtLabel }}. You can also
-      delete it on Zenodo under Applications in your account settings.
+      Connected with a personal access token until
+      {{ zenodoPersonalTokenExpiresAtLabel }}.
     </p>
 
     <slot />

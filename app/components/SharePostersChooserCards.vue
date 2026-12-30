@@ -18,7 +18,7 @@ const options = [
   },
   {
     key: "batch",
-    title: "Conference Organizer Submission",
+    title: "A conference's posters",
     icon: "material-symbols:library-add",
     description:
       "Share your conference's posters together, displayed on Posters.Science and archived on Zenodo.",

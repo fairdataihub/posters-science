@@ -175,7 +175,7 @@ function conferenceDetailPath(conference: ManagedConference) {
                     v-if="conference.status === 'approved'"
                     color="primary"
                     variant="solid"
-                    label="Share Posters in bulk"
+                    label="Share a conference's posters"
                     icon="line-md:file-upload"
                     size="xs"
                     to="/share/new-bulk"

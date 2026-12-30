@@ -101,7 +101,7 @@ async function loadDraft(jobId: string | null) {
     draft.value = result;
   } catch (err: unknown) {
     toast.add({
-      title: "Could not load the bulk upload",
+      title: "Could not load the batch",
       description:
         parseApiError(err).statusMessage ?? "Something went wrong. Try again.",
       color: "error",

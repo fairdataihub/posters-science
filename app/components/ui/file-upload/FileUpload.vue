@@ -242,7 +242,7 @@ defineExpose({ clearFiles });
       "
       :class="
         cn(
-          'flex h-full w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors outline-none',
+          '@container flex h-full w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors outline-none',
           'focus-visible:ring-primary focus-visible:ring-2 focus-visible:ring-offset-2',
           disabled
             ? 'border-default cursor-not-allowed opacity-60'
@@ -315,7 +315,7 @@ defineExpose({ clearFiles });
                 :disabled="disabled"
                 @click.stop="handleClick"
               >
-                <span class="hidden sm:inline">Replace</span>
+                <span class="hidden @md:inline">Replace</span>
               </UButton>
 
               <UButton

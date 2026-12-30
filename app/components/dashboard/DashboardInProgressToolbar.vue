@@ -88,11 +88,11 @@ function clearAll() {
               />
 
               <p v-else class="text-muted text-sm">
-                Batch status filters appear after you start a bulk upload.
+                Batch status filters appear after you start a batch.
               </p>
 
               <p class="text-muted text-xs">
-                Selecting a batch status shows matching bulk uploads only.
+                Selecting a batch status shows matching batches only.
               </p>
 
               <UButton

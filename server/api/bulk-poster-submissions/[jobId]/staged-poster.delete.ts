@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
     if (!job) {
       throw createError({
         statusCode: 404,
-        statusMessage: "Bulk import not found",
+        statusMessage: "Batch not found",
       });
     }
     // Only a draft this batch created; never another of the user's drafts.
@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
       if (!owned) return { job, alreadyRemoved: true };
       throw createError({
         statusCode: 404,
-        statusMessage: "Poster not found in this import",
+        statusMessage: "Poster not found in this batch",
       });
     }
     const result = await removePostersFromBulkImportJob(

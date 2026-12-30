@@ -242,7 +242,7 @@ const progressSteps = computed(() => {
             <UButton
               color="primary"
               icon="line-md:file-upload"
-              label="Share Posters in bulk"
+              label="Share a conference's posters"
               to="/share/new-bulk"
             />
             <UButton

@@ -47,7 +47,7 @@ export default defineEventHandler(
     if (!job) {
       throw createError({
         statusCode: 404,
-        statusMessage: "Bulk import not found",
+        statusMessage: "Batch not found",
       });
     }
 
@@ -77,14 +77,14 @@ export default defineEventHandler(
     if (sheetFormat && !SHEET_FORMATS.includes(sheetFormat)) {
       throw createError({
         statusCode: 400,
-        statusMessage: "Choose EasyChair or Curious as the worksheet format",
+        statusMessage: "Choose EasyChair or Curious as the spreadsheet format",
       });
     }
 
     if (!sheets.length) {
       throw createError({
         statusCode: 400,
-        statusMessage: "Choose a worksheet to upload",
+        statusMessage: "Choose a spreadsheet to upload",
       });
     }
     const wrongType = sheets.some((sheet) => {
@@ -106,7 +106,7 @@ export default defineEventHandler(
     if (totalBytes > MAX_SHEET_BYTES) {
       throw createError({
         statusCode: 413,
-        statusMessage: "The worksheet is larger than 10 MB",
+        statusMessage: "The spreadsheet is larger than 10 MB",
       });
     }
     if (mapping) {
@@ -178,7 +178,7 @@ export default defineEventHandler(
       throw createError({
         statusCode: 502,
         statusMessage:
-          "We couldn't reach the worksheet service. Try again in a moment.",
+          "We couldn't reach the spreadsheet service. Try again in a moment.",
       });
     }
 
@@ -194,7 +194,7 @@ export default defineEventHandler(
     if (!response.ok || !body) {
       throw createError({
         statusCode: response.status >= 500 || !body ? 502 : 422,
-        statusMessage: body?.error ?? "We couldn't read this worksheet.",
+        statusMessage: body?.error ?? "We couldn't read this spreadsheet.",
         // The format check says which columns are missing and, when the
         // sheet is the other known format, which one to choose. Issues say
         // where each problem is (file, sheet, row) for the rejection dialog.

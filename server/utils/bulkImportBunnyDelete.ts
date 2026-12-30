@@ -27,7 +27,7 @@ export async function deleteBunnyBulkImportJobFolder(input: {
     );
     throw createError({
       statusCode: 502,
-      statusMessage: "Failed to delete bulk import files from storage",
+      statusMessage: "Failed to delete batch files from storage",
     });
   }
 }

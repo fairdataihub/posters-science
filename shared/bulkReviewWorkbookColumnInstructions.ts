@@ -4,7 +4,7 @@
  */
 const INSTRUCTIONS: Record<string, string> = {
   poster_id:
-    "Links this row to a poster in your bulk import. Must be a valid poster ID from this batch.",
+    "Links this row to a poster in your batch. Must be a valid poster ID from this batch.",
   file_name:
     "Original upload file name for reference when sorting or copying rows; import matching uses Poster ID.",
   title: "Poster title. Required to publish.",

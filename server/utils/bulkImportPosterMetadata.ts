@@ -159,7 +159,7 @@ export async function applyBulkSubmissionMetadataToPosters(
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -168,7 +168,7 @@ export async function applyBulkSubmissionMetadataToPosters(
   if (Object.keys(updateData).length === 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: "Bulk import has no license or conference to apply",
+      statusMessage: "Batch has no license or conference to apply",
     });
   }
 
@@ -176,7 +176,7 @@ export async function applyBulkSubmissionMetadataToPosters(
   if (allowedIds.size === 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: "Bulk import has no submitted posters yet",
+      statusMessage: "Batch has no posters yet",
     });
   }
 
@@ -184,7 +184,7 @@ export async function applyBulkSubmissionMetadataToPosters(
   if (posterId != null && !allowedIds.has(posterId)) {
     throw createError({
       statusCode: 400,
-      statusMessage: "Poster is not part of this bulk import",
+      statusMessage: "Poster is not part of this batch",
     });
   }
 

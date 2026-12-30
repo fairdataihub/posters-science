@@ -29,7 +29,7 @@ export async function requireOwnedBulkJob(event: H3Event) {
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 

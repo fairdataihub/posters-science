@@ -19,5 +19,5 @@ const jobId = computed(() => {
 <template>
   <BulkImportBatchComplete v-if="jobId" :job-id="jobId" />
 
-  <DashboardPage v-else title="Bulk import complete" />
+  <DashboardPage v-else title="Your batch is published" />
 </template>

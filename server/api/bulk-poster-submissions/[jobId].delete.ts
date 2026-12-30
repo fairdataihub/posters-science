@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
   if (!job) {
     throw createError({
       statusCode: 404,
-      statusMessage: "Bulk import not found",
+      statusMessage: "Batch not found",
     });
   }
 
@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 409,
       statusMessage:
-        "This bulk import cannot be deleted. Wait for processing to finish or contact support.",
+        "This batch cannot be deleted. Wait for processing to finish or contact support.",
     });
   }
 
@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
       throw createError({
         statusCode: 409,
         statusMessage:
-          "This bulk import cannot be deleted while metadata extraction is still running.",
+          "This batch cannot be deleted while metadata extraction is still running.",
       });
     }
   }
@@ -75,7 +75,7 @@ export default defineEventHandler(async (event) => {
       throw createError({
         statusCode: 409,
         statusMessage:
-          "This bulk import cannot be deleted while metadata extraction is still running.",
+          "This batch cannot be deleted while metadata extraction is still running.",
       });
     }
   }

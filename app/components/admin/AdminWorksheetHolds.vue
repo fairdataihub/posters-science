@@ -7,7 +7,7 @@ import type { WorksheetHoldReason } from "#shared/types/bulkWorksheetHold";
 /**
  * Batches waiting on us. An unsupported platform or a refused worksheet holds
  * the whole batch on step 1; a poster data review (the organizer contacted us
- * from the Review Posters spreadsheet) holds it on step 5 with its poster data
+ * from the Review posters spreadsheet) holds it on step 5 with its poster data
  * locked. Releasing a hold unlocks the batch.
  */
 type HoldKind = WorksheetHoldReason;
@@ -56,7 +56,7 @@ const KINDS: Record<
     label: "Poster data review",
     color: "warning",
     icon: "i-lucide-message-circle-question",
-    todo: "Review what they said is missing, fix their draft, then release. Batch waits on Review Posters (step 5) with its poster data locked.",
+    todo: "Review what they said is missing, fix their draft, then release. Batch waits on Review posters (step 5) with its poster data locked.",
   },
 };
 
@@ -343,7 +343,7 @@ async function confirmRelease() {
         !releaseTarget
           ? ''
           : releaseTarget.kind === 'data_review'
-            ? `${releaseTarget.name}'s poster data unlocks, and it can continue past Review Posters. The app doesn't email the organizer.`
+            ? `${releaseTarget.name}'s poster data unlocks, and it can continue past Review posters. The app doesn't email the organizer.`
             : `${releaseTarget.name} can leave the first step again, and its worksheet can be added again. The app doesn't email the organizer.`
       "
     >
